@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Shared.Data.Entities.Cart;
 using Shared.Data.Entities.Chat;
 using Shared.Data.Entities.Identity;
 using Shared.Data.Entities.Identity.Core;
@@ -77,6 +78,14 @@ namespace Shared.Data.Context
         public DbSet<UserSocialLink> UserSocialLinks { get; set; }
         public virtual DbSet<Banner> Banners { get; set; }
         public virtual DbSet<BannerMedia> BannerMedias { get; set; }
+
+        public virtual DbSet<Coupon> Coupons { get; set; }
+        public virtual DbSet<CouponProduct> CouponProducts { get; set; }
+        public virtual DbSet<CouponCategory> CouponCategories { get; set; }
+        public virtual DbSet<CouponUsage> CouponUsages { get; set; }
+
+        public virtual DbSet<Cart> Carts { get; set; }
+        public virtual DbSet<CartItem> CartItems { get; set; }
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
         }

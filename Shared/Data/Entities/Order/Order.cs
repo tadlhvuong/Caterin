@@ -1,4 +1,5 @@
 ﻿using Shared.Data.Entities.Identity;
+using Shared.Data.Entities.Marketing;
 using Shared.Enums;
 using System.ComponentModel.DataAnnotations;
 
@@ -10,11 +11,14 @@ namespace Shared.Data.Entities.Order
         [Required]
         [MaxLength(450)]
         public string UserId { get; set; } = null!;
+        public int? CouponId { get; set; }
 
         [Required]
         [MaxLength(50)]
         public string OrderCode { get; set; } = null!;
 
+        [MaxLength(50)]
+        public string? CouponCode { get; set; }
         [Required]
         public OrderStatus Status { get; set; }
         [Required]
@@ -48,5 +52,7 @@ namespace Shared.Data.Entities.Order
         public virtual ICollection<OrderItem> Items { get; set; } = new HashSet<OrderItem>();
 
         public virtual ICollection<OrderHistory> Histories { get; set; } = new HashSet<OrderHistory>();
+        public CouponUsage? CouponUsage { get; set; }
+        public Coupon? Coupon { get; set; }
     }
 }

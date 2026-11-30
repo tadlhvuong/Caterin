@@ -1,5 +1,7 @@
 ﻿using Shared.Enums.Banner;
+using Shared.Enums.Marketing;
 using Shared.Requests.Product;
+using Shared.Responses.Marketing;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -57,5 +59,26 @@ namespace Shared.Responses.Datatables
         public BannerPosition? Position { get; set; }
 
         public BannerLinkType? LinkType { get; set; }
+    }
+
+    public sealed class CouponDataTableRequest : DataTableRequest
+    {
+        public CouponStatus? Status { get; set; }
+
+        public CouponDiscountType? DiscountType { get; set; }
+
+        public bool? IsPublished { get; set; }
+
+        public bool? IsFeatured { get; set; }
+    }
+    public sealed class CouponDataTableResponse
+    {
+        public int Draw { get; set; }
+
+        public int RecordsTotal { get; set; }
+
+        public int RecordsFiltered { get; set; }
+
+        public List<CouponListResponse> Data { get; set; } = [];
     }
 }

@@ -1,0 +1,38 @@
+﻿
+
+
+/* =================================
+   Coupon Filter - Desktop
+================================= */
+
+@media (min-width: 992px) {
+    #couponFilterPanel.offcanvas-lg {
+        position: static !important;
+        display: block !important;
+        width: 100% !important;
+        max-width: none !important;
+        height: auto !important;
+        visibility: visible !important;
+        transform: none !important;
+        background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    #couponFilterPanel .offcanvas-header {
+        display: none !important;
+    }
+
+    #couponFilterPanel .offcanvas-body {
+        display: block !important;
+        width: 100% !important;
+        height: auto !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    #couponFilterPanel .card {
+        width: 100%;
+        margin-bottom: 1.5rem;
+    }
+}

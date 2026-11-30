@@ -1,5 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using Shared.Enums.Banner;
+using Shared.Enums.Marketing;
 using Shared.Requests.Banner;
 using Shared.Responses;
 using Shared.Responses.Banner;

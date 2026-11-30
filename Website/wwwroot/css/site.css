@@ -251,3 +251,50 @@ body {
         border-radius: 12px;
     }
 }
+
+
+/*COUPON HOME*/
+/* Coupon Swiper */
+#couponSwiper {
+    width: 100%;
+    overflow: visible;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+    #couponSwiper .swiper-wrapper {
+        align-items: stretch;
+    }
+
+    #couponSwiper .coupon-slide {
+        height: auto;
+        min-width: 0;
+    }
+
+        /* Nội dung bên trong vẫn cho phép chọn văn bản */
+        #couponSwiper .coupon-slide article {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+    #couponSwiper .voucher-copy {
+        touch-action: manipulation;
+    }
+
+/* Pagination */
+#couponPagination .swiper-pagination-bullet {
+    width: 7px;
+    height: 7px;
+    background: #8CC63F;
+    opacity: 0.35;
+    transition: all 0.3s ease;
+}
+
+#couponPagination .swiper-pagination-bullet-active {
+    width: 22px;
+    border-radius: 999px;
+    opacity: 1;
+}
+
+

@@ -21,6 +21,7 @@ using Shared.Interfaces.Chat;
 using Shared.Interfaces.Core;
 using Shared.Interfaces.IdentityServices;
 using Shared.Interfaces.Log;
+using Shared.Interfaces.Marketing;
 using Shared.Interfaces.Media;
 using Shared.Interfaces.Notification;
 using Shared.Interfaces.User;
@@ -34,6 +35,7 @@ using Shared.Services.Chat;
 using Shared.Services.Customer;
 using Shared.Services.Email;
 using Shared.Services.Log;
+using Shared.Services.Marketing;
 using Shared.Services.Media;
 using Shared.Services.Notification;
 using Shared.Services.Order;
@@ -211,6 +213,7 @@ services.AddScoped<IChatRealtimeNotifier, ChatRealtimeNotifier>();
 services.AddSingleton<IChatPresenceService, ChatPresenceService>();
 
 services.AddScoped<IBannerService, BannerService>();
+services.AddScoped<ICouponService, CouponService>();
 
 var useRedis = builder.Configuration.GetValue<bool>("Cache:UseRedis");
 if (useRedis)

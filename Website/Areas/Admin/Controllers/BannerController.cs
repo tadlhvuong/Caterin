@@ -15,7 +15,7 @@ namespace Website.Areas.Admin.Controllers
     [Area("Admin")]
     [Authorize]
     [Route("admin/banner")]
-    [PermissionModule("Banner")]
+    [PermissionModule("Marketing")]
     public class BannerController : Controller
     {
         private readonly IBannerService _bannerService;

@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using Shared.Data.Entities.Marketing;
+using System.ComponentModel.DataAnnotations;
 
 namespace Shared.Data.Entities.Product
 {
@@ -39,5 +40,7 @@ namespace Shared.Data.Entities.Product
         public DateTime? UpdatedAt { get; set; }
 
         public ICollection<Product> Products { get; set; } = [];
+        public ICollection<CouponCategory> CouponCategories { get; set; } = [];
+
     }
 }

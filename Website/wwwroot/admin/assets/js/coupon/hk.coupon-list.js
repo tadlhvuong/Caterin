@@ -1,0 +1,827 @@
+﻿
+'use strict';
+
+$(function () {
+    const tableSelector = '#coupon-table';
+    const token = $('#coupon-antiforgery-form input[name="__RequestVerificationToken"]').val();
+
+    const tableElement = $(tableSelector);
+
+    if (!tableElement.length) return;
+
+    const urls = {
+        list: '/admin/coupon/get-coupons',
+        togglePublish: '/admin/coupon/toggle-publish',
+        delete: '/admin/coupon/delete'
+    };
+
+    $.fn.dataTable.ext.pager.numbers_length = 5;
+
+    const table = tableElement.DataTable({
+        processing: true,
+        serverSide: true,
+        paging: true,
+        pagingType: 'simple_numbers',
+        searching: true,
+        ordering: true,
+        autoWidth: false,
+
+        pageLength: 10,
+        lengthMenu: [5, 10, 20, 50, 70, 100],
+
+        select: {
+            style: 'multi'
+        },
+
+        ajax: {
+            url: urls.list,
+            type: 'POST',
+            contentType: 'application/json',
+            headers: {
+                RequestVerificationToken: token
+            },
+
+            data: function (d) {
+                return JSON.stringify({
+                    draw: d.draw,
+                    start: d.start,
+                    length: d.length,
+
+                    search: d.search ? d.search.value : null,
+
+                    sortColumn: getSortColumn(d),
+                    sortDirection: getSortDirection(d),
+
+                    status: $('#filter-status').val()
+                        ? parseInt($('#filter-status').val(), 10)
+                        : null,
+
+                    discountType: $('#filter-discount-type').val()
+                        ? parseInt($('#filter-discount-type').val(), 10)
+                        : null,
+
+                    isPublished: parseNullableBoolean(
+                        $('#filter-published').val()
+                    ),
+
+                    isFeatured: parseNullableBoolean(
+                        $('#filter-featured').val()
+                    )
+                });
+            },
+
+            error: function (xhr) {
+                console.error('Coupon DataTable error:', xhr);
+
+                showError('Không thể tải danh sách Coupon.');
+            }
+        },
+
+        columns: [
+            { data: 'id' },
+            { data: 'id' },
+            { data: 'code' },
+            { data: 'name' },
+            { data: 'discountType' },
+            { data: 'discountValue' },
+            { data: 'startAt' },
+            { data: 'usedCount' },
+            { data: 'status' },
+            { data: 'isFeatured' },
+            { data: 'isPublished' },
+            { data: null }
+        ],
+
+        columnDefs: [
+            // Responsive control
+            {
+                className: 'control',
+                searchable: false,
+                orderable: false,
+                responsivePriority: 2,
+                targets: 0,
+
+                render: function () {
+                    return '';
+                }
+            },
+
+            // Checkbox
+            {
+                targets: 1,
+                orderable: false,
+                searchable: false,
+                checkboxes: true,
+                responsivePriority: 3,
+
+                render: function () {
+                    return '<input type="checkbox" class="dt-checkboxes form-check-input">';
+                },
+
+                checkboxes: {
+                    selectAllRender:
+                        '<input type="checkbox" id="select-all-coupons" class="form-check-input">'
+                }
+            },
+
+            // Coupon Code
+            {
+                targets: 2,
+                responsivePriority: 1,
+
+                render: function (data) {
+                    return `
+                        <span class="fw-semibold text-primary text-nowrap">
+                            ${escapeHtml(data)}
+                        </span>`;
+                }
+            },
+
+            // Coupon Name
+            {
+                targets: 3,
+                responsivePriority: 1,
+
+                render: function (data) {
+                    return `
+                        <div class="d-flex flex-column">
+                            <span class="fw-medium">
+                                ${escapeHtml(data)}
+                            </span>
+                        </div>`;
+                }
+            },
+
+            // Discount Type
+            {
+                targets: 4,
+
+                render: function (data) {
+                    return renderDiscountType(data);
+                }
+            },
+
+            // Discount Value
+            {
+                targets: 5,
+
+                render: function (data, type, row) {
+                    return renderDiscountValue(row);
+                }
+            },
+
+            // Validity
+            {
+                targets: 6,
+                responsivePriority: 5,
+
+                render: function (data, type, row) {
+                    return `
+                        <div class="text-nowrap">
+                            <div>${formatDate(row.startAt)}</div>
+                            <small class="text-muted">
+                                đến ${formatDate(row.endAt)}
+                            </small>
+                        </div>`;
+                }
+            },
+
+            // Usage
+            {
+                targets: 7,
+                responsivePriority: 5,
+
+                render: function (data, type, row) {
+                    const limit = row.usageLimit == null
+                        ? '∞'
+                        : formatNumber(row.usageLimit);
+
+                    return `
+                        <span class="text-nowrap">
+                            ${formatNumber(row.usedCount)} / ${limit}
+                        </span>`;
+                }
+            },
+
+            // Status
+            {
+                targets: 8,
+
+                render: function (data) {
+                    return renderStatus(data);
+                }
+            },
+
+            // Featured
+            {
+                targets: 9,
+                orderable: false,
+
+                render: function (data) {
+                    return data
+                        ? '<span class="badge bg-label-warning">Nổi bật</span>'
+                        : '<span class="text-muted">—</span>';
+                }
+            },
+
+            // Publish
+            {
+                targets: 10,
+                orderable: false,
+                searchable: false,
+
+                render: function (data, type, row) {
+                    const checked = row.isPublished ? 'checked' : '';
+
+                    return `
+                        <label class="switch switch-sm">
+                            <input type="checkbox"
+                                   class="switch-input js-toggle-publish"
+                                   data-id="${row.id}"
+                                   ${checked}>
+                            <span class="switch-toggle-slider">
+                                <span class="switch-on"></span>
+                                <span class="switch-off"></span>
+                            </span>
+                        </label>`;
+                }
+            },
+
+            // Actions
+            {
+                targets: 11,
+                title: 'Thao tác',
+                searchable: false,
+                orderable: false,
+                responsivePriority: 4,
+
+                render: function (data, type, row) {
+                    const encodedCode = encodeURIComponent(row.code || '');
+
+                    return `
+                        <div class="d-inline-block text-nowrap">
+
+                            <button type="button"
+                                    class="btn btn-sm btn-icon btn-text-secondary rounded-pill waves-effect waves-light js-edit-coupon"
+                                    data-id="${row.id}">
+                                <i class="ti ti-edit ti-md"></i>
+                            </button>
+
+                            <button type="button"
+                                    class="btn btn-sm btn-icon btn-text-secondary rounded-pill waves-effect waves-light dropdown-toggle hide-arrow"
+                                    data-bs-toggle="dropdown">
+                                <i class="ti ti-dots-vertical ti-md"></i>
+                            </button>
+
+                            <div class="dropdown-menu dropdown-menu-end m-0">
+
+                                <a href="javascript:void(0);"
+                                   class="dropdown-item js-view-coupon"
+                                   data-id="${row.id}">
+                                    Xem chi tiết
+                                </a>
+
+                                <a href="javascript:void(0);"
+                                   class="dropdown-item text-danger js-delete-coupon"
+                                   data-id="${row.id}"
+                                   data-code="${encodedCode}">
+                                    Xóa
+                                </a>
+
+                            </div>
+                        </div>`;
+                }
+            }
+        ],
+
+        order: [[2, 'asc']],
+
+        dom:
+            '<"card-header d-flex flex-wrap py-0 flex-column flex-sm-row pt-2"' +
+            '<f>' +
+            '<"d-flex justify-content-center justify-content-md-end align-items-baseline ms-md-auto"' +
+            '<"dt-action-buttons d-flex justify-content-center flex-md-row align-items-baseline"' +
+            '<"mx-2"l>' +
+            '<"mx-2"B>' +
+            '>' +
+            '>' +
+            '>' +
+            't' +
+            '<"row m-0"' +
+            '<"col-sm-12 col-md-6 mt-2 d-flex justify-content-center justify-content-md-start"i>' +
+            '<"col-sm-12 col-md-6 mt-2 d-flex justify-content-center"p>' +
+            '>',
+
+        language: {
+            processing: 'Đang tải...',
+            emptyTable: 'Chưa có Coupon nào',
+            zeroRecords: 'Không tìm thấy Coupon phù hợp',
+
+            info: 'Hiển thị _START_ đến _END_ trong _TOTAL_ mục',
+            infoFiltered: '(đã lọc từ _MAX_ mục)',
+            infoEmpty: 'Không có dữ liệu',
+
+            lengthMenu: '_MENU_',
+            search: '',
+            searchPlaceholder: 'Tìm kiếm...',
+
+            paginate: {
+                next: '<i class="ti ti-chevron-right ti-sm"></i>',
+                previous: '<i class="ti ti-chevron-left ti-sm"></i>'
+            }
+        },
+
+        buttons: [
+            {
+                text:
+                    '<i class="ti ti-plus ti-xs me-0 me-sm-2"></i>' +
+                    '<span class="d-none d-sm-inline-block">Thêm Coupon</span>',
+
+                className: 'add-new btn btn-primary waves-effect waves-light',
+
+                action: function () {
+                    openCouponForm('create');
+                }
+            },
+
+            {
+                extend: 'print',
+                text: '<i class="ti ti-printer"></i> Print',
+                className: 'btn btn-label-secondary',
+
+                exportOptions: {
+                    columns: [2, 3, 4, 5, 6, 7, 8],
+                    rows: function (idx, data, node) {
+                        const checkbox = $(node).find('.dt-checkboxes');
+
+                        return checkbox.prop('checked');
+                    }
+                }
+            }
+        ],
+
+        responsive: {
+            details: {
+                display: $.fn.dataTable.Responsive.display.modal({
+                    header: function (row) {
+                        const data = row.data();
+
+                        return 'Chi tiết Coupon ' + data.code;
+                    }
+                }),
+
+                type: 'column',
+
+                renderer: function (api, rowIdx, columns) {
+                    const data = $.map(columns, function (col, index) {
+                        if (index < 2) {
+                            return '';
+                        }
+
+                        return col.title !== ''
+                            ? '<tr>' +
+                            '<td>' + col.title + ':</td>' +
+                            '<td>' + col.data + '</td>' +
+                            '</tr>'
+                            : '';
+                    }).join('');
+
+                    return data
+                        ? $('<table class="table"><tbody /></table>')
+                            .append(data)
+                        : false;
+                }
+            }
+        },
+
+        headerCallback: function (thead) {
+            const $header = $(thead).find('th').eq(1);
+
+            if (!$header.find('#select-all-coupons').length) {
+                $header.html(
+                    '<input type="checkbox" ' +
+                    'id="select-all-coupons" ' +
+                    'class="form-check-input">'
+                );
+            }
+        },
+
+        drawCallback: function () {
+            updateSelectAllState();
+        },
+
+        initComplete: function () {
+            setTimeout(() => {
+                $('.dt-search .form-control')
+                    .removeClass('form-control-sm');
+
+                $('.dt-length .form-select')
+                    .removeClass('form-select-sm');
+            }, 300);
+        }
+    });
+
+    // =========================
+    // Filter
+    // =========================
+
+    const filterSelectors = [
+        '#filter-status',
+        '#filter-discount-type',
+        '#filter-published',
+        '#filter-featured'
+    ];
+
+    const filterMediaQuery = window.matchMedia('(max-width: 991.98px)');
+
+    function updateFilterCount() {
+        const count = filterSelectors.filter(selector => {
+            return $(selector).val() !== '';
+        }).length;
+
+        const badge = $('#coupon-filter-count');
+
+        badge.text(count);
+        badge.toggleClass('d-none', count === 0);
+    }
+
+    // Desktop: tự động lọc khi thay đổi.
+    // Mobile: đợi người dùng nhấn Áp dụng.
+    $(document).on('change', filterSelectors.join(', '), function () {
+        updateFilterCount();
+
+        if (!filterMediaQuery.matches) {
+            table.ajax.reload();
+        }
+    });
+
+    // Mobile: áp dụng bộ lọc
+    $('#btn-apply-filter-mobile').on('click', function () {
+        table.ajax.reload();
+        closeCouponFilter();
+    });
+
+    // Reset bộ lọc
+    $('#btn-reset-filter').on('click', function () {
+        $(filterSelectors.join(', ')).val('');
+
+        updateFilterCount();
+
+        table.ajax.reload();
+
+        // Đóng sidebar sau khi reset trên mobile
+        closeCouponFilter();
+    });
+    $('#btn-close-coupon-filter').on('click', function () {
+        closeCouponFilter();
+    });
+    updateFilterCount();
+    function closeCouponFilter() {
+        if (!filterMediaQuery.matches) return;
+
+        const panel = document.getElementById('couponFilterPanel');
+
+        if (!panel || typeof bootstrap === 'undefined' || !bootstrap.Offcanvas) {
+            return;
+        }
+
+        const instance = bootstrap.Offcanvas.getInstance(panel);
+
+        if (instance) {
+            instance.hide();
+        }
+    }
+    // =========================
+    // Checkbox
+    // =========================
+
+    function updateSelectAllState() {
+        const $checkboxes = $(
+            '#coupon-table tbody .dt-checkboxes'
+        );
+
+        const total = $checkboxes.length;
+        const checked = $checkboxes.filter(':checked').length;
+
+        const selectAll = document.getElementById(
+            'select-all-coupons'
+        );
+
+        if (!selectAll) return;
+
+        if (total === 0) {
+            selectAll.checked = false;
+            selectAll.indeterminate = false;
+        }
+        else if (checked === total) {
+            selectAll.checked = true;
+            selectAll.indeterminate = false;
+        }
+        else if (checked > 0) {
+            selectAll.checked = false;
+            selectAll.indeterminate = true;
+        }
+        else {
+            selectAll.checked = false;
+            selectAll.indeterminate = false;
+        }
+    }
+
+    $(document).on(
+        'change',
+        '#select-all-coupons',
+        function () {
+            const checked = this.checked;
+
+            $('#coupon-table tbody .dt-checkboxes')
+                .prop('checked', checked);
+
+            this.indeterminate = false;
+        }
+    );
+
+    $('#coupon-table tbody').on(
+        'change',
+        '.dt-checkboxes',
+        function () {
+            updateSelectAllState();
+        }
+    );
+
+
+    // =========================
+    // Toggle Publish
+    // =========================
+
+    $(document).on('change', '.js-toggle-publish', async function () {
+        const checkbox = $(this);
+        const id = checkbox.data('id');
+        const newValue = checkbox.is(':checked');
+
+        checkbox.prop('disabled', true);
+
+        try {
+            const result = await $.ajax({
+                url: urls.togglePublish,
+                type: 'POST',
+
+                data: {
+                    id: id,
+                    __RequestVerificationToken: token
+                }
+            });
+
+            if (!result.succeeded) {
+                checkbox.prop('checked', !newValue);
+                showError(getErrorMessage(result));
+                return;
+            }
+
+            showSuccess(
+                result.message || 'Cập nhật trạng thái thành công.'
+            );
+
+            table.ajax.reload(null, false);
+
+        } catch (error) {
+            checkbox.prop('checked', !newValue);
+            showError('Không thể cập nhật trạng thái Coupon.');
+
+        } finally {
+            checkbox.prop('disabled', false);
+        }
+    });
+
+
+    // =========================
+    // Delete
+    // =========================
+
+    $(document).on('click', '.js-delete-coupon', async function () {
+        const button = $(this);
+        const id = button.data('id');
+        const code = decodeURIComponent(
+            button.attr('data-code') || ''
+        );
+
+        const confirmed = await confirmDelete(
+            `Bạn có chắc chắn muốn xóa Coupon "${code}" không?`
+        );
+
+        if (!confirmed) return;
+
+        try {
+            const result = await $.ajax({
+                url: urls.delete,
+                type: 'POST',
+
+                data: {
+                    id: id,
+                    __RequestVerificationToken: token
+                }
+            });
+
+            if (!result.succeeded) {
+                showError(getErrorMessage(result));
+                return;
+            }
+
+            showSuccess(result.message || 'Đã xóa Coupon.');
+
+            table.ajax.reload(null, false);
+
+        } catch (error) {
+            showError('Không thể xóa Coupon.');
+        }
+    });
+
+
+    // =========================
+    // View / Edit
+    // =========================
+
+    $(document).on(
+        'click',
+        '.js-view-coupon, .js-edit-coupon',
+        function () {
+            const id = $(this).data('id');
+            const isEdit = $(this).hasClass('js-edit-coupon');
+
+            openCouponForm(isEdit ? 'edit' : 'view', id);
+        }
+    );
+
+    function openCouponForm(mode, id = null) {
+        $(document).trigger('coupon:open-form', [{
+            id: id,
+            mode: mode
+        }]);
+    }
+
+
+    // =========================
+    // Helpers
+    // =========================
+
+    function getSortColumn(data) {
+        if (!data.order || !data.order.length) {
+            return 'sortOrder';
+        }
+
+        const index = data.order[0].column;
+        const column = data.columns[index];
+
+        const map = {
+            code: 'code',
+            name: 'name',
+            discountType: 'discountType',
+            discountValue: 'discountValue',
+            startAt: 'startAt',
+            usedCount: 'usedCount'
+        };
+
+        return map[column.data] || 'sortOrder';
+    }
+
+    function getSortDirection(data) {
+        if (!data.order || !data.order.length) {
+            return 'asc';
+        }
+
+        return data.order[0].dir === 'desc' ? 'desc' : 'asc';
+    }
+
+    function parseNullableBoolean(value) {
+        if (value === 'true') return true;
+        if (value === 'false') return false;
+
+        return null;
+    }
+
+    function renderDiscountType(value) {
+        switch (Number(value)) {
+            case 1:
+                return '<span class="badge bg-label-success">Phần trăm</span>';
+
+            case 2:
+                return '<span class="badge bg-label-info">Số tiền</span>';
+
+            case 3:
+                return '<span class="badge bg-label-primary">Free ship</span>';
+
+            default:
+                return '<span class="badge bg-label-secondary">Không xác định</span>';
+        }
+    }
+
+    function renderDiscountValue(row) {
+        switch (Number(row.discountType)) {
+            case 1:
+                return `${formatNumber(row.discountValue)}%`;
+
+            case 2:
+                return formatCurrency(row.discountValue);
+
+            case 3:
+                return 'Miễn phí vận chuyển';
+
+            default:
+                return '—';
+        }
+    }
+
+    function renderStatus(value) {
+        const statuses = {
+            1: ['Nháp', 'secondary'],
+            2: ['Sắp diễn ra', 'info'],
+            3: ['Đang hoạt động', 'success'],
+            4: ['Hết hạn', 'danger'],
+            5: ['Hết lượt', 'warning']
+        };
+
+        const status = statuses[Number(value)]
+            || ['Không xác định', 'secondary'];
+
+        return `
+            <span class="badge bg-label-${status[1]}">
+                ${status[0]}
+            </span>`;
+    }
+
+    function formatDate(value) {
+        if (!value) return '—';
+
+        const date = new Date(value);
+
+        if (Number.isNaN(date.getTime())) return '—';
+
+        return new Intl.DateTimeFormat('vi-VN', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric'
+        }).format(date);
+    }
+
+    function formatNumber(value) {
+        return new Intl.NumberFormat('vi-VN')
+            .format(value ?? 0);
+    }
+
+    function formatCurrency(value) {
+        return new Intl.NumberFormat('vi-VN', {
+            style: 'currency',
+            currency: 'VND',
+            maximumFractionDigits: 0
+        }).format(value ?? 0);
+    }
+
+    function escapeHtml(value) {
+        return $('<div>').text(value ?? '').html();
+    }
+
+    function getErrorMessage(result) {
+        return result.errors?.map(x => x.message).filter(Boolean).join('<br>')
+            || result.message
+            || 'Có lỗi xảy ra.';
+    }
+
+    function showSuccess(message) {
+        if (typeof toastr !== 'undefined') {
+            toastr.success(message);
+        } else {
+            console.log(message);
+        }
+    }
+
+    function showError(message) {
+        if (typeof toastr !== 'undefined') {
+            toastr.error(message);
+        } else {
+            console.error(message);
+        }
+    }
+
+    async function confirmDelete(message) {
+        if (typeof Swal === 'undefined') {
+            return window.confirm(message);
+        }
+
+        const result = await Swal.fire({
+            title: 'Xác nhận xóa?',
+            text: message,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa',
+            cancelButtonText: 'Hủy',
+
+            customClass: {
+                confirmButton: 'btn btn-danger me-2',
+                cancelButton: 'btn btn-label-secondary'
+            },
+
+            buttonsStyling: false
+        });
+
+        return result.isConfirmed;
+    }
+});

@@ -42,7 +42,13 @@ namespace Shared.Configurations.Order
 
             builder.HasOne(x => x.Address).WithOne(x => x.Order)
                 .HasForeignKey<OrderAddress>(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+            builder.HasOne(x => x.Coupon)
+        .WithMany()
+        .HasForeignKey(x => x.CouponId)
+        .OnDelete(DeleteBehavior.SetNull);
 
+            builder.Property(x => x.CouponCode)
+                .HasMaxLength(50);
             builder.HasMany(x => x.Items).WithOne(x => x.Order)
                 .HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
 

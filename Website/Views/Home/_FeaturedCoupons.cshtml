@@ -1,0 +1,149 @@
+﻿@using Shared.Enums.Marketing
+@using Shared.Responses.Marketing
+@model List<CouponListResponse>
+@{
+    Layout = null;
+}
+
+<section class="overflow-hidden bg-white py-12 sm:py-16 lg:py-20">
+    <div class="container mx-auto px-4">
+        <!-- Heading -->
+        <div class="mb-6 flex items-end justify-between gap-4 sm:mb-8">
+            <div>
+                <span class="mb-2 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#1F9345]">
+                    <span class="h-1.5 w-1.5 rounded-full bg-[#8CC63F]"></span>
+                    Ưu đãi dành riêng cho bạn
+                </span>
+
+                <h2 class="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl lg:text-3xl">
+                    Voucher nổi bật
+                </h2>
+
+                <p class="mt-2 max-w-xl text-sm leading-6 text-gray-500">
+                    Lưu mã ưu đãi và tận hưởng trải nghiệm mua sắm tiết kiệm hơn cùng Caterin.
+                </p>
+            </div>
+        </div>
+
+
+        <!-- Voucher list -->
+        @if (Model != null && Model.Count > 0)
+        {
+            <div id="couponSwiper" class="swiper overflow-visible">
+                <div class="swiper-wrapper">
+                    @foreach (var coupon in Model)
+                    {
+                        var discountText = coupon.DiscountType switch
+                        {
+                            CouponDiscountType.Percentage =>
+                            $"{coupon.DiscountValue:0.##}%",
+
+                            CouponDiscountType.FixedAmount =>
+                            $"{coupon.DiscountValue:N0}đ",
+
+                            CouponDiscountType.FreeShipping =>
+                            "Ship",
+
+                            _ => string.Empty
+                        };
+
+                        var discountTitle = coupon.DiscountType switch
+                        {
+                            CouponDiscountType.FreeShipping => "Miễn phí",
+                            _ => "Giảm"
+                        };
+
+                        var vietnamTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
+                        OperatingSystem.IsWindows()
+                        ? "SE Asia Standard Time"
+                        : "Asia/Ho_Chi_Minh");
+
+                        var endAtVietnam = TimeZoneInfo.ConvertTimeFromUtc(
+                        DateTime.SpecifyKind(coupon.EndAt, DateTimeKind.Utc),
+                        vietnamTimeZone);
+
+                        <div class="swiper-slide coupon-slide h-auto">
+                            <article class="group relative flex min-h-[190px] h-full
+                                min-w-0 overflow-hidden rounded-2xl
+                                border border-[#E5EFDF] bg-[#F7FAF4]
+                                transition duration-300 hover:shadow-lg">
+
+                                <div class="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-[#8CC63F]/10"></div>
+                                <div class="pointer-events-none absolute -bottom-10 right-16 h-24 w-24 rounded-full bg-[#1F9345]/5"></div>
+
+                                <div class="relative flex min-w-0 flex-1 flex-col justify-between p-5 sm:p-6">
+                                    <div>
+                                        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                            <span class="rounded-full bg-[#E8F3E2] px-3 py-1 text-[10px] font-bold tracking-wider text-[#1F9345]">
+                                                @coupon.Name
+                                            </span>
+
+                                            <span class="text-xs text-gray-500">
+                                                Mã:
+                                                <strong class="font-bold tracking-wide text-gray-800">
+                                                    @coupon.Code
+                                                </strong>
+                                            </span>
+                                        </div>
+
+                                        <h3 class="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+                                            @discountTitle
+                                            <span class="text-[#1F9345]">@discountText</span>
+                                        </h3>
+
+                                        <p class="mt-2 text-xs text-gray-500">
+                                            @if (coupon.MinimumOrderAmount.HasValue)
+                                            {
+                                                <text>Áp dụng cho đơn hàng từ @coupon.MinimumOrderAmount.Value.ToString("N0")đ</text>
+                                            }
+                                            else
+                                            {
+                                                <text>Áp dụng cho đơn hàng đủ điều kiện</text>
+                                            }
+                                        </p>
+                                    </div>
+
+                                    <div class="mt-5 flex items-center justify-between gap-3">
+                                        <span class="text-[11px] text-gray-400">
+                                            HSD: @endAtVietnam.ToString("dd.MM.yyyy")
+                                        </span>
+
+                                        <button type="button"
+                                                class="voucher-copy inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#1F9345] px-3 py-2.5 text-xs font-bold text-white transition hover:bg-[#18783A] sm:px-4"
+                                                data-code="@coupon.Code">
+                                            <i class="ph ph-copy text-sm"></i>
+                                            Sao chép mã
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="relative flex w-8 shrink-0 items-center justify-center border-l border-dashed border-[#D5E5CD]">
+                                    <span class="absolute -left-[9px] top-[-9px] h-[18px] w-[18px] rounded-full bg-white"></span>
+                                    <span class="absolute -bottom-[9px] -left-[9px] h-[18px] w-[18px] rounded-full bg-white"></span>
+                                    <span class="text-[10px] font-bold tracking-[0.2em] text-[#8CC63F]"
+                                          style="writing-mode: vertical-rl;">
+                                        CATERIN
+                                    </span>
+                                </div>
+                            </article>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Pagination -->
+            <div id="couponPagination" class="mt-5 flex justify-center"></div>
+        }
+
+        <!-- View all -->
+        <div class="mt-6 text-center">
+            <a asp-controller="Shop"
+               asp-action="Index"
+               class="inline-flex items-center gap-2 text-sm font-semibold text-[#1F9345] transition hover:text-[#176F36]">
+                Khám phá sản phẩm
+                <i class="ph ph-arrow-right"></i>
+            </a>
+        </div>
+
+    </div>
+</section>

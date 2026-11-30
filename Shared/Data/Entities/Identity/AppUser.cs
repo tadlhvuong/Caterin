@@ -1,9 +1,11 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Shared.Data.Entities.Identity.Core;
+using Shared.Data.Entities.Marketing;
 using Shared.Data.Entities.Media;
 using Shared.Enums;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
+using CartEntity = Shared.Data.Entities.Cart.Cart;
 
 namespace Shared.Data.Entities.Identity
 {
@@ -79,45 +81,9 @@ namespace Shared.Data.Entities.Identity
         public virtual ICollection<EmailAction> EmailActions { get; set; } = [];
         public virtual ICollection<AppUserRole> UserRoles { get; set; } = [];
         public ICollection<UserSocialLink> SocialLinks { get; set; } = [];
-
         public virtual MediaFile? AvatarMediaFile { get; set; }
-        
-        //[NotMapped]
-        //public virtual ICollection<UserLoginInfo> ExtLogins { get; set; }
-
-        //[NotMapped]
-        //public string AvatarImg
-        //{
-        //    get
-        //    {
-        //        if (Avatar != null)
-        //            return Avatar;
-        //        if (ExtLogins == null)
-        //            return "/img/default-avatar-male.webp";
-        //        var fbLogin = ExtLogins.FirstOrDefault(x => x.LoginProvider == "Facebook");
-        //        if (fbLogin == null)
-        //            return "/img/default-avatar-male.webp";
-        //        else
-        //            return string.Format("https://graph.facebook.com/{0}/picture?type=large", fbLogin.ProviderKey);
-
-        //    }
-        //}
-
-        //[NotMapped]
-        //public string FacebookUrl
-        //{
-        //    get
-        //    {
-        //        if (ExtLogins == null)
-        //            return null;
-
-        //        var fbLogin = ExtLogins.FirstOrDefault(x => x.LoginProvider == "Facebook");
-        //        if (fbLogin == null)
-        //            return null;
-
-        //        return string.Format("https://www.facebook.com/app_scoped_user_id/{0}", fbLogin.ProviderKey);
-        //    }
-        //}
+        public ICollection<CouponUsage> CouponUsages { get; set; } = [];
+        public CartEntity? Cart { get; set; }
     }
 
 }

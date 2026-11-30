@@ -104,7 +104,6 @@
 
     //VOURCHER
     //slider
-
     (() => {
         const initCouponSwiper = () => {
             const element = document.getElementById("couponSwiper");
@@ -113,15 +112,29 @@
 
             if (element.swiper) return;
 
-            new Swiper(element, {
-                slidesPerView: "auto",
-                spaceBetween: 16,
-                speed: 650,
+            const slides = element.querySelectorAll(
+                ".swiper-wrapper > .swiper-slide"
+            );
 
+            if (slides.length === 0) return;
+
+            new Swiper(element, {
+                slidesPerView: 1.08,
+                spaceBetween: 16,
+                speed: 600,
+
+                // Touch / drag
+                allowTouchMove: true,
+                simulateTouch: true,
+                touchEventsTarget: "container",
+                threshold: 5,
+                touchAngle: 45,
                 grabCursor: true,
+
                 watchOverflow: true,
                 resistanceRatio: 0.85,
 
+                // Không kéo khi nhấn nút sao chép
                 noSwiping: true,
                 noSwipingSelector: ".voucher-copy",
 
@@ -133,12 +146,12 @@
                 breakpoints: {
                     640: {
                         slidesPerView: 2,
-                        spaceBetween: 16
+                        spaceBetween: 20
                     },
 
                     1024: {
                         slidesPerView: 3,
-                        spaceBetween: 16
+                        spaceBetween: 24
                     }
                 },
 

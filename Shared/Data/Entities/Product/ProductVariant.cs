@@ -1,9 +1,9 @@
-﻿using Shared.Data.Entities.Inventory;
+﻿using Shared.Data.Entities.Cart;
+using Shared.Data.Entities.Inventory;
 using System.ComponentModel.DataAnnotations;
 
 namespace Shared.Data.Entities.Product
 {
-
     public class ProductVariant
     {
         [Key]
@@ -50,5 +50,6 @@ namespace Shared.Data.Entities.Product
         public ICollection<ProductVariantMedia> VariantMedias { get; set; } = [];
         public ICollection<InventoryStock> InventoryStocks { get; set; } = [];
         public ICollection<InventoryTransaction> InventoryTransactions { get; set; } = [];
+        public ICollection<CartItem> CartItems { get; set; } = [];
     }
 }

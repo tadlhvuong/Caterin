@@ -64,8 +64,8 @@ public static class SeedModules
 
             new CMSModule
             {
-                Code = "banner",
-                Name = "Banner",
+                Code = "marketing",
+                Name = "Marketing",
                 IsSystem = false
             }
         };

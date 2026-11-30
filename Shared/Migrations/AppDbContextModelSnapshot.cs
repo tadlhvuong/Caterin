@@ -113,6 +113,66 @@ namespace Shared.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Cart.Cart", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("carts", (string)null);
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Cart.CartItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CartId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ProductVariantId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductVariantId");
+
+                    b.HasIndex("CartId", "ProductVariantId")
+                        .IsUnique();
+
+                    b.ToTable("cart_items", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_cart_items_Quantity", "\"Quantity\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Catelog.Tag", b =>
                 {
                     b.Property<int>("Id")
@@ -1928,6 +1988,168 @@ namespace Shared.Migrations
                     b.ToTable("banners", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.Coupon", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("CanCombineWithPromotions")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<short>("DiscountType")
+                        .HasColumnType("smallint");
+
+                    b.Property<decimal>("DiscountValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("EndAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsFeatured")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("MaximumDiscountAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("MaximumShippingDiscount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("MinimumOrderAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("UsageLimit")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("UsageLimitPerUser")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.HasIndex("IsPublished", "IsFeatured", "SortOrder")
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.HasIndex("IsPublished", "StartAt", "EndAt")
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("coupons", (string)null);
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.CouponCategory", b =>
+                {
+                    b.Property<int>("CouponId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("CouponId", "CategoryId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("coupon_categories", (string)null);
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.CouponProduct", b =>
+                {
+                    b.Property<int>("CouponId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("CouponId", "ProductId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("coupon_products", (string)null);
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.CouponUsage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CouponId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("DiscountAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("integer");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTime>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("CouponId", "Status");
+
+                    b.HasIndex("CouponId", "UserId", "Status");
+
+                    b.ToTable("coupon_usages", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Media.BannerMedia", b =>
                 {
                     b.Property<int>("Id")
@@ -2162,6 +2384,13 @@ namespace Shared.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CouponCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int?>("CouponId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2205,6 +2434,8 @@ namespace Shared.Migrations
                         .HasColumnType("character varying(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CouponId");
 
                     b.HasIndex("CreatedAt");
 
@@ -2866,6 +3097,36 @@ namespace Shared.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Cart.Cart", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Identity.AppUser", "User")
+                        .WithOne("Cart")
+                        .HasForeignKey("Shared.Data.Entities.Cart.Cart", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Cart.CartItem", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Cart.Cart", "Cart")
+                        .WithMany("CartItems")
+                        .HasForeignKey("CartId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Shared.Data.Entities.Product.ProductVariant", "ProductVariant")
+                        .WithMany("CartItems")
+                        .HasForeignKey("ProductVariantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Cart");
+
+                    b.Navigation("ProductVariant");
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Chat.ChatAttachment", b =>
                 {
                     b.HasOne("Shared.Data.Entities.Media.MediaFile", "MediaFile")
@@ -3277,6 +3538,71 @@ namespace Shared.Migrations
                     b.Navigation("Warehouse");
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.CouponCategory", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Product.ProductCategory", "Category")
+                        .WithMany("CouponCategories")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Shared.Data.Entities.Marketing.Coupon", "Coupon")
+                        .WithMany("CouponCategories")
+                        .HasForeignKey("CouponId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Coupon");
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.CouponProduct", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Marketing.Coupon", "Coupon")
+                        .WithMany("CouponProducts")
+                        .HasForeignKey("CouponId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Shared.Data.Entities.Product.Product", "Product")
+                        .WithMany("CouponProducts")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Coupon");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.CouponUsage", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Marketing.Coupon", "Coupon")
+                        .WithMany("CouponUsages")
+                        .HasForeignKey("CouponId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Shared.Data.Entities.Order.Order", "Order")
+                        .WithOne("CouponUsage")
+                        .HasForeignKey("Shared.Data.Entities.Marketing.CouponUsage", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Shared.Data.Entities.Identity.AppUser", "User")
+                        .WithMany("CouponUsages")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Coupon");
+
+                    b.Navigation("Order");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Media.BannerMedia", b =>
                 {
                     b.HasOne("Shared.Data.Entities.Marketing.Banner", "Banner")
@@ -3331,11 +3657,18 @@ namespace Shared.Migrations
 
             modelBuilder.Entity("Shared.Data.Entities.Order.Order", b =>
                 {
+                    b.HasOne("Shared.Data.Entities.Marketing.Coupon", "Coupon")
+                        .WithMany()
+                        .HasForeignKey("CouponId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Shared.Data.Entities.Identity.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Coupon");
 
                     b.Navigation("User");
                 });
@@ -3513,6 +3846,11 @@ namespace Shared.Migrations
                     b.Navigation("ProductVariant");
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Cart.Cart", b =>
+                {
+                    b.Navigation("CartItems");
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Catelog.Tag", b =>
                 {
                     b.Navigation("ProductTags");
@@ -3569,6 +3907,10 @@ namespace Shared.Migrations
 
             modelBuilder.Entity("Shared.Data.Entities.Identity.AppUser", b =>
                 {
+                    b.Navigation("Cart");
+
+                    b.Navigation("CouponUsages");
+
                     b.Navigation("EmailActions");
 
                     b.Navigation("RefreshTokens");
@@ -3619,6 +3961,15 @@ namespace Shared.Migrations
                     b.Navigation("BannerMedias");
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.Coupon", b =>
+                {
+                    b.Navigation("CouponCategories");
+
+                    b.Navigation("CouponProducts");
+
+                    b.Navigation("CouponUsages");
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Media.MediaAlbum", b =>
                 {
                     b.Navigation("Files");
@@ -3643,6 +3994,8 @@ namespace Shared.Migrations
                     b.Navigation("Address")
                         .IsRequired();
 
+                    b.Navigation("CouponUsage");
+
                     b.Navigation("Histories");
 
                     b.Navigation("Items");
@@ -3662,6 +4015,8 @@ namespace Shared.Migrations
 
             modelBuilder.Entity("Shared.Data.Entities.Product.Product", b =>
                 {
+                    b.Navigation("CouponProducts");
+
                     b.Navigation("ProductMedias");
 
                     b.Navigation("ProductTagMappings");
@@ -3671,6 +4026,8 @@ namespace Shared.Migrations
 
             modelBuilder.Entity("Shared.Data.Entities.Product.ProductCategory", b =>
                 {
+                    b.Navigation("CouponCategories");
+
                     b.Navigation("Products");
                 });
 
@@ -3681,6 +4038,8 @@ namespace Shared.Migrations
 
             modelBuilder.Entity("Shared.Data.Entities.Product.ProductVariant", b =>
                 {
+                    b.Navigation("CartItems");
+
                     b.Navigation("InventoryStocks");
 
                     b.Navigation("InventoryTransactions");

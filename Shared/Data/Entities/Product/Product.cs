@@ -1,5 +1,6 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using Shared.Data.Entities.Marketing;
 using Shared.Enums;
+using System.ComponentModel.DataAnnotations;
 
 namespace Shared.Data.Entities.Product
 {
@@ -74,5 +75,7 @@ namespace Shared.Data.Entities.Product
         public virtual ICollection<ProductVariant> Variants { get; set; } = new List<ProductVariant>();
 
         public virtual ICollection<ProductMedia> ProductMedias { get; set; } = new List<ProductMedia>();
+        public ICollection<CouponProduct> CouponProducts { get; set; } = [];
+
     }
 }

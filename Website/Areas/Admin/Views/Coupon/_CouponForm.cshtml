@@ -1,0 +1,313 @@
+﻿@using Shared.Enums.Marketing
+@using Shared.Requests.Marketing
+@model CouponRequest
+
+<form id="coupon-form">
+    <input type="hidden" name="Id" value="@Model.Id" />
+
+    <div class="row g-4">
+
+        @* Thông tin cơ bản *@
+        <div class="col-12">
+            <h6 class="mb-0">Thông tin Coupon</h6>
+            <hr class="mt-2 mb-3" />
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label" for="coupon-code">
+                Mã Coupon <span class="text-danger">*</span>
+            </label>
+            <input type="text"
+                   class="form-control text-uppercase"
+                   id="coupon-code"
+                   name="Code"
+                   maxlength="50"
+                   value="@Model.Code"
+                   placeholder="VD: CATERIN10"
+                   required />
+        </div>
+
+        <div class="col-md-8">
+            <label class="form-label" for="coupon-name">
+                Tên Coupon <span class="text-danger">*</span>
+            </label>
+            <input type="text"
+                   class="form-control"
+                   id="coupon-name"
+                   name="Name"
+                   maxlength="255"
+                   value="@Model.Name"
+                   placeholder="Nhập tên chương trình giảm giá"
+                   required />
+        </div>
+
+        <div class="col-12">
+            <label class="form-label" for="coupon-description">
+                Mô tả
+            </label>
+            <textarea class="form-control"
+                      id="coupon-description"
+                      name="Description"
+                      rows="3"
+                      maxlength="1000"
+                      placeholder="Mô tả chương trình Coupon">@Model.Description</textarea>
+        </div>
+
+        @* Cấu hình giảm giá *@
+        <div class="col-12">
+            <h6 class="mb-0">Cấu hình giảm giá</h6>
+            <hr class="mt-2 mb-3" />
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label" for="coupon-discount-type">
+                Loại giảm giá <span class="text-danger">*</span>
+            </label>
+            <select class="form-select"
+                    id="coupon-discount-type"
+                    name="DiscountType"
+                    required>
+                <option value="1"
+                        selected="@(Model.DiscountType == CouponDiscountType.Percentage)">
+                    Giảm theo phần trăm
+                </option>
+                <option value="2"
+                        selected="@(Model.DiscountType == CouponDiscountType.FixedAmount)">
+                    Giảm số tiền cố định
+                </option>
+                <option value="3"
+                        selected="@(Model.DiscountType == CouponDiscountType.FreeShipping)">
+                    Miễn phí vận chuyển
+                </option>
+            </select>
+        </div>
+
+        <div class="col-md-4" id="discount-value-group">
+            <label class="form-label" for="coupon-discount-value">
+                Giá trị giảm <span class="text-danger">*</span>
+            </label>
+            <input type="number"
+                   class="form-control"
+                   id="coupon-discount-value"
+                   name="DiscountValue"
+                   value="@Model.DiscountValue"
+                   min="0"
+                   step="0.01" />
+            <small class="text-muted" id="discount-value-hint"></small>
+        </div>
+
+        <div class="col-md-4" id="maximum-discount-group">
+            <label class="form-label" for="coupon-max-discount">
+                Giảm tối đa (VNĐ)
+            </label>
+            <input type="number"
+                   class="form-control"
+                   id="coupon-max-discount"
+                   name="MaximumDiscountAmount"
+                   value="@Model.MaximumDiscountAmount"
+                   min="0"
+                   step="1000" />
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label" for="coupon-min-order">
+                Giá trị đơn hàng tối thiểu (VNĐ)
+            </label>
+            <input type="number"
+                   class="form-control"
+                   id="coupon-min-order"
+                   name="MinimumOrderAmount"
+                   value="@Model.MinimumOrderAmount"
+                   min="0"
+                   step="1000" />
+        </div>
+
+        <div class="col-md-4" id="maximum-shipping-group">
+            <label class="form-label" for="coupon-max-shipping">
+                Giảm phí vận chuyển tối đa (VNĐ)
+            </label>
+            <input type="number"
+                   class="form-control"
+                   id="coupon-max-shipping"
+                   name="MaximumShippingDiscount"
+                   value="@Model.MaximumShippingDiscount"
+                   min="0"
+                   step="1000" />
+        </div>
+
+        @* Thời gian *@
+        <div class="col-12">
+            <h6 class="mb-0">Thời gian áp dụng</h6>
+            <hr class="mt-2 mb-3" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="coupon-start-at">
+                Bắt đầu <span class="text-danger">*</span>
+            </label>
+            <input type="datetime-local"
+                   class="form-control"
+                   id="coupon-start-at"
+                   name="StartAt"
+                   value="@(Model.StartAt == default ? "" : Model.StartAt.ToString("yyyy-MM-ddTHH:mm"))"
+                   required />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="coupon-end-at">
+                Kết thúc <span class="text-danger">*</span>
+            </label>
+            <input type="datetime-local"
+                   class="form-control"
+                   id="coupon-end-at"
+                   name="EndAt"
+                   value="@(Model.EndAt == default ? "" : Model.EndAt.ToString("yyyy-MM-ddTHH:mm"))"
+                   required />
+        </div>
+
+        @* Giới hạn *@
+        <div class="col-12">
+            <h6 class="mb-0">Giới hạn sử dụng</h6>
+            <hr class="mt-2 mb-3" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="coupon-usage-limit">
+                Tổng lượt sử dụng
+            </label>
+            <input type="number"
+                   class="form-control"
+                   id="coupon-usage-limit"
+                   name="UsageLimit"
+                   value="@Model.UsageLimit"
+                   min="1"
+                   placeholder="Để trống nếu không giới hạn" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="coupon-usage-per-user">
+                Lượt sử dụng mỗi khách hàng
+            </label>
+            <input type="number"
+                   class="form-control"
+                   id="coupon-usage-per-user"
+                   name="UsageLimitPerUser"
+                   value="@Model.UsageLimitPerUser"
+                   min="1"
+                   placeholder="Để trống nếu không giới hạn" />
+        </div>
+
+        @* Phạm vi áp dụng *@
+        <div class="col-12">
+            <h6 class="mb-0">Phạm vi áp dụng</h6>
+            <hr class="mt-2 mb-3" />
+            <div class="alert alert-info d-flex gap-2 align-items-start">
+                <i class="ti ti-info-circle mt-1"></i>
+                <div>
+                    Chọn sản phẩm hoặc danh mục để giới hạn phạm vi áp dụng.
+                    Nếu không chọn cả hai, Coupon áp dụng cho tất cả sản phẩm.
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="coupon-products">
+                Sản phẩm áp dụng
+            </label>
+            <select class="form-select"
+                    id="coupon-products"
+                    name="ProductIds"
+                    multiple>
+            </select>
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="coupon-categories">
+                Danh mục áp dụng
+            </label>
+            <select class="form-select"
+                    id="coupon-categories"
+                    name="CategoryIds"
+                    multiple>
+            </select>
+        </div>
+
+        @* Cài đặt *@
+        <div class="col-12">
+            <h6 class="mb-0">Cài đặt Coupon</h6>
+            <hr class="mt-2 mb-3" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="coupon-sort-order">
+                Thứ tự hiển thị
+            </label>
+            <input type="number"
+                   class="form-control"
+                   id="coupon-sort-order"
+                   name="SortOrder"
+                   value="@Model.SortOrder"
+                   min="0" />
+        </div>
+
+        <div class="col-12">
+            <div class="d-flex flex-column gap-3">
+
+                <div class="form-check form-switch">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="coupon-can-combine"
+                           name="CanCombineWithPromotions"
+                           value="true"
+                           checked="@Model.CanCombineWithPromotions" />
+                    <label class="form-check-label" for="coupon-can-combine">
+                        Cho phép kết hợp với chương trình khuyến mãi khác
+                    </label>
+                </div>
+
+                <div class="form-check form-switch">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="coupon-is-featured"
+                           name="IsFeatured"
+                           value="true"
+                           checked="@Model.IsFeatured" />
+                    <label class="form-check-label" for="coupon-is-featured">
+                        Coupon nổi bật
+                    </label>
+                </div>
+
+                <div class="form-check form-switch">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="coupon-is-published"
+                           name="IsPublished"
+                           value="true"
+                           checked="@Model.IsPublished" />
+                    <label class="form-check-label" for="coupon-is-published">
+                        Xuất bản Coupon
+                    </label>
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+
+    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top"
+         id="coupon-form-actions">
+
+        <button type="button"
+                class="btn btn-label-secondary"
+                data-bs-dismiss="modal">
+            Hủy
+        </button>
+
+        <button type="submit"
+                class="btn btn-primary"
+                id="btn-save-coupon">
+            <i class="ti ti-device-floppy me-1"></i>
+            Lưu Coupon
+        </button>
+    </div>
+</form>

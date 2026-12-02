@@ -90,7 +90,12 @@
                 {
                     var singleVariant = product.Variants.Count == 1 ? product.Variants[0] : null;
 
-                    <article class="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#F5E5DE] bg-white transition duration-300 hover:-translate-y-1 hover:border-[#F2B7A8] hover:shadow-xl hover:shadow-red-900/5 sm:rounded-2xl">
+                    <article class="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#F5E5DE] bg-white transition duration-300 hover:-translate-y-1 hover:border-[#F2B7A8] hover:shadow-xl hover:shadow-red-900/5 sm:rounded-2xl"
+                             data-product-card
+                             data-product-id="@product.Id"
+                             data-product-name="@product.Name"
+                             data-product-price="@(product.HasVariants? product.MinPrice: singleVariant?.Price)"
+                             data-product-image="@product.ImageUrl">
 
                         <!-- Product Image -->
                         <div class="relative aspect-square overflow-hidden bg-[#FFF9F6] p-3 sm:p-5">
@@ -107,7 +112,17 @@
                                     <i class="ph ph-image text-5xl"></i>
                                 </div>
                             }
-
+                            <button type="button"
+                                    class="js-wishlist-toggle absolute right-3 top-3 z-20
+                   flex h-10 w-10 items-center justify-center
+                   rounded-full bg-white shadow-md
+                   text-gray-500 transition hover:text-red-500"
+                                    data-wishlist-product-id="@product.Id"
+                                    data-product-id="@product.Id"
+                                    aria-label="Thêm @product.Name vào yêu thích"
+                                    aria-pressed="false">
+                                <i class="ph ph-heart text-lg"></i>
+                            </button>
                             @if (!product.InStock)
                             {
                                 <span class="absolute left-2.5 top-2.5 z-10 rounded-md bg-gray-600 px-2 py-1 text-[9px] font-bold text-white sm:left-3 sm:top-3 sm:text-[10px]">

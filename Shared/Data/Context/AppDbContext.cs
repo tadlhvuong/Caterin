@@ -89,6 +89,9 @@ namespace Shared.Data.Context
         public virtual DbSet<CartItem> CartItems { get; set; }
         public DbSet<CartMergeRecord> CartMergeRecords { get; set; }
 
+        public DbSet<Wishlist> Wishlists { get; set; }
+        public DbSet<WishlistItem> WishlistItems { get; set; }
+
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
         }

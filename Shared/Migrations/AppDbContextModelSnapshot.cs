@@ -1240,7 +1240,7 @@ namespace Shared.Migrations
 
                     b.HasIndex("PermissionId");
 
-                    b.ToTable("Menus");
+                    b.ToTable("Menus", (string)null);
                 });
 
             modelBuilder.Entity("Shared.Data.Entities.Identity.Core.Permission", b =>
@@ -3089,6 +3089,60 @@ namespace Shared.Migrations
                     b.ToTable("VariantAttributes", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Wishlist.Wishlist", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("wishlists", (string)null);
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Wishlist.WishlistItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("WishlistId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("WishlistId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("wishlist_items", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Shared.Data.Entities.Identity.AppRole", null)
@@ -3874,6 +3928,36 @@ namespace Shared.Migrations
                     b.Navigation("ProductVariant");
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Wishlist.Wishlist", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Identity.AppUser", "User")
+                        .WithOne()
+                        .HasForeignKey("Shared.Data.Entities.Wishlist.Wishlist", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Wishlist.WishlistItem", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Product.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Shared.Data.Entities.Wishlist.Wishlist", "Wishlist")
+                        .WithMany("WishlistItems")
+                        .HasForeignKey("WishlistId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+
+                    b.Navigation("Wishlist");
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Cart.Cart", b =>
                 {
                     b.Navigation("CartItems");
@@ -4075,6 +4159,11 @@ namespace Shared.Migrations
                     b.Navigation("VariantAttributes");
 
                     b.Navigation("VariantMedias");
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Wishlist.Wishlist", b =>
+                {
+                    b.Navigation("WishlistItems");
                 });
 #pragma warning restore 612, 618
         }

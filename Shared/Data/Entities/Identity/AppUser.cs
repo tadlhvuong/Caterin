@@ -6,6 +6,7 @@ using Shared.Enums;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using CartEntity = Shared.Data.Entities.Cart.Cart;
+using WishlistEntity = Shared.Data.Entities.Wishlist.Wishlist;
 
 namespace Shared.Data.Entities.Identity
 {
@@ -84,6 +85,7 @@ namespace Shared.Data.Entities.Identity
         public virtual MediaFile? AvatarMediaFile { get; set; }
         public ICollection<CouponUsage> CouponUsages { get; set; } = [];
         public CartEntity? Cart { get; set; }
+        public WishlistEntity? Wishlist { get; set; }
     }
 
 }

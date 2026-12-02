@@ -117,7 +117,47 @@
 
             return this.save(items);
         },
+        updateCount: function (count) {
+            const total = Number(count);
 
+            const safeTotal = Number.isSafeInteger(total) && total > 0
+                ? total
+                : 0;
+
+            document.querySelectorAll('[data-cart-count]')
+                .forEach(element => {
+                    element.textContent = safeTotal;
+                    element.classList.toggle('hidden', safeTotal === 0);
+                });
+        },
+
+        syncMemberUI: async function () {
+            try {
+                const response = await fetch('/cart/items', {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    },
+                    cache: 'no-store'
+                });
+
+                const result = await response.json().catch(() => null);
+
+                if (!response.ok) {
+                    throw new Error(
+                        result?.message ||
+                        `Không thể tải giỏ hàng. HTTP ${response.status}.`
+                    );
+                }
+
+                this.updateCount(result?.totalQuantity ?? 0);
+
+                return true;
+            } catch (error) {
+                console.error('Cart member sync error:', error);
+                return false;
+            }
+        },
         remove: function (variantId) {
             variantId = Number(variantId);
 
@@ -147,17 +187,59 @@
         },
 
         refresh: function () {
+            const items = this.getItems();
+            const count = items.reduce(
+                (total, item) => total + item.quantity,
+                0
+            );
+
+            this.updateCount(count);
+
             window.dispatchEvent(
                 new CustomEvent('caterin:cart-updated', {
                     detail: {
-                        count: this.getCount(),
-                        items: this.getItems()
+                        count,
+                        items
                     }
                 })
             );
+
+            return items;
         }
     };
 
     window.Caterin.Cart = Cart;
+    // Đồng bộ thay đổi từ tab trình duyệt khác.
+    window.addEventListener('storage', event => {
+        if (event.key !== STORAGE_KEY) return;
 
+        const isAuthenticated =
+            document.body.dataset.isAuthenticated === 'true';
+
+        if (!isAuthenticated) {
+            Cart.refresh();
+        }
+    });
+
+    // Khởi tạo trạng thái Cart.
+    async function initializeCart() {
+        const isAuthenticated =
+            document.body.dataset.isAuthenticated === 'true';
+
+        if (isAuthenticated) {
+            await Cart.syncMemberUI();
+        } else {
+            Cart.refresh();
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener(
+            'DOMContentLoaded',
+            initializeCart,
+            { once: true }
+        );
+    } else {
+        initializeCart();
+    }
 })(window);

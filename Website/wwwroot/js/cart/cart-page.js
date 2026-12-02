@@ -200,6 +200,8 @@
 
                 this.render();
 
+                // Đồng bộ số lượng trên Header.
+                this.syncHeaderCount(result);
             } catch (error) {
                 console.error('Cart loading error:', error);
 
@@ -452,7 +454,25 @@
                 checkoutDisabled ? '-1' : '0'
             );
         },
+        syncHeaderCount(result = this.cartResult) {
+            const cart = window.Caterin?.Cart;
 
+            if (!cart) return;
+
+            if (
+                Number.isSafeInteger(Number(result?.totalQuantity)) &&
+                result?.totalQuantity !== null
+            ) {
+                cart.updateCount(result.totalQuantity);
+                return;
+            }
+
+            if (this.isAuthenticated) {
+                cart.syncMemberUI();
+            } else {
+                cart.refresh();
+            }
+        },
         async request(url, method = 'GET', body = null) {
             const options = {
                 method,
@@ -561,8 +581,9 @@
             // Lưu kết quả mới nhất.
             this.cartResult = result;
 
-            // Cập nhật tổng kết giỏ hàng.
+            // Cập nhật tổng kết và badge Header.
             this.updateSummary(result.items);
+            this.syncHeaderCount(result);
         },
         async removeCartItem(variantId) {
             if (!this.isAuthenticated) {

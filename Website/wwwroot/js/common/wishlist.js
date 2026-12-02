@@ -1,148 +1,129 @@
 ﻿
-'use strict';
-
-(() => {
-    const STORAGE_KEY = 'caterin_wishlist';
-    const EVENT_NAME = 'caterin:wishlist-updated';
+(function (window) {
+    'use strict';
 
     window.Caterin = window.Caterin || {};
 
-    // Tránh khởi tạo module nhiều lần.
-    if (window.Caterin.Wishlist) {
-        return;
-    }
+    const STORAGE_KEY = 'caterin_wishlist';
+    const EVENT_NAME = 'caterin:wishlist-updated';
 
     const Wishlist = {
-        /**
-         * Đọc dữ liệu Wishlist từ localStorage.
-         */
-        read() {
+        getItems: function () {
             try {
-                const data = localStorage.getItem(STORAGE_KEY);
+                const raw = localStorage.getItem(STORAGE_KEY);
 
-                if (!data) return [];
+                if (!raw) return [];
 
-                const items = JSON.parse(data);
+                const items = JSON.parse(raw);
 
                 if (!Array.isArray(items)) return [];
 
-                return items.filter(item =>
-                    item && item.id !== undefined &&
-                    item.id !== null &&
-                    String(item.id).trim() !== ''
-                );
+                // Chuẩn hóa và loại bỏ ProductId không hợp lệ/trùng lặp.
+                const uniqueItems = new Map();
+
+                items.forEach(item => {
+                    const id = Number(item?.id);
+
+                    if (
+                        !Number.isSafeInteger(id) ||
+                        id <= 0 ||
+                        uniqueItems.has(id)
+                    ) {
+                        return;
+                    }
+
+                    uniqueItems.set(id, {
+                        id,
+                        name: String(item.name || ''),
+                        price: Number(item.price) || 0,
+                        image: String(item.image || ''),
+                        slug: String(item.slug || '')
+                    });
+                });
+
+                return Array.from(uniqueItems.values());
             } catch (error) {
-                console.error('Không thể đọc Wishlist:', error);
+                console.error('Cannot read wishlist:', error);
                 return [];
             }
         },
 
-        /**
-         * Lưu dữ liệu Wishlist.
-         */
-        save(items) {
+        save: function (items) {
             try {
+                const normalized = [];
+                const seen = new Set();
+
+                items.forEach(item => {
+                    const id = Number(item?.id);
+
+                    if (
+                        !Number.isSafeInteger(id) ||
+                        id <= 0 ||
+                        seen.has(id)
+                    ) {
+                        return;
+                    }
+
+                    seen.add(id);
+
+                    normalized.push({
+                        id,
+                        name: String(item.name || ''),
+                        price: Number(item.price) || 0,
+                        image: String(item.image || ''),
+                        slug: String(item.slug || '')
+                    });
+                });
+
                 localStorage.setItem(
                     STORAGE_KEY,
-                    JSON.stringify(items)
+                    JSON.stringify(normalized)
                 );
 
-                this.notify(items);
+                this.refresh();
 
                 return true;
             } catch (error) {
-                console.error('Không thể lưu Wishlist:', error);
+                console.error('Cannot save wishlist:', error);
                 return false;
             }
         },
 
-        /**
-         * Phát sự kiện khi Wishlist thay đổi.
-         */
-        notify(items) {
-            this.updateUI(items);
+        add: function (product) {
+            if (!product) return false;
 
-            document.dispatchEvent(
-                new CustomEvent(EVENT_NAME, {
-                    detail: {
-                        items,
-                        count: items.length
-                    }
-                })
-            );
-        },
+            const id = Number(product.id);
 
-        /**
-         * Lấy toàn bộ sản phẩm yêu thích.
-         */
-        getItems() {
-            return this.read();
-        },
-
-        /**
-         * Kiểm tra sản phẩm đã có trong Wishlist chưa.
-         */
-        contains(id) {
-            if (id === undefined || id === null) {
+            if (!Number.isSafeInteger(id) || id <= 0) {
                 return false;
             }
 
-            return this.read().some(item =>
-                String(item.id) === String(id)
-            );
-        },
+            const items = this.getItems();
 
-        /**
-         * Thêm hoặc xóa sản phẩm khỏi Wishlist.
-         *
-         * @returns {boolean} true nếu thêm, false nếu xóa.
-         */
-        toggle(product) {
-            if (!product || product.id === undefined ||
-                product.id === null ||
-                String(product.id).trim() === '') {
-                console.error('Thông tin sản phẩm Wishlist không hợp lệ.');
+            if (items.some(item => item.id === id)) {
                 return false;
             }
 
-            const items = this.read();
-
-            const index = items.findIndex(item =>
-                String(item.id) === String(product.id)
-            );
-
-            // Đã tồn tại: xóa khỏi Wishlist.
-            if (index !== -1) {
-                items.splice(index, 1);
-
-                if (!this.save(items)) return false;
-
-                return false;
-            }
-
-            // Chưa tồn tại: thêm vào Wishlist.
             items.push({
-                id: product.id,
+                id,
                 name: product.name || '',
-                price: product.price || '',
+                price: Number(product.price) || 0,
                 image: product.image || '',
                 slug: product.slug || ''
             });
 
-            if (!this.save(items)) return false;
-
-            return true;
+            return this.save(items);
         },
 
-        /**
-         * Xóa sản phẩm khỏi Wishlist theo ID.
-         */
-        remove(id) {
-            const items = this.read();
+        remove: function (productId) {
+            const id = Number(productId);
 
-            const filtered = items.filter(item =>
-                String(item.id) !== String(id)
-            );
+            if (!Number.isSafeInteger(id) || id <= 0) {
+                return false;
+            }
+
+            const items = this.getItems();
+            const filtered = items.filter(item => item.id !== id);
 
             if (filtered.length === items.length) {
                 return false;
@@ -151,43 +132,96 @@
             return this.save(filtered);
         },
 
-        /**
-         * Cập nhật trạng thái nút Wishlist và bộ đếm.
-         */
-        updateUI(items = this.read()) {
-            const ids = new Set(
-                items.map(item => String(item.id))
+        toggle: async function (product) {
+            if (!product) return null;
+
+            const id = Number(product.id);
+
+            if (!Number.isSafeInteger(id) || id <= 0) {
+                return null;
+            }
+
+            const exists = await this.contains(id);
+
+            if (exists) {
+                return this.remove(id) ? false : null;
+            }
+
+            return this.add(product) ? true : null;
+        },
+
+        contains: async function (productId) {
+            const id = Number(productId);
+
+            if (!Number.isSafeInteger(id) || id <= 0) {
+                return false;
+            }
+
+            const isAuthenticated = document.body.dataset.isAuthenticated === 'true';
+
+            if (!isAuthenticated) {
+                return this.getItems().some(item => item.id === id);
+            }
+
+            const response = await fetch(
+                `/wishlist/contains/${id}`,
+                {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    },
+                    cache: 'no-store'
+                }
             );
 
-            // Cập nhật bộ đếm Wishlist trên Header.
+            const result = await response.json().catch(() => null);
+
+            if (!response.ok) {
+                throw new Error(
+                    result?.message ||
+                    `Không thể kiểm tra Wishlist. HTTP ${response.status}.`
+                );
+            }
+
+            return result?.isWishlisted === true;
+        },
+
+        clear: function () {
+            try {
+                localStorage.removeItem(STORAGE_KEY);
+                this.refresh();
+                return true;
+            } catch (error) {
+                console.error('Cannot clear wishlist:', error);
+                return false;
+            }
+        },
+
+        getCount: function () {
+            return this.getItems().length;
+        },
+
+        updateCount: function (count) {
             document.querySelectorAll('[data-wishlist-count]')
                 .forEach(element => {
-                    element.textContent = items.length;
-
-                    element.classList.toggle(
-                        'hidden',
-                        items.length === 0
-                    );
+                    element.textContent = count;
+                    element.classList.toggle('hidden', count === 0);
                 });
+        },
 
-            // Cập nhật trạng thái các nút yêu thích.
+        updateButtons: function (productIds) {
+            const ids = new Set(
+                productIds.map(id => String(id))
+            );
+
             document.querySelectorAll('[data-wishlist-product-id]')
                 .forEach(button => {
-                    const id = String(
-                        button.dataset.wishlistProductId
-                    );
-
+                    const id = String(button.dataset.wishlistProductId);
                     const active = ids.has(id);
 
-                    button.setAttribute(
-                        'aria-pressed',
-                        String(active)
-                    );
-
-                    button.classList.toggle(
-                        'text-red-500',
-                        active
-                    );
+                    button.setAttribute('aria-pressed', String(active));
+                    button.classList.toggle('active', active);
+                    button.classList.toggle('text-red-500', active);
 
                     const icon = button.querySelector('.ph-heart');
 
@@ -198,35 +232,127 @@
                 });
         },
 
-        /**
-         * Đồng bộ trạng thái từ localStorage.
-         */
-        refresh() {
-            const items = this.read();
+        setProductState: function (productId, isWishlisted, totalItems) {
+            document.querySelectorAll('[data-wishlist-product-id]')
+                .forEach(button => {
+                    if (Number(button.dataset.wishlistProductId) !== Number(productId)) {
+                        return;
+                    }
 
-            this.notify(items);
+                    button.setAttribute('aria-pressed', String(isWishlisted));
+                    button.classList.toggle('active', isWishlisted);
+                    button.classList.toggle('text-red-500', isWishlisted);
+
+                    const icon = button.querySelector('.ph-heart');
+
+                    if (icon) {
+                        icon.classList.toggle('ph-fill', isWishlisted);
+                        icon.classList.toggle('ph', !isWishlisted);
+                    }
+                });
+
+            if (Number.isSafeInteger(Number(totalItems))) {
+                this.updateCount(Number(totalItems));
+            }
+        },
+
+        updateUI: function (items) {
+            this.updateButtons(items.map(item => item.id));
+            this.updateCount(items.length);
+        },
+        syncMemberUI: async function () {
+            try {
+                const response = await fetch('/wishlist/items', {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    },
+                    cache: 'no-store'
+                });
+
+                const result = await response.json().catch(() => null);
+
+                if (!response.ok) {
+                    throw new Error(
+                        result?.message ||
+                        `Không thể tải Wishlist. HTTP ${response.status}.`
+                    );
+                }
+
+                const items = Array.isArray(result?.items)
+                    ? result.items
+                    : [];
+
+                const productIds = items
+                    .map(item => Number(item.productId))
+                    .filter(id =>
+                        Number.isSafeInteger(id) && id > 0
+                    );
+
+                this.updateButtons(productIds);
+                this.updateCount(
+                    Number.isSafeInteger(Number(result?.totalItems))
+                        ? Number(result.totalItems)
+                        : items.length
+                );
+
+                return true;
+            } catch (error) {
+                console.error('Wishlist member sync error:', error);
+                return false;
+            }
+        },
+        refresh: function () {
+            const items = this.getItems();
+
+            this.updateUI(items);
+
+            window.dispatchEvent(
+                new CustomEvent(EVENT_NAME, {
+                    detail: {
+                        count: items.length,
+                        items
+                    }
+                })
+            );
 
             return items;
         }
     };
 
-    // Công khai module.
     window.Caterin.Wishlist = Wishlist;
 
-    // Đồng bộ khi có thay đổi từ tab trình duyệt khác.
+    // Đồng bộ thay đổi từ tab trình duyệt khác.
     window.addEventListener('storage', event => {
-        if (event.key === STORAGE_KEY) {
+        const isAuthenticated =
+            document.body.dataset.isAuthenticated === 'true';
+
+        if (!isAuthenticated && event.key === STORAGE_KEY) {
             Wishlist.refresh();
         }
     });
 
     // Khởi tạo trạng thái ban đầu.
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => {
+    // Khởi tạo trạng thái ban đầu.
+    async function initializeWishlist() {
+        const isAuthenticated =
+            document.body.dataset.isAuthenticated === 'true';
+
+        if (isAuthenticated) {
+            await Wishlist.syncMemberUI();
+        } else {
             Wishlist.refresh();
-        }, { once: true });
-    } else {
-        Wishlist.refresh();
+        }
     }
 
-})();
+    if (document.readyState === 'loading') {
+        document.addEventListener(
+            'DOMContentLoaded',
+            initializeWishlist,
+            { once: true }
+        );
+    } else {
+        initializeWishlist();
+    }
+
+})(window);

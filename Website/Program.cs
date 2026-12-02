@@ -26,6 +26,7 @@ using Shared.Interfaces.Marketing;
 using Shared.Interfaces.Media;
 using Shared.Interfaces.Notification;
 using Shared.Interfaces.User;
+using Shared.Interfaces.Wishlist;
 using Shared.Middlewares;
 using Shared.Resources;
 using Shared.Services;
@@ -43,6 +44,7 @@ using Shared.Services.Notification;
 using Shared.Services.Order;
 using Shared.Services.Product;
 using Shared.Services.User;
+using Shared.Services.Wishlist;
 using Shared.UserValidation.Interface;
 using Shared.UserValidation.Sevices;
 using System.Security.Claims;
@@ -219,6 +221,7 @@ services.AddScoped<ICouponService, CouponService>();
 
 
 services.AddScoped<ICartService, CartService>();
+services.AddScoped<IWishlistService, WishlistService>();
 
 var useRedis = builder.Configuration.GetValue<bool>("Cache:UseRedis");
 if (useRedis)

@@ -134,17 +134,18 @@
     }
 
     function showMessage(message) {
-        if (typeof Swal !== "undefined") {
-            Swal.fire({
-                icon: "error",
-                title: "Thông báo",
+        if (typeof Swal !== 'undefined') {
+            return Swal.fire({
+                icon: 'error',
+                title: 'Thông báo',
                 text: message || DEFAULT_MESSAGES.server,
-                confirmButtonText: "Đóng",
-                confirmButtonColor: "#1F9345"
+                confirmButtonText: 'Đóng',
+                confirmButtonColor: '#1F9345'
             });
-        } else {
-            alert(message || DEFAULT_MESSAGES.server);
         }
+
+        alert(message || DEFAULT_MESSAGES.server);
+        return Promise.resolve();
     }
 
     function showSuccess(message) {
@@ -220,19 +221,64 @@
 
 
         if (result.redirectUrl) {
-            // Chỉ Merge khi Login thành công.
+            // Chỉ Merge dữ liệu Guest khi Login thành công.
             if (form.dataset.mergeCartOnLogin === 'true') {
+                const mergeErrors = [];
+
                 try {
                     await mergeGuestCart();
                 } catch (error) {
                     console.error('Merge Guest Cart error:', error);
+                    mergeErrors.push('giỏ hàng');
+                }
 
+                // Merge Wishlist độc lập với Cart.
+                // Cart lỗi không làm bỏ qua việc Merge Wishlist.
+                if (form.dataset.mergeWishlistOnLogin === 'true') {
+                    try {
+                        await mergeGuestWishlist();
+                    } catch (error) {
+                        console.error('Merge Guest Wishlist error:', error);
+                        mergeErrors.push('danh sách yêu thích');
+                    }
+                }
+
+                if (mergeErrors.length > 0) {
                     showMessage(
-                        'Đăng nhập thành công nhưng chưa đồng bộ được giỏ hàng. Vui lòng kiểm tra lại giỏ hàng.'
+                        `Đăng nhập thành công nhưng chưa đồng bộ được ${mergeErrors.join(' và ')}. Dữ liệu Guest vẫn được giữ lại để đồng bộ sau.`
                     );
                 }
             }
+            if (
+                form.dataset.mergeCartOnLogin === 'true' ||
+                form.dataset.mergeWishlistOnLogin === 'true'
+            ) {
+                const mergeErrors = [];
 
+                if (form.dataset.mergeCartOnLogin === 'true') {
+                    try {
+                        await mergeGuestCart();
+                    } catch (error) {
+                        console.error('Merge Guest Cart error:', error);
+                        mergeErrors.push('giỏ hàng');
+                    }
+                }
+
+                if (form.dataset.mergeWishlistOnLogin === 'true') {
+                    try {
+                        await mergeGuestWishlist();
+                    } catch (error) {
+                        console.error('Merge Guest Wishlist error:', error);
+                        mergeErrors.push('danh sách yêu thích');
+                    }
+                }
+
+                if (mergeErrors.length > 0) {
+                    await showMessage(
+                        `Đăng nhập thành công nhưng chưa đồng bộ được ${mergeErrors.join(' và ')}. Dữ liệu Guest vẫn được giữ lại để đồng bộ sau.`
+                    );
+                }
+            }
             if (result.message) {
                 await showSuccess(result.message);
             }
@@ -278,7 +324,6 @@
             setLoading(form, false);
         }
     }
-
 
     async function mergeGuestCart() {
         const cart = window.Caterin?.Cart;
@@ -372,6 +417,90 @@
         return true;
     }
 
+    async function mergeGuestWishlist() {
+        const wishlist = window.Caterin?.Wishlist;
+
+        if (!wishlist) {
+            throw new Error('Wishlist module chưa được tải.');
+        }
+
+        const pendingKey = 'caterin_wishlist_merge_pending';
+
+        const productIds = wishlist.getItems()
+            .map(item => Number(item.id))
+            .filter(id =>
+                Number.isSafeInteger(id) && id > 0
+            );
+
+        let pending;
+
+        try {
+            pending = JSON.parse(
+                localStorage.getItem(pendingKey) || 'null'
+            );
+        } catch {
+            pending = null;
+        }
+
+        // Không có dữ liệu Guest và cũng không có Merge đang chờ.
+        if (!productIds.length && !pending) {
+            return true;
+        }
+
+        // Lưu danh sách cần Merge để có thể thử lại nếu request thất bại.
+        if (
+            !pending ||
+            !Array.isArray(pending.productIds)
+        ) {
+            pending = {
+                productIds: [...new Set(productIds)]
+            };
+
+            localStorage.setItem(
+                pendingKey,
+                JSON.stringify(pending)
+            );
+        }
+
+        const response = await fetch('/wishlist/merge', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+                productIds: pending.productIds
+            })
+        });
+
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok) {
+            throw new Error(
+                result?.message ||
+                `Không thể đồng bộ Wishlist. HTTP ${response.status}.`
+            );
+        }
+
+        if (!result || !Array.isArray(result.items)) {
+            throw new Error(
+                'Dữ liệu Wishlist sau khi đồng bộ không hợp lệ.'
+            );
+        }
+
+        // Chỉ xóa dữ liệu Guest sau khi Backend xác nhận thành công.
+        const cleared = wishlist.clear();
+
+        if (cleared === false || wishlist.getItems().length > 0) {
+            throw new Error(
+                'Merge thành công nhưng không thể xóa Guest Wishlist.'
+            );
+        }
+
+        localStorage.removeItem(pendingKey);
+
+        return true;
+    }
 
     // HIDE/SHOW PASSWORD INPUT
     document.addEventListener("click", function (e) {

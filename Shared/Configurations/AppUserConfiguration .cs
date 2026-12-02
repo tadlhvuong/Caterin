@@ -36,6 +36,7 @@ namespace Shared.Configurations
 
             builder.HasOne(u => u.AvatarMediaFile).WithMany()
                 .HasForeignKey(u => u.AvatarMediaFileId).OnDelete(DeleteBehavior.Restrict);
+
         }
     }
 }

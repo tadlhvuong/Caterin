@@ -94,6 +94,18 @@
                     'Không thể thêm sản phẩm vào giỏ hàng.'
                 );
             }
+            const cart = window.Caterin?.Cart;
+
+            if (!cart) {
+                console.error('Cart module chưa được tải.');
+                return result;
+            }
+
+            if (Number.isSafeInteger(Number(result?.totalQuantity))) {
+                cart.updateCount(result.totalQuantity);
+            } else {
+                await cart.syncMemberUI();
+            }
 
             return result;
         }
@@ -112,6 +124,90 @@
 
         return true;
     };
+
+    async function toggleWishlist(product) {
+        const productId = Number(product.id);
+
+        if (!Number.isSafeInteger(productId) || productId <= 0) {
+            throw new Error('Sản phẩm không hợp lệ.');
+        }
+
+        const isAuthenticated =
+            document.body.dataset.isAuthenticated === 'true';
+
+        const wishlist = window.Caterin?.Wishlist;
+
+        if (!wishlist) {
+            throw new Error('Wishlist module chưa được tải.');
+        }
+
+        // Guest: thao tác LocalStorage.
+        if (!isAuthenticated) {
+            const result = await wishlist.toggle(product);
+
+            if (result === null) {
+                throw new Error('Không thể cập nhật danh sách yêu thích.');
+            }
+
+            return result;
+        }
+
+        // Member: xác định trạng thái hiện tại từ Server.
+        const isWishlisted = await wishlist.contains(productId);
+
+        const url = isWishlisted
+            ? `/wishlist/remove/${productId}`
+            : `/wishlist/add/${productId}`;
+
+        const response = await fetch(url, {
+            method: isWishlisted ? 'DELETE' : 'POST',
+            headers: {
+                'Accept': 'application/json'
+            },
+            cache: 'no-store'
+        });
+
+        const responseText = await response.text();
+
+        let result = null;
+
+        try {
+            result = responseText ? JSON.parse(responseText) : null;
+        } catch {
+            console.error('Wishlist API returned non-JSON response:', responseText);
+        }
+
+        if (!response.ok) {
+            throw new Error(
+                result?.message ||
+                `Không thể cập nhật Wishlist. HTTP ${response.status}.`
+            );
+        }
+
+        const added = !isWishlisted;
+
+        wishlistButtonState(productId, added);
+
+        window.dispatchEvent(
+            new CustomEvent('caterin:wishlist-member-updated', {
+                detail: {
+                    productId,
+                    isWishlisted: added,
+                    totalItems: result?.totalItems
+                }
+            })
+        );
+
+        return added;
+    }
+    function wishlistButtonState(productId, isWishlisted, totalItems) {
+        window.Caterin?.Wishlist?.setProductState(
+            productId,
+            isWishlisted,
+            totalItems
+        );
+    }
+
     document.addEventListener('click', async event => {
         const target = event.target;
 
@@ -167,7 +263,7 @@
                 return;
             }
 
-            const added = window.Caterin.Wishlist.toggle(product);
+            const added = await toggleWishlist(product);
 
             if (added === null) {
                 notify(

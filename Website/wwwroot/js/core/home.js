@@ -636,10 +636,11 @@
         quantityInput.addEventListener('input', updateAddButton);
 
         // Add to cart
+        // Add to cart
         addButton.addEventListener('click', async () => {
-            if (!selectedVariant) return;
+            if (!selectedVariant || addButton.disabled) return;
 
-            if (!window.Caterin?.Cart?.add) {
+            if (typeof window.Caterin?.addToCart !== 'function') {
                 console.error('Cart module chưa được tải.');
                 return;
             }
@@ -647,13 +648,15 @@
             const quantity = Number(quantityInput.value);
 
             if (
-                !Number.isInteger(quantity) ||
+                !Number.isSafeInteger(quantity) ||
                 quantity <= 0 ||
-                quantity > selectedVariant.quantity
+                quantity > Number(selectedVariant.quantity)
             ) {
                 updateAddButton();
                 return;
             }
+
+            addButton.disabled = true;
 
             try {
                 await window.Caterin.addToCart(
@@ -681,39 +684,14 @@
                         toast: true,
                         position: 'top-end',
                         icon: 'error',
-                        title: error.message || 'Không thể thêm sản phẩm vào giỏ hàng.',
+                        title: error.message ||
+                            'Không thể thêm sản phẩm vào giỏ hàng.',
                         showConfirmButton: false,
                         timer: 2500
                     });
                 }
-            }
-
-            if (!added) {
-                if (window.Swal) {
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'error',
-                        title: 'Không thể thêm sản phẩm vào giỏ hàng.',
-                        showConfirmButton: false,
-                        timer: 2500
-                    });
-                }
-
-                return;
-            }
-
-            hideModal();
-
-            if (window.Swal) {
-                Swal.fire({
-                    toast: true,
-                    position: 'top-end',
-                    icon: 'success',
-                    title: 'Đã thêm sản phẩm vào giỏ hàng.',
-                    showConfirmButton: false,
-                    timer: 2500
-                });
+            } finally {
+                updateAddButton();
             }
         });
 
@@ -783,9 +761,6 @@
         });
 
     })();
-
-
-
 
     //RECOMMEND
     const section = document.getElementById('recommended');

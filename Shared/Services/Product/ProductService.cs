@@ -2312,5 +2312,196 @@ namespace Shared.Services.Product
             return await _dbContext.Attributes.AnyAsync(x => x.Code == normalizedCode && !x.IsDeleted);
         }
         #endregion
+
+
+        #region HOMEPage 
+
+        public async Task<List<FeaturedProductResult>> GetFeaturedProductsAsync(
+    int take = 4,
+    CancellationToken cancellationToken = default)
+        {
+            take = Math.Clamp(take, 1, 20);
+
+            var warehouseId = WarehouseConstants.MainWarehouseId;
+
+            var query = _dbContext.Products
+                .AsNoTracking()
+                .Where(x =>
+                    !x.IsDeleted &&
+                    x.Status == ProductStatus.Active &&
+                    x.IsFeatured &&
+                    !x.Category.IsDeleted &&
+                    x.Category.IsActive &&
+                    x.Variants.Any(v => v.IsActive));
+
+            var products = await query
+                .OrderBy(x => x.DisplayOrder)
+                .ThenByDescending(x => x.PublishedAt)
+                .ThenByDescending(x => x.CreatedAt)
+                .Take(take)
+                .Select(x => new FeaturedProductResult
+                {
+                    Id = x.Id,
+                    Name = x.Name,
+                    Slug = x.Slug,
+                    ShortDescription = x.ShortDescription,
+
+                    CategoryName = x.Category.Name,
+
+                    ImageUrl = x.ProductMedias
+                        .Where(m => m.IsPrimary)
+                        .Select(m =>
+                            m.MediaFile.StoragePath == null
+                                ? null
+                                : m.MediaFile.StoragePath.StartsWith("/uploads/")
+                                    ? m.MediaFile.StoragePath
+                                    : "/uploads/" + m.MediaFile.StoragePath)
+                        .FirstOrDefault(),
+
+                    MinPrice = x.Variants
+                        .Where(v => v.IsActive)
+                        .Select(v => (decimal?)v.Price)
+                        .Min() ?? 0,
+
+                    MaxPrice = x.Variants
+                        .Where(v => v.IsActive)
+                        .Select(v => (decimal?)v.Price)
+                        .Max() ?? 0,
+
+                    HasVariants = x.Variants.Count(v => v.IsActive) > 1,
+
+                    Variants = x.Variants
+                        .Where(v => v.IsActive)
+                        .OrderByDescending(v => v.IsDefault)
+                        .ThenBy(v => v.DisplayOrder)
+                        .Select(v => new FeaturedProductVariantResult
+                        {
+                            Id = v.Id,
+                            Name = v.Name,
+                            Sku = v.Sku,
+                            Price = v.Price,
+                            CompareAtPrice = v.CompareAtPrice,
+                            IsDefault = v.IsDefault,
+                            DisplayOrder = v.DisplayOrder,
+
+                            Quantity = v.InventoryStocks
+                                .Where(s => s.WarehouseId == warehouseId)
+                                .Select(s => (int?)(
+                                    s.AvailableQuantity - s.ReservedQuantity))
+                                .Sum() ?? 0
+                        })
+                        .ToList()
+                })
+                .ToListAsync(cancellationToken);
+
+            foreach (var product in products)
+            {
+                foreach (var variant in product.Variants)
+                {
+                    variant.Quantity = Math.Max(0, variant.Quantity);
+                }
+
+                product.InStock = product.Variants.Any(v => v.Quantity > 0);
+            }
+
+            return products;
+        }
+        public async Task<List<FlashSalePreviewProductResult>> GetFlashSalePreviewProductsAsync(
+    int take = 4,
+    CancellationToken cancellationToken = default)
+        {
+            take = Math.Clamp(take, 1, 20);
+
+            var warehouseId = WarehouseConstants.MainWarehouseId;
+
+            var products = await _dbContext.Products
+                .AsNoTracking()
+                .Where(x =>
+                    !x.IsDeleted &&
+                    x.Status == ProductStatus.Active &&
+                    !x.Category.IsDeleted &&
+                    x.Category.IsActive &&
+                    x.Variants.Any(v => v.IsActive))
+                .OrderByDescending(x => x.IsFeatured)
+                .ThenBy(x => x.DisplayOrder)
+                .ThenByDescending(x => x.PublishedAt)
+                .ThenByDescending(x => x.CreatedAt)
+                .Take(take)
+                .Select(x => new FlashSalePreviewProductResult
+                {
+                    Id = x.Id,
+                    Name = x.Name,
+                    Slug = x.Slug,
+
+                    CategoryName = x.Category.Name,
+
+                    ImageUrl = x.ProductMedias
+                        .Where(m => m.IsPrimary)
+                        .OrderBy(m => m.DisplayOrder)
+                        .Select(m =>
+                            m.MediaFile.StoragePath == null
+                                ? null
+                                : m.MediaFile.StoragePath.StartsWith("/uploads/")
+                                    ? m.MediaFile.StoragePath
+                                    : "/uploads/" + m.MediaFile.StoragePath)
+                        .FirstOrDefault(),
+
+                    MinPrice = x.Variants
+                        .Where(v => v.IsActive)
+                        .Select(v => (decimal?)v.Price)
+                        .Min() ?? 0,
+
+                    MaxPrice = x.Variants
+                        .Where(v => v.IsActive)
+                        .Select(v => (decimal?)v.Price)
+                        .Max() ?? 0,
+
+                    HasVariants = x.Variants.Count(v => v.IsActive) > 1,
+
+                    Variants = x.Variants
+                        .Where(v => v.IsActive)
+                        .OrderByDescending(v => v.IsDefault)
+                        .ThenBy(v => v.DisplayOrder)
+                        .ThenBy(v => v.Id)
+                        .Select(v => new FlashSalePreviewVariantResult
+                        {
+                            Id = v.Id,
+                            Name = v.Name,
+                            Sku = v.Sku,
+                            ImageUrl = v.VariantMedias
+                                .OrderBy(m => m.DisplayOrder)
+                                .ThenBy(m => m.Id)
+                                .Select(m =>
+                                    m.MediaFile.StoragePath == null
+                                        ? null
+                                        : m.MediaFile.StoragePath.StartsWith("/uploads/")
+                                            ? m.MediaFile.StoragePath
+                                            : "/uploads/" + m.MediaFile.StoragePath)
+                                .FirstOrDefault(),
+                            Price = v.Price,
+                            CompareAtPrice = v.CompareAtPrice,
+                            IsDefault = v.IsDefault,
+                            DisplayOrder = v.DisplayOrder,
+
+                            Quantity = v.InventoryStocks
+                                .Where(s => s.WarehouseId == warehouseId)
+                                .Select(s => (int?)(
+                                    s.AvailableQuantity > s.ReservedQuantity
+                                        ? s.AvailableQuantity - s.ReservedQuantity
+                                        : 0))
+                                .Sum() ?? 0
+                        })
+                        .ToList()
+                })
+                .ToListAsync(cancellationToken);
+
+            foreach (var product in products)
+            {
+                product.InStock = product.Variants.Any(v => v.Quantity > 0);
+            }
+
+            return products;
+        }
+        #endregion HOMEPAGE
     }
 }

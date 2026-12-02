@@ -4,6 +4,7 @@ namespace Website.Models.Shop
     public class ShopProductViewModel
     {
         public int Id { get; set; }
+        public int DefaultVariantId { get; set; }
         public string Slug { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public string CategorySlug { get; set; } = string.Empty;

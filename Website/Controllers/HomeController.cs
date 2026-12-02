@@ -2,6 +2,7 @@ using CATERIN.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Shared.Interfaces.Banner;
+using Shared.Interfaces.Core;
 using Shared.Interfaces.Marketing;
 using System.Diagnostics;
 using System.Threading;
@@ -13,13 +14,17 @@ namespace CATERIN.Controllers
     {
         private readonly IBannerService _bannerService;
         private readonly ICouponService _couponService;
+        private readonly IProductService _productService;
+
         private readonly ILogger<HomeController> _logger;
 
         public HomeController(IBannerService bannerService, ICouponService couponService,
+            IProductService productService,
             ILogger<HomeController> logger)
         {
             _bannerService = bannerService;
             _couponService = couponService;
+            _productService = productService;
             _logger = logger;
         }
         [HttpGet("home")]
@@ -32,12 +37,20 @@ namespace CATERIN.Controllers
         public async Task<IActionResult> Index(CancellationToken cancellationToken)
         {
             var banners = await _bannerService.GetHomeBannersAsync(cancellationToken);
+
             var couponResult = await _couponService.GetFeaturedCouponsAsync(
-       cancellationToken);
+                cancellationToken);
+
+            var products = await _productService.GetFlashSalePreviewProductsAsync(
+                take: 4,
+                cancellationToken: cancellationToken);
 
             ViewBag.FeaturedCoupons = couponResult.Succeeded
                 ? couponResult.Data
                 : [];
+
+            ViewBag.FlashSaleProducts = products;
+
             return View(banners);
         }
         [HttpGet("gioi-thieu")]

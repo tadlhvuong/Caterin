@@ -15,6 +15,8 @@
             id: button.dataset.productId ||
                 button.dataset.wishlistProductId,
 
+            variantId: button.dataset.variantId || '',
+
             name: source.dataset.productName ||
                 button.dataset.productName || '',
 
@@ -53,7 +55,64 @@
     /**
      * Xử lý thêm giỏ hàng và Wishlist.
      */
-    document.addEventListener('click', event => {
+    window.Caterin = window.Caterin || {};
+
+    window.Caterin.addToCart = async function (variantId, quantity = 1) {
+        variantId = Number(variantId);
+        quantity = Number(quantity);
+
+        if (
+            !Number.isSafeInteger(variantId) ||
+            variantId <= 0 ||
+            !Number.isSafeInteger(quantity) ||
+            quantity <= 0
+        ) {
+            throw new Error('Thông tin sản phẩm không hợp lệ.');
+        }
+
+        const isAuthenticated =
+            document.body.dataset.isAuthenticated === 'true';
+
+        if (isAuthenticated) {
+            const response = await fetch('/cart/add', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                    variantId,
+                    quantity
+                })
+            });
+
+            const result = await response.json().catch(() => null);
+
+            if (!response.ok) {
+                throw new Error(
+                    result?.message ||
+                    'Không thể thêm sản phẩm vào giỏ hàng.'
+                );
+            }
+
+            return result;
+        }
+
+        const cart = window.Caterin.Cart;
+
+        if (!cart) {
+            throw new Error('Cart module chưa được tải.');
+        }
+
+        const added = cart.add(variantId, quantity);
+
+        if (!added) {
+            throw new Error('Không thể thêm sản phẩm vào giỏ hàng.');
+        }
+
+        return true;
+    };
+    document.addEventListener('click', async event => {
         const target = event.target;
 
         if (!(target instanceof Element)) return;
@@ -64,20 +123,13 @@
         if (cartButton) {
             event.preventDefault();
 
-            if (!window.Caterin?.Cart) {
-                console.error('Cart module chưa được tải.');
-                return;
-            }
-
             try {
                 const product = getProductData(cartButton);
 
-                if (!product.id) {
-                    console.error('Không tìm thấy ID sản phẩm.');
-                    return;
-                }
-
-                window.Caterin.Cart.add(product);
+                const result = await window.Caterin.addToCart(
+                    product.variantId,
+                    1
+                );
 
                 notify('Đã thêm sản phẩm vào giỏ hàng.');
 
@@ -85,7 +137,7 @@
                 console.error('Add to cart error:', error);
 
                 notify(
-                    'Không thể thêm sản phẩm vào giỏ hàng.',
+                    error.message || 'Không thể thêm sản phẩm vào giỏ hàng.',
                     'error'
                 );
             }
@@ -141,4 +193,5 @@
             );
         }
     });
+
 })();

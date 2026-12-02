@@ -2,7 +2,9 @@
     ViewData["Title"] = "Giỏ hàng | Caterin";
 }
 
-<div class="bg-[#F7FAF6]">
+<div id="cartPage"
+     data-is-authenticated="@(User.Identity?.IsAuthenticated == true ? "true" : "false")"
+     class="bg-[#F7FAF6]">
     <div class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
         <!-- Breadcrumb -->
         <nav class="flex items-center gap-2 text-sm text-gray-500"
@@ -248,5 +250,5 @@
 </div>
 
 @section Scripts {
-    <script src="~/js/cart/cart.js" asp-append-version="true"></script>
+    <script src="~/js/cart/cart-page.js" asp-append-version="true"></script>
 }

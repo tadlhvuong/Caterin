@@ -17,6 +17,7 @@ using Shared.Helpers;
 using Shared.Interfaces.AuthServices;
 using Shared.Interfaces.Banner;
 using Shared.Interfaces.Caches;
+using Shared.Interfaces.Cart;
 using Shared.Interfaces.Chat;
 using Shared.Interfaces.Core;
 using Shared.Interfaces.IdentityServices;
@@ -31,6 +32,7 @@ using Shared.Services;
 using Shared.Services.Authentication;
 using Shared.Services.Banner;
 using Shared.Services.Caches;
+using Shared.Services.Cart;
 using Shared.Services.Chat;
 using Shared.Services.Customer;
 using Shared.Services.Email;
@@ -214,6 +216,9 @@ services.AddSingleton<IChatPresenceService, ChatPresenceService>();
 
 services.AddScoped<IBannerService, BannerService>();
 services.AddScoped<ICouponService, CouponService>();
+
+
+services.AddScoped<ICartService, CartService>();
 
 var useRedis = builder.Configuration.GetValue<bool>("Cache:UseRedis");
 if (useRedis)

@@ -273,6 +273,520 @@
         initLifestyleSlider();
     }
 
+    //FLASH-SALE
+
+    (() => {
+        const modalElement = document.getElementById('flashSaleVariantModal');
+        const modalPanel = document.getElementById('flashSaleVariantPanel');
+
+        if (!modalElement || !modalPanel) return;
+
+        const productImageElement = document.getElementById('flashSaleVariantImage');
+        const categoryElement = document.getElementById('flashSaleVariantCategory');
+        const priceElement = document.getElementById('flashSaleVariantPrice');
+        const comparePriceElement = document.getElementById('flashSaleVariantComparePrice');
+        const stockElement = document.getElementById('flashSaleVariantStock');
+        const productNameElement = document.getElementById('flashSaleVariantProductName');
+        const variantListElement = document.getElementById('flashSaleVariantList');
+        const quantityInput = document.getElementById('flashSaleVariantQuantity');
+        const addButton = document.getElementById('flashSaleVariantAddButton');
+
+        const requiredElements = [
+            productImageElement,
+            categoryElement,
+            priceElement,
+            comparePriceElement,
+            stockElement,
+            productNameElement,
+            variantListElement,
+            quantityInput,
+            addButton
+        ];
+
+        if (requiredElements.some(element => !element)) {
+            console.error('Flash Sale Quick View thiếu phần tử HTML.');
+            return;
+        }
+
+        // State
+        let selectedVariant = null;
+        let variants = [];
+        let lastFocusedElement = null;
+        let scrollPosition = 0;
+        let closeTimer = null;
+        let isClosing = false;
+
+        const ANIMATION_DURATION = 300;
+
+        // Helpers
+        function formatPrice(price) {
+            return new Intl.NumberFormat('vi-VN', {
+                style: 'currency',
+                currency: 'VND'
+            }).format(price);
+        }
+
+        function getVariantImage(variant) {
+            return variant?.imageUrl || variant?.ImageUrl || '';
+        }
+
+        function isVariantAvailable(variant) {
+            return Boolean(
+                variant &&
+                variant.inStock &&
+                Number(variant.quantity) > 0
+            );
+        }
+
+        function setBodyScrollLocked(locked) {
+            if (locked) {
+                scrollPosition = window.scrollY;
+
+                document.body.style.position = 'fixed';
+                document.body.style.top = `-${scrollPosition}px`;
+                document.body.style.left = '0';
+                document.body.style.right = '0';
+                document.body.style.width = '100%';
+            } else {
+                document.body.style.position = '';
+                document.body.style.top = '';
+                document.body.style.left = '';
+                document.body.style.right = '';
+                document.body.style.width = '';
+
+                window.scrollTo(0, scrollPosition);
+            }
+        }
+
+        function setPanelVisible(visible) {
+            if (visible) {
+                modalPanel.classList.remove(
+                    'translate-y-full',
+                    'opacity-0',
+                    'sm:scale-95'
+                );
+
+                modalPanel.classList.add(
+                    'translate-y-0',
+                    'opacity-100',
+                    'sm:scale-100'
+                );
+            } else {
+                modalPanel.classList.add(
+                    'translate-y-full',
+                    'opacity-0',
+                    'sm:scale-95'
+                );
+
+                modalPanel.classList.remove(
+                    'translate-y-0',
+                    'opacity-100',
+                    'sm:scale-100'
+                );
+            }
+        }
+
+        // Modal
+        function showModal(triggerButton) {
+            if (closeTimer) {
+                clearTimeout(closeTimer);
+                closeTimer = null;
+            }
+
+            isClosing = false;
+            lastFocusedElement = triggerButton;
+
+            setBodyScrollLocked(true);
+
+            modalElement.classList.remove('hidden');
+            modalElement.classList.add('flex');
+            modalElement.setAttribute('aria-hidden', 'false');
+
+            modalElement.removeAttribute('inert');
+
+            requestAnimationFrame(() => {
+                setPanelVisible(true);
+
+                const closeButton = modalElement.querySelector(
+                    '[data-modal-dismiss]'
+                );
+
+                closeButton?.focus({ preventScroll: true });
+            });
+        }
+
+        function hideModal() {
+            if (modalElement.classList.contains('hidden') || isClosing) {
+                return;
+            }
+
+            isClosing = true;
+
+            // Chuyển focus ra ngoài trước khi ẩn modal.
+            if (modalElement.contains(document.activeElement)) {
+                if (lastFocusedElement?.isConnected) {
+                    lastFocusedElement.focus({ preventScroll: true });
+                } else {
+                    document.activeElement.blur();
+                }
+            }
+
+            // Ngăn người dùng tiếp tục tương tác với modal đang đóng.
+            modalElement.setAttribute('inert', '');
+            modalElement.setAttribute('aria-hidden', 'true');
+
+            setPanelVisible(false);
+
+            setBodyScrollLocked(false);
+
+            closeTimer = setTimeout(() => {
+                modalElement.classList.add('hidden');
+                modalElement.classList.remove('flex');
+
+                closeTimer = null;
+                isClosing = false;
+            }, ANIMATION_DURATION);
+        }
+
+        // Variant rendering
+        function renderVariants() {
+            variantListElement.innerHTML = '';
+
+            variants.forEach(variant => {
+                const available = isVariantAvailable(variant);
+                const selected = selectedVariant?.id === variant.id;
+
+                const button = document.createElement('button');
+
+                button.type = 'button';
+                button.disabled = !available;
+
+                button.className = `
+                rounded-xl border p-3 text-left transition
+                ${selected
+                        ? 'border-green-600 bg-green-50 ring-1 ring-green-600'
+                        : 'border-gray-200 bg-white hover:border-green-400'}
+                ${!available ? 'cursor-not-allowed opacity-50' : ''}
+            `;
+
+                const name = document.createElement('div');
+                name.className = 'text-sm font-semibold text-gray-800';
+                name.textContent = variant.name;
+
+                const price = document.createElement('div');
+                price.className = 'mt-1 text-sm font-bold text-green-700';
+                price.textContent = formatPrice(variant.price);
+
+                const status = document.createElement('div');
+                status.className = 'mt-1 text-xs text-gray-500';
+                status.textContent = available
+                    ? `Còn ${variant.quantity} sản phẩm`
+                    : 'Tạm hết hàng';
+
+                button.append(name, price, status);
+
+                button.addEventListener('click', () => {
+                    if (!available) return;
+
+                    selectedVariant = variant;
+
+                    const variantImage = getVariantImage(variant);
+                    const fallbackImage =
+                        productImageElement.dataset.fallback || '';
+
+                    productImageElement.src =
+                        variantImage || fallbackImage;
+
+                    productImageElement.alt =
+                        variant.name || productNameElement.textContent;
+
+                    quantityInput.value = 1;
+                    quantityInput.max = variant.quantity;
+
+                    renderVariants();
+                    updateAddButton();
+                });
+
+                variantListElement.appendChild(button);
+            });
+        }
+
+        // Price, stock and quantity
+        function updateAddButton() {
+            const quantity = Number(quantityInput.value);
+
+            const available = isVariantAvailable(selectedVariant);
+
+            const validQuantity =
+                Number.isInteger(quantity) &&
+                quantity > 0 &&
+                available &&
+                quantity <= selectedVariant.quantity;
+
+            addButton.disabled = !validQuantity;
+
+            if (!selectedVariant) {
+                priceElement.textContent = '';
+                comparePriceElement.textContent = '';
+                stockElement.textContent = 'Vui lòng chọn phân loại';
+                return;
+            }
+
+            priceElement.textContent = formatPrice(selectedVariant.price);
+
+            comparePriceElement.textContent =
+                selectedVariant.compareAtPrice &&
+                    selectedVariant.compareAtPrice > selectedVariant.price
+                    ? formatPrice(selectedVariant.compareAtPrice)
+                    : '';
+
+            stockElement.textContent = available
+                ? `Còn ${selectedVariant.quantity} sản phẩm`
+                : 'Sản phẩm tạm hết hàng';
+        }
+
+        // Open modal
+        document.addEventListener('click', event => {
+            const target = event.target;
+
+            if (!(target instanceof Element)) return;
+
+            const triggerButton = target.closest(
+                '.js-flash-sale-select-variant'
+            );
+
+            if (!triggerButton) return;
+
+            event.preventDefault();
+
+            if (isClosing) {
+                if (closeTimer) {
+                    clearTimeout(closeTimer);
+                    closeTimer = null;
+                }
+
+                isClosing = false;
+            }
+
+            try {
+                const parsedVariants = JSON.parse(
+                    triggerButton.dataset.variants || '[]'
+                );
+
+                if (!Array.isArray(parsedVariants)) {
+                    throw new Error('Variants phải là một mảng.');
+                }
+
+                variants = parsedVariants
+                    .filter(variant =>
+                        Number.isInteger(Number(variant.id)) &&
+                        Number(variant.id) > 0
+                    )
+                    .sort((a, b) =>
+                        Number(a.displayOrder || 0) -
+                        Number(b.displayOrder || 0)
+                    );
+
+            } catch (error) {
+                console.error(
+                    'Không thể đọc dữ liệu Variant Flash Sale.',
+                    error
+                );
+                return;
+            }
+
+            selectedVariant =
+                variants.find(variant =>
+                    variant.isDefault && isVariantAvailable(variant)
+                ) ||
+                variants.find(isVariantAvailable) ||
+                null;
+
+            const productImage =
+                triggerButton.dataset.productImage || '';
+
+            productImageElement.dataset.fallback = productImage;
+
+            productImageElement.src =
+                getVariantImage(selectedVariant) || productImage;
+
+            productImageElement.alt =
+                triggerButton.dataset.productName || '';
+
+            categoryElement.textContent =
+                triggerButton.dataset.productCategory || '';
+
+            productNameElement.textContent =
+                triggerButton.dataset.productName || '';
+
+            quantityInput.value = 1;
+            quantityInput.removeAttribute('max');
+
+            if (selectedVariant) {
+                quantityInput.max = selectedVariant.quantity;
+            }
+
+            renderVariants();
+            updateAddButton();
+
+            showModal(triggerButton);
+        });
+
+        // Quantity
+        quantityInput.addEventListener('input', updateAddButton);
+
+        // Add to cart
+        addButton.addEventListener('click', async () => {
+            if (!selectedVariant) return;
+
+            if (!window.Caterin?.Cart?.add) {
+                console.error('Cart module chưa được tải.');
+                return;
+            }
+
+            const quantity = Number(quantityInput.value);
+
+            if (
+                !Number.isInteger(quantity) ||
+                quantity <= 0 ||
+                quantity > selectedVariant.quantity
+            ) {
+                updateAddButton();
+                return;
+            }
+
+            try {
+                await window.Caterin.addToCart(
+                    selectedVariant.id,
+                    quantity
+                );
+
+                hideModal();
+
+                if (window.Swal) {
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'success',
+                        title: 'Đã thêm sản phẩm vào giỏ hàng.',
+                        showConfirmButton: false,
+                        timer: 2500
+                    });
+                }
+            } catch (error) {
+                console.error('Flash Sale Add Cart error:', error);
+
+                if (window.Swal) {
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'error',
+                        title: error.message || 'Không thể thêm sản phẩm vào giỏ hàng.',
+                        showConfirmButton: false,
+                        timer: 2500
+                    });
+                }
+            }
+
+            if (!added) {
+                if (window.Swal) {
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'error',
+                        title: 'Không thể thêm sản phẩm vào giỏ hàng.',
+                        showConfirmButton: false,
+                        timer: 2500
+                    });
+                }
+
+                return;
+            }
+
+            hideModal();
+
+            if (window.Swal) {
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: 'Đã thêm sản phẩm vào giỏ hàng.',
+                    showConfirmButton: false,
+                    timer: 2500
+                });
+            }
+        });
+
+        // Close by backdrop or close button
+        modalElement.addEventListener('click', event => {
+            const target = event.target;
+
+            if (
+                target === modalElement ||
+                (target instanceof Element &&
+                    target.closest('[data-modal-dismiss]'))
+            ) {
+                hideModal();
+            }
+        });
+
+        // Keyboard: Escape and focus trap
+        document.addEventListener('keydown', event => {
+            if (
+                modalElement.classList.contains('hidden') ||
+                modalElement.hasAttribute('inert')
+            ) {
+                return;
+            }
+
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                hideModal();
+                return;
+            }
+
+            if (event.key !== 'Tab') return;
+
+            const focusableElements = [
+                ...modalElement.querySelectorAll(
+                    'button:not(:disabled), input:not(:disabled), ' +
+                    'select:not(:disabled), textarea:not(:disabled), ' +
+                    'a[href], [tabindex]:not([tabindex="-1"])'
+                )
+            ].filter(element =>
+                !element.hasAttribute('hidden') &&
+                element.getAttribute('aria-hidden') !== 'true'
+            );
+
+            if (focusableElements.length === 0) {
+                event.preventDefault();
+                return;
+            }
+
+            const firstElement = focusableElements[0];
+            const lastElement =
+                focusableElements[focusableElements.length - 1];
+
+            if (
+                event.shiftKey &&
+                document.activeElement === firstElement
+            ) {
+                event.preventDefault();
+                lastElement.focus();
+            } else if (
+                !event.shiftKey &&
+                document.activeElement === lastElement
+            ) {
+                event.preventDefault();
+                firstElement.focus();
+            }
+        });
+
+    })();
+
+
+
+
     //RECOMMEND
     const section = document.getElementById('recommended');
     if (!section) return;

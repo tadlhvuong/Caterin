@@ -87,6 +87,14 @@ namespace Shared.Interfaces.Core
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         Task<ServiceResult> MoveToDraftAsync(DeleteFormRequest request, CancellationToken cancellationToken);
+
+        //HOMEPAGE
+        Task<List<FeaturedProductResult>> GetFeaturedProductsAsync(
+    int take = 4,
+    CancellationToken cancellationToken = default);
+        Task<List<FlashSalePreviewProductResult>> GetFlashSalePreviewProductsAsync(
+    int take = 4,
+    CancellationToken cancellationToken = default);
         #endregion IProduct
 
         #region ICategory

@@ -12,6 +12,7 @@ using Shared.Data.Entities.Media;
 using Shared.Data.Entities.Notification;
 using Shared.Data.Entities.Order;
 using Shared.Data.Entities.Product;
+using Shared.Data.Entities.Wishlist;
 using Attribute = Shared.Data.Entities.Product.Attribute;
 
 namespace Shared.Data.Context
@@ -86,6 +87,8 @@ namespace Shared.Data.Context
 
         public virtual DbSet<Cart> Carts { get; set; }
         public virtual DbSet<CartItem> CartItems { get; set; }
+        public DbSet<CartMergeRecord> CartMergeRecords { get; set; }
+
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
         }

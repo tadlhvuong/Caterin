@@ -35,11 +35,6 @@ namespace Shared.Configurations.Cart
 
             builder.HasIndex(x => x.UserId)
                 .IsUnique();
-
-            builder.HasMany(x => x.CartItems)
-                .WithOne(x => x.Cart)
-                .HasForeignKey(x => x.CartId)
-                .OnDelete(DeleteBehavior.Cascade);
         }
     }
 }

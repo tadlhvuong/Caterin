@@ -320,7 +320,7 @@
 
                             <!-- Add to cart -->
                             <button type="button"
-                                    data-detail-add-to-cart
+                                    data-detail-add-to-cart data-variant-id="@Model.DefaultVariantId"
                                     class="inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-[#1F9345] px-2 text-xs font-semibold text-white transition hover:bg-[#187C3B] disabled:cursor-not-allowed disabled:opacity-50 sm:px-6 sm:text-sm"
                                     disabled="@(!isInStock)">
                                 <i class="ph ph-shopping-cart shrink-0 text-lg"></i>
@@ -647,7 +647,10 @@
                 image: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(imageUrl)),
                 slug: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Slug))
             };
-
+                    // Variant được chọn để thêm vào Cart.
+            const getVariantId = () => {
+                return Number(addButton?.dataset.variantId || 0);
+            };
             const quantityInput = root.querySelector('[data-quantity-input]');
             const minusButton = root.querySelector('[data-quantity-minus]');
             const plusButton = root.querySelector('[data-quantity-plus]');
@@ -671,26 +674,51 @@
             quantityInput?.addEventListener('change', () => updateQuantity(getQuantity()));
             quantityInput?.addEventListener('blur', () => updateQuantity(getQuantity()));
 
-            addButton?.addEventListener('click', () => {
-                if (!window.Caterin?.Cart?.add) {
-                    console.error('Caterin.Cart is not available. Check that common/cart.js is loaded.');
-                    return;
-                }
+                    addButton?.addEventListener('click', () => {
+            if (!window.Caterin?.Cart?.add) {
+                console.error('Caterin.Cart is not available.');
+                return;
+            }
 
-                window.Caterin.Cart.add(product, getQuantity());
+            const variantId = getVariantId();
 
+            if (!Number.isInteger(variantId) || variantId <= 0) {
+                console.error('Không tìm thấy VariantId.');
+                return;
+            }
+
+            const added = window.Caterin.Cart.add(
+                variantId,
+                getQuantity()
+            );
+
+            if (!added) {
                 if (window.Swal) {
                     window.Swal.fire({
                         toast: true,
                         position: 'top-end',
-                        icon: 'success',
-                        title: 'Đã thêm sản phẩm vào giỏ hàng',
+                        icon: 'error',
+                        title: 'Không thể thêm sản phẩm vào giỏ hàng',
                         showConfirmButton: false,
-                        timer: 2200,
-                        timerProgressBar: true
+                        timer: 2200
                     });
                 }
-            });
+
+                return;
+            }
+
+            if (window.Swal) {
+                window.Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: 'Đã thêm sản phẩm vào giỏ hàng',
+                    showConfirmButton: false,
+                    timer: 2200,
+                    timerProgressBar: true
+                });
+            }
+        });
 
             const syncWishlistState = () => {
                 const active = window.Caterin?.Wishlist?.contains?.(product.id) ?? false;

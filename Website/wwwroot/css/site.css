@@ -16,21 +16,16 @@ body {
     min-width: 320px;
     min-height: 100%;
     margin: 0;
-}
-
-@media (min-width: 768px) {
-  html {
-    font-size: 16px;
-  }
+    overflow-x: clip;
 }
 
 body {
-    overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: none;
 }
+
     body::-webkit-scrollbar {
-        display: none; /* Chrome, Safari, Edge */
+        display: none;
     }
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
   box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;

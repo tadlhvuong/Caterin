@@ -1,5 +1,7 @@
 ﻿@using Shared.Interfaces.AuthServices
+@using Shared.Interfaces.IdentityServices
 @inject IPermissionService PermissionService
+@inject ICurrentUserService CurrentUserService
 @{
     var canAccessAdmin = false;
 
@@ -89,7 +91,7 @@
     @await RenderSectionAsync("Styles", required: false)
 </head>
 
-<body data-perfect-scrollbar class="overflow-y-hidden">
+<body data-perfect-scrollbar class="overflow-y-hidden" data-is-authenticated="@(CurrentUserService.IsAuthenticated ? "true" : "false")">
 
     <!-- Preloader -->
     <div class="preloader fixed inset-0 z-[12000] flex items-center justify-center bg-white opacity-100 visible transition-[opacity,visibility] duration-500 ease-in-out [&.is-hidden]:invisible [&.is-hidden]:opacity-0">
@@ -1075,6 +1077,7 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@@tailwindcss/browser@4"></script>
     <script src="https://cdn.jsdelivr.net/npm/@@phosphor-icons/web@2.1.2"></script>
+    <script src="~/admin/assets/vendor/libs/datatables-bs5/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@7.0.0/dist/browser/signalr.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/swiper@14.4.0/swiper-bundle.min.js" defer></script>
 

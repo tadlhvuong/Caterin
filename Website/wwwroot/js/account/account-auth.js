@@ -218,13 +218,28 @@
             return;
         }
 
+
         if (result.redirectUrl) {
+            // Chỉ Merge khi Login thành công.
+            if (form.dataset.mergeCartOnLogin === 'true') {
+                try {
+                    await mergeGuestCart();
+                } catch (error) {
+                    console.error('Merge Guest Cart error:', error);
+
+                    showMessage(
+                        'Đăng nhập thành công nhưng chưa đồng bộ được giỏ hàng. Vui lòng kiểm tra lại giỏ hàng.'
+                    );
+                }
+            }
+
             if (result.message) {
                 await showSuccess(result.message);
             }
 
             redirect(result.redirectUrl);
         }
+
     }
 
     async function submitAjax(form) {
@@ -263,6 +278,101 @@
             setLoading(form, false);
         }
     }
+
+
+    async function mergeGuestCart() {
+        const cart = window.Caterin?.Cart;
+
+        if (!cart) {
+            throw new Error('Cart module chưa được tải.');
+        }
+
+        const pendingKey = 'caterin_cart_merge_pending';
+
+        const items = cart.getItems()
+            .map(item => ({
+                variantId: Number(item.variantId),
+                quantity: Number(item.quantity)
+            }))
+            .filter(item =>
+                Number.isSafeInteger(item.variantId) &&
+                item.variantId > 0 &&
+                Number.isSafeInteger(item.quantity) &&
+                item.quantity > 0
+            );
+
+        let pending;
+
+        try {
+            pending = JSON.parse(
+                localStorage.getItem(pendingKey) || 'null'
+            );
+        } catch {
+            pending = null;
+        }
+
+        // Không có dữ liệu Guest và cũng không có Merge đang chờ.
+        if (!items.length && !pending) {
+            return true;
+        }
+
+        // Tạo MergeId mới cho một lần Merge mới.
+        if (
+            !pending ||
+            !pending.mergeId ||
+            !Array.isArray(pending.items)
+        ) {
+            pending = {
+                mergeId: crypto.randomUUID(),
+                items
+            };
+
+            localStorage.setItem(
+                pendingKey,
+                JSON.stringify(pending)
+            );
+        }
+
+        const response = await fetch('/cart/merge', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify(pending)
+        });
+
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok) {
+            throw new Error(
+                result?.message ||
+                `Không thể đồng bộ giỏ hàng. HTTP ${response.status}.`
+            );
+        }
+
+        if (!result || !Array.isArray(result.items)) {
+            throw new Error(
+                'Dữ liệu giỏ hàng sau khi đồng bộ không hợp lệ.'
+            );
+        }
+
+        // Chỉ xóa Guest Cart sau khi Backend xác nhận thành công.
+        const cleared = cart.clear();
+
+        if (!cleared) {
+            throw new Error(
+                'Merge thành công nhưng không thể xóa Guest Cart.'
+            );
+        }
+
+        // Xóa thông tin Merge đang chờ.
+        localStorage.removeItem(pendingKey);
+
+        return true;
+    }
+
+
     // HIDE/SHOW PASSWORD INPUT
     document.addEventListener("click", function (e) {
         const button = e.target.closest("[data-target]");

@@ -173,6 +173,34 @@ namespace Shared.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Cart.CartMergeRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("MergeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "MergeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cart_merge_records_user_merge");
+
+                    b.ToTable("cart_merge_records", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Catelog.Tag", b =>
                 {
                     b.Property<int>("Id")

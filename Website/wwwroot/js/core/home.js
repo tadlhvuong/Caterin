@@ -397,7 +397,8 @@
             lastFocusedElement = triggerButton;
 
             setBodyScrollLocked(true);
-
+            document.querySelector('.mobile-bottom-tabbar')
+                ?.classList.add('hidden');
             modalElement.classList.remove('hidden');
             modalElement.classList.add('flex');
             modalElement.setAttribute('aria-hidden', 'false');
@@ -438,7 +439,8 @@
             setPanelVisible(false);
 
             setBodyScrollLocked(false);
-
+            document.querySelector('.mobile-bottom-tabbar')
+                ?.classList.remove('hidden');
             closeTimer = setTimeout(() => {
                 modalElement.classList.add('hidden');
                 modalElement.classList.remove('flex');

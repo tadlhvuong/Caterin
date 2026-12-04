@@ -1,0 +1,427 @@
+﻿@using Shared.Interfaces.AuthServices
+@using Shared.Interfaces.IdentityServices
+@inject IPermissionService PermissionService
+@inject ICurrentUserService CurrentUserService
+
+@{
+    Layout = null;
+
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+
+    
+    var canAccessAdmin = false;
+
+    if (User.Identity?.IsAuthenticated == true)
+    {
+        var userId = User.FindFirst(
+            System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+        var versionClaim = User.FindFirst("permission_version")?.Value;
+
+        if (!string.IsNullOrEmpty(userId)
+            && long.TryParse(versionClaim, out var permissionVersion))
+        {
+            var snapshot = await PermissionService
+                .GetUserPermissionSnapshotAsync(userId, permissionVersion);
+
+            var dashboardPermissionId = await PermissionService
+                .GetPermissionIdAsync("system.admin.access");
+
+            canAccessAdmin = snapshot.IsRoot
+                || (dashboardPermissionId.HasValue
+                    && snapshot.PermissionIds.Contains(dashboardPermissionId.Value));
+        }
+    }
+
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+
+    var currentCategory = ViewContext.RouteData.Values["category"]?.ToString();
+    if (string.IsNullOrWhiteSpace(currentCategory))
+        currentCategory = Context.Request.Query["category"].ToString();
+
+    var isHomeActive = currentController == "Home" && currentAction == "Index";
+    var isAboutActive = currentController == "Home" && currentAction == "About";
+    var isContactActive = currentController == "Home" && currentAction == "Contact";
+
+    var isShopActive = currentController == "Shop";
+    var isBlogActive = Context.Request.Path.StartsWithSegments("/blog");
+
+    var productCategories = new[]
+    {
+        "nuoc-rua-tay",
+        "nuoc-rua-chen",
+        "nuoc-lau-san",
+        "nuoc-lau-kinh"
+    };
+
+    var isProductSubmenuActive = isShopActive
+        && productCategories.Contains(currentCategory);
+
+    var isProfileActive = Context.Request.Path.StartsWithSegments("/profile");
+    var isLoginActive = Context.Request.Path.StartsWithSegments("/account/login");
+
+    var isPartnerCenterActive =
+        currentController == "Home" && currentAction == "PartnerCenter";
+}
+
+<!-- MOBILE MENU OVERLAY -->
+<div class="mobile-menu-overlay invisible pointer-events-none fixed inset-0 z-[10000] bg-slate-950/50 opacity-0 transition-[opacity,visibility] duration-300 [&.active]:visible [&.active]:pointer-events-auto [&.active]:opacity-100"
+     aria-hidden="true">
+</div>
+
+<!-- MOBILE MENU -->
+<aside id="mobileMenu"
+       class="mobile-menu pointer-events-none fixed inset-y-0 left-0 z-[10010]
+              flex h-dvh w-[340px] max-w-[88vw]
+              flex-col overflow-y-auto bg-white shadow-xl
+              xl:hidden"
+       aria-hidden="true">
+
+    <!-- HEADER -->
+    <div class="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
+        <a asp-controller="Home"
+           asp-action="Index"
+           aria-label="Caterin - Trang chủ"
+           class="inline-flex items-center">
+            <img src="@Url.Content("~/images/Default/logo-caterin.png")"
+                 alt="Caterin"
+                 class="w-[120px] object-contain">
+        </a>
+
+        <button type="button"
+                class="close-button flex size-10 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100"
+                aria-label="Đóng menu">
+            <i class="ph ph-x text-2xl"></i>
+        </button>
+    </div>
+
+    <!-- MENU CONTENT -->
+    <div class="flex-1 px-5 py-5">
+
+        <!-- MAIN NAVIGATION -->
+        <nav aria-label="Điều hướng chính">
+            <ul class="flex flex-col gap-1">
+
+                <!-- TRANG CHỦ -->
+                <li>
+                    <a asp-controller="Home"
+                       asp-action="Index"
+                       class="flex items-center justify-between rounded-xl px-4 py-3 font-semibold transition
+                  @(isHomeActive
+                                             ? "bg-green-50 text-[#1F9345]"
+                                             : "text-gray-800 hover:bg-green-50 hover:text-[#1F9345]")">
+                        <span>Trang chủ</span>
+                        <i class="ph ph-house text-lg"></i>
+                    </a>
+                </li>
+
+                <!-- GIỚI THIỆU -->
+                <li>
+                    <a asp-controller="Home"
+                       asp-action="About"
+                       class="flex items-center justify-between rounded-xl px-4 py-3 font-semibold transition
+                  @(isAboutActive
+                                             ? "bg-green-50 text-[#1F9345]"
+                                             : "text-gray-800 hover:bg-green-50 hover:text-[#1F9345]")">
+                        <span>Giới thiệu</span>
+                        <i class="ph ph-info text-lg"></i>
+                    </a>
+                </li>
+
+                <!-- SẢN PHẨM -->
+                <li class="mobile-menu__item">
+
+                    <button type="button"
+                            class="mobile-menu__toggle flex w-full items-center justify-between rounded-xl px-4 py-3 text-left font-semibold transition
+                       @(isShopActive
+                                                       ? "bg-green-50 text-[#1F9345]"
+                                                       : "text-gray-800 hover:bg-green-50 hover:text-[#1F9345]")"
+                            aria-expanded="@(isProductSubmenuActive ? "true" : "false")"
+                            aria-controls="mobileProductSubmenu">
+
+                        <span>Sản phẩm</span>
+
+                        <i class="ph ph-caret-down text-lg transition-transform duration-200
+                      @(isProductSubmenuActive ? "rotate-180" : "")"></i>
+                    </button>
+
+                    <ul id="mobileProductSubmenu"
+                        class="@(isProductSubmenuActive ? "show" : "hidden") space-y-1 pb-2 pl-4 [&.show]:block">
+
+                        <li>
+                            <a href="/shop?category=nuoc-rua-tay"
+                               class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm transition
+                          @(currentCategory == "nuoc-rua-tay"
+                                                             ? "bg-green-50 font-semibold text-[#1F9345]"
+                                                             : "text-gray-600 hover:bg-green-50 hover:text-[#1F9345]")">
+                                <i class="ph ph-hand-soap text-lg"></i>
+                                Rửa tay
+                            </a>
+                        </li>
+
+                        <li>
+                            <a href="/shop?category=nuoc-rua-chen"
+                               class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm transition
+                          @(currentCategory == "nuoc-rua-chen"
+                                                             ? "bg-green-50 font-semibold text-[#1F9345]"
+                                                             : "text-gray-600 hover:bg-green-50 hover:text-[#1F9345]")">
+                                <i class="ph ph-bowl-food text-lg"></i>
+                                Rửa chén
+                            </a>
+                        </li>
+
+                        <li>
+                            <a href="/shop?category=nuoc-lau-san"
+                               class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm transition
+                          @(currentCategory == "nuoc-lau-san"
+                                                             ? "bg-green-50 font-semibold text-[#1F9345]"
+                                                             : "text-gray-600 hover:bg-green-50 hover:text-[#1F9345]")">
+                                <i class="ph ph-spray-bottle text-lg"></i>
+                                Lau sàn
+                            </a>
+                        </li>
+
+                        <li>
+                            <a href="/shop?category=nuoc-lau-kinh"
+                               class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm transition
+                          @(currentCategory == "nuoc-lau-kinh"
+                                                             ? "bg-green-50 font-semibold text-[#1F9345]"
+                                                             : "text-gray-600 hover:bg-green-50 hover:text-[#1F9345]")">
+                                <i class="ph ph-sparkle text-lg"></i>
+                                Lau kính
+                            </a>
+                        </li>
+
+                    </ul>
+                </li>
+
+                <!-- TIN TỨC -->
+                <li>
+                    <a href="/blog"
+                       class="flex items-center justify-between rounded-xl px-4 py-3 font-semibold transition
+                  @(isBlogActive
+                                             ? "bg-green-50 text-[#1F9345]"
+                                             : "text-gray-800 hover:bg-green-50 hover:text-[#1F9345]")">
+                        <span>Tin tức</span>
+                        <i class="ph ph-newspaper text-lg"></i>
+                    </a>
+                </li>
+
+                <!-- LIÊN HỆ -->
+                <li>
+                    <a asp-controller="Home"
+                       asp-action="Contact"
+                       class="flex items-center justify-between rounded-xl px-4 py-3 font-semibold transition
+                  @(isContactActive
+                                             ? "bg-green-50 text-[#1F9345]"
+                                             : "text-gray-800 hover:bg-green-50 hover:text-[#1F9345]")">
+                        <span>Liên hệ</span>
+                        <i class="ph ph-headset text-lg"></i>
+                    </a>
+                </li>
+
+            </ul>
+        </nav>
+
+        <!-- DIVIDER -->
+        <div class="my-5 border-t border-slate-100"></div>
+
+        <!-- QUICK ACTIONS -->
+        <div class="grid grid-cols-2 gap-3">
+
+            <!-- HOTLINE -->
+            <a href="tel:YOUR_HOTLINE_NUMBER"
+               class="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-xl border px-2 py-3 text-center transition border-slate-200 bg-slate-50 text-gray-700 hover:border-green-200 hover:bg-green-50 hover:text-[#1F9345]">
+                <i class="ph ph-phone-call text-2xl"></i>
+                <span class="text-sm font-semibold">Hotline</span>
+            </a>
+
+            <!-- MY PROFILE / LOGIN -->
+            @if (isAuthenticated)
+            {
+                <a href="/profile"
+                   class="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-xl border px-2 py-3 text-center transition
+              @(isProfileActive
+                                 ? "border-green-200 bg-green-50 text-[#1F9345]"
+                                 : "border-slate-200 bg-slate-50 text-gray-700 hover:border-green-200 hover:bg-green-50 hover:text-[#1F9345]")">
+                <i class="ph ph-user-circle text-2xl"></i>
+                <span class="text-sm font-semibold">My Profile</span>
+            </a>
+            }
+            else
+            {
+                <a href="/account/login"
+                   class="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-xl border px-2 py-3 text-center transition
+              @(isLoginActive
+                                 ? "border-green-200 bg-green-50 text-[#1F9345]"
+                                 : "border-slate-200 bg-slate-50 text-gray-700 hover:border-green-200 hover:bg-green-50 hover:text-[#1F9345]")">
+                <i class="ph ph-sign-in text-2xl"></i>
+                <span class="text-sm font-semibold">Đăng nhập</span>
+            </a>
+            }
+
+            <!-- SALES CHANNEL -->
+            @if (canAccessAdmin)
+            {
+                <a asp-area="Admin"
+                   asp-controller="Home"
+                   asp-action="Dashboard"
+                   class="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-xl border border-green-200 bg-[#1F9345] px-2 py-3 text-center text-white transition hover:bg-green-700">
+                    <i class="ph ph-storefront text-2xl"></i>
+                    <span class="text-sm font-semibold">Kênh bán hàng</span>
+                </a>
+            }
+
+            <!-- PARTNER CENTER -->
+            <a asp-controller="Home"
+               asp-action="PartnerCenter"
+               class="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-xl border px-2 py-3 text-center transition
+          @(isPartnerCenterActive
+                             ? "border-green-200 bg-green-50 text-[#1F9345]"
+                             : "border-slate-200 bg-slate-50 text-gray-700 hover:border-green-200 hover:bg-green-50 hover:text-[#1F9345]")
+          @(canAccessAdmin ? "" : " col-span-2")">
+                <i class="ph ph-handshake text-2xl"></i>
+                <span class="text-sm font-semibold">Đồng hành cùng Caterin</span>
+            </a>
+
+        </div>
+    </div>
+
+    <!-- MENU FOOTER -->
+    <div class="shrink-0 border-t border-slate-100 bg-[#F5F9F2] px-5 py-5">
+
+        <div class="mb-4 text-center">
+            <p class="text-sm font-bold text-[#1F9345]">
+                Caterin – An toàn cho mọi nhà
+            </p>
+            <p class="mt-1 text-xs leading-relaxed text-gray-500">
+                Giải pháp chăm sóc và vệ sinh gia đình an toàn, tiện lợi mỗi ngày.
+            </p>
+        </div>
+
+        <!-- SOCIAL LINKS -->
+        <div class="flex items-center justify-center gap-3">
+
+            <!-- Facebook -->
+            <a href="https://www.facebook.com/caterinvietnam/"
+               target="_blank"
+               rel="noopener noreferrer"
+               aria-label="Facebook Caterin"
+               class="group flex size-10 items-center justify-center rounded-xl bg-[#1877F2] shadow-sm shadow-[#1877F2]/20 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-[#1877F2]/30">
+                <img src="@Url.Content("~/images/Default/icon/icon-fb-white.png")"
+                     alt="Facebook"
+                     width="24"
+                     height="24"
+                     class="size-6 object-contain transition-transform duration-300 group-hover:scale-110" />
+            </a>
+
+            <!-- Shopee -->
+            <a href="https://www.shopee.vn/caterin_vietnam"
+               target="_blank"
+               rel="noopener noreferrer"
+               aria-label="Shopee Caterin"
+               class="group flex size-10 items-center justify-center rounded-xl bg-[#EE4D2D] shadow-sm shadow-[#EE4D2D]/20 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-[#EE4D2D]/30">
+                <img src="@Url.Content("~/images/Default/icon/icon-shopee.webp")"
+                     alt="Shopee"
+                     width="24"
+                     height="24"
+                     class="size-6 object-contain transition-transform duration-300 group-hover:scale-110" />
+            </a>
+
+            <!-- TikTok -->
+            <a href="https://www.tiktok.com"
+               target="_blank"
+               rel="noopener noreferrer"
+               aria-label="TikTok Caterin"
+               class="group flex size-10 items-center justify-center rounded-xl bg-[#111111] shadow-sm shadow-black/20 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-black/30">
+                <img src="@Url.Content("~/images/Default/icon/icon-tiktok-white.webp")"
+                     alt="TikTok"
+                     width="24"
+                     height="24"
+                     class="size-6 object-contain transition-transform duration-300 group-hover:scale-110" />
+            </a>
+
+            <!-- Contact -->
+            <a asp-controller="Home"
+               asp-action="Contact"
+               aria-label="Liên hệ Caterin"
+               class="group flex size-10 items-center justify-center rounded-xl bg-[#1F9345] shadow-sm shadow-[#1F9345]/20 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-[#1F9345]/30">
+                <i class="ph ph-envelope-simple text-xl text-white transition-transform duration-300 group-hover:scale-110"></i>
+            </a>
+
+        </div>
+
+        <p class="mt-4 text-center text-[11px] text-gray-400">
+            © @DateTime.Now.Year Caterin. All rights reserved.
+        </p>
+    </div>
+</aside>
+
+<!-- MOBILE SEARCH POPUP -->
+<div id="mobileSearchPopup"
+     class="invisible pointer-events-none fixed inset-0 z-[10020] flex items-start justify-center bg-slate-950/50 px-4 pt-24 opacity-0 transition-[opacity,visibility] duration-200 [&.active]:visible [&.active]:pointer-events-auto [&.active]:opacity-100"
+     aria-hidden="true">
+
+    <div id="mobileSearchPanel"
+         class="w-full max-w-[420px] -translate-y-3 rounded-2xl
+            border border-slate-100 bg-white p-4 shadow-2xl
+            transition-transform duration-200">
+
+        <div class="mb-4 flex items-center justify-between">
+            <div>
+                <h3 class="font-bold text-slate-800">
+                    Tìm kiếm sản phẩm
+                </h3>
+                <p class="mt-0.5 text-xs text-slate-400">
+                    Bạn đang tìm sản phẩm nào?
+                </p>
+            </div>
+
+            <button type="button"
+                    id="mobileSearchClose"
+                    aria-label="Đóng tìm kiếm"
+                    class="flex size-9 items-center justify-center
+                       rounded-full bg-slate-100 text-slate-600
+                       transition hover:bg-slate-200">
+                <i class="ph ph-x text-xl"></i>
+            </button>
+        </div>
+
+        <form method="get"
+              asp-controller="Shop"
+              asp-action="Index"
+              role="search"
+              class="flex h-12 items-center rounded-full
+                 border border-slate-200 bg-white pl-4 pr-1.5
+                 transition focus-within:border-[#249e63]
+                 focus-within:ring-2 focus-within:ring-[#249e63]/10">
+
+            <label for="mobileSearchKeyword" class="sr-only">
+                Tìm kiếm sản phẩm
+            </label>
+
+            <input id="mobileSearchKeyword"
+                   type="search"
+                   name="keyword"
+                   placeholder="Tên sản phẩm, thương hiệu..."
+                   autocomplete="off"
+                   class="h-full min-w-0 flex-1 border-0 bg-transparent
+                      text-base text-slate-700 outline-none
+                      placeholder:text-sm placeholder:text-slate-400
+                      focus:ring-0" />
+
+            <button type="submit"
+                    aria-label="Tìm kiếm"
+                    class="flex size-10 shrink-0 items-center justify-center
+                       rounded-full bg-[#249e63] text-lg text-white
+                       transition hover:bg-[#18834f]">
+                <i class="ph ph-magnifying-glass"></i>
+            </button>
+        </form>
+
+        <p class="mt-3 text-center text-xs text-slate-400">
+            Caterin – An toàn cho mọi nhà
+        </p>
+    </div>
+</div>

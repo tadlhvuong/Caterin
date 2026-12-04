@@ -1,0 +1,683 @@
+﻿@using Shared.Helpers
+@using Shared.Interfaces.AuthServices
+@using Shared.Interfaces.IdentityServices
+@inject IPermissionService PermissionService
+@inject ICurrentUserService CurrentUserService
+
+@{
+    var canAccessAdmin = false;
+
+    if (User.Identity?.IsAuthenticated == true)
+    {
+        var userId = User.FindFirst(
+            System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+        var versionClaim = User.FindFirst("permission_version")?.Value;
+
+        if (!string.IsNullOrEmpty(userId)
+            && long.TryParse(versionClaim, out var permissionVersion))
+        {
+            var snapshot = await PermissionService
+                .GetUserPermissionSnapshotAsync(userId, permissionVersion);
+
+            var dashboardPermissionId = await PermissionService
+                .GetPermissionIdAsync("system.admin.access");
+
+            canAccessAdmin = snapshot.IsRoot
+                || (dashboardPermissionId.HasValue
+                    && snapshot.PermissionIds.Contains(dashboardPermissionId.Value));
+        }
+    }
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentCategory = ViewContext.RouteData.Values["category"]?.ToString()
+                         ?? Context.Request.Query["category"].ToString();
+
+    var currentKeyword = ViewContext.RouteData.Values["keyword"]?.ToString()
+                         ?? Context.Request.Query["keyword"].ToString();
+    var isShopActive = currentController == "Shop";
+    var isAllActive = isShopActive
+                      && string.IsNullOrEmpty(currentCategory)
+                      && string.IsNullOrEmpty(currentKeyword);
+    var isHotDealActive = currentKeyword == "hot-deal";
+    var isCategoryActive = !string.IsNullOrEmpty(currentCategory);
+    var isAllCategoriesActive = isHotDealActive || isCategoryActive;
+}
+
+@* TOP BAR *@
+<div class="hidden lg:block bg-[#249e63] text-white">
+    <div  class="mx-auto flex min-h-[46px] max-w-[1440px] items-center justify-between gap-4 px-4 xl:px-5">
+        <ul class="hidden items-center divide-x divide-white/30 lg:flex">
+            @if (canAccessAdmin)
+            {
+                <li class="pr-3">
+                    <a asp-area="Admin" asp-controller="Home" asp-action="Dashboard"
+                       class="text-sm transition hover:underline">
+                        Kênh bán hàng
+                    </a>
+                </li>
+            }
+            <li class="px-3">
+                <a asp-controller="Home" asp-action="PartnerCenter"
+                   class="text-sm transition hover:underline">
+                    Đồng hành cùng Caterin
+                </a>
+            </li>
+            <li class="flex items-center gap-2 pl-3">
+                <span class="text-sm">Kết nối:</span>
+                <a href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer"
+                   aria-label="Fanpage Caterin" class="rounded-sm transition hover:opacity-80">
+                    <img width="18" height="18" src="@Url.Content("~/images/Default/icon/icon-fb.png")"
+                         alt="Facebook Caterin" title="Fanpage Caterin" class="block size-[18px] object-contain" />
+                </a>
+                <a href="https://shopee.vn/" target="_blank" rel="noopener noreferrer"
+                   aria-label="Shopee Caterin" class="rounded-sm transition hover:opacity-80">
+                    <img width="18" height="18" src="@Url.Content("~/images/Default/icon/icon-shopee.webp")"
+                         alt="Shopee Caterin" title="Shopee Caterin" class="block size-[18px] object-contain" />
+                </a>
+            </li>
+        </ul>
+
+        <ul class="ml-auto flex items-center gap-0 text-sm">
+            <li class="group relative border-r border-white/30 px-3 first:pl-0">
+                <a href="javascript:void(0)" class="inline-flex items-center gap-1 py-3 transition hover:text-white/80">
+                    Help Center <i class="ph ph-caret-down text-xs"></i>
+                </a>
+                <ul class="invisible absolute right-0 top-full z-50 min-w-40 translate-y-1 rounded-lg border border-slate-100 bg-white py-2 text-slate-600 opacity-0 shadow-xl transition duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+                    <li>
+                        <a asp-controller="Home" asp-action="Contact"
+                           class="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-slate-50 hover:text-[#249e63]">
+                            <i class="ph ph-headset text-base"></i> Call Center
+                        </a>
+                    </li>
+                    <li>
+                        <a href="javascript:void(0)"
+                           class="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-slate-50 hover:text-[#249e63]">
+                            <i class="ph ph-chat-circle-dots text-base"></i> Live Chat
+                        </a>
+                    </li>
+                </ul>
+            </li>
+
+            <li class="group relative border-r border-white/30 px-3">
+                <a href="javascript:void(0)" class="inline-flex items-center gap-1 py-3 hover:text-white/80">
+                    Eng <i class="ph ph-caret-down text-xs"></i>
+                </a>
+                <ul class="invisible absolute z-[20000] right-0 top-full z-50 min-w-40 translate-y-1 rounded-lg border border-slate-100 bg-white py-2 text-slate-600 opacity-0 shadow-xl transition duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag1.png")" alt="English" class="h-3 w-4 rounded-sm object-cover" /> English</a></li>
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag2.png")" alt="Japan" class="h-3 w-4 rounded-sm object-cover" /> Japan</a></li>
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag3.png")" alt="French" class="h-3 w-4 rounded-sm object-cover" /> French</a></li>
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag4.png")" alt="Germany" class="h-3 w-4 rounded-sm object-cover" /> Germany</a></li>
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag6.png")" alt="Bangladesh" class="h-3 w-4 rounded-sm object-cover" /> Bangladesh</a></li>
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag5.png")" alt="South Korea" class="h-3 w-4 rounded-sm object-cover" /> South Korea</a></li>
+                </ul>
+            </li>
+
+            <li class="group relative border-r border-white/30 px-3">
+                <a href="javascript:void(0)" class="inline-flex items-center gap-1 py-3 hover:text-white/80">
+                    USD <i class="ph ph-caret-down text-xs"></i>
+                </a>
+                <ul class="invisible absolute z-[20000] right-0 top-full z-50 min-w-36 translate-y-1 rounded-lg border border-slate-100 bg-white py-2 text-slate-600 opacity-0 shadow-xl transition duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag1.png")" alt="USD" class="h-3 w-4 rounded-sm object-cover" /> USD</a></li>
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag2.png")" alt="Yen" class="h-3 w-4 rounded-sm object-cover" /> Yen</a></li>
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag3.png")" alt="Franc" class="h-3 w-4 rounded-sm object-cover" /> Franc</a></li>
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag4.png")" alt="Euro" class="h-3 w-4 rounded-sm object-cover" /> EURO</a></li>
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag6.png")" alt="BDT" class="h-3 w-4 rounded-sm object-cover" /> BDT</a></li>
+                    <li><a href="javascript:void(0)" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><img src="@Url.Content("~/images/Demos/flag5.png")" alt="Won" class="h-3 w-4 rounded-sm object-cover" /> WON</a></li>
+                </ul>
+            </li>
+
+            <li class="pl-3">
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <a asp-controller="Profile" asp-action="Index"
+                       class="inline-flex items-center gap-1.5 py-3 transition hover:text-white/80">
+                        <i class="ph ph-user-circle text-base"></i>
+                        <span>My Profile</span>
+                    </a>
+                }
+                else
+                {
+                    <a asp-controller="Account" asp-action="Login"
+                       class="inline-flex items-center gap-1.5 py-3 transition hover:text-white/80">
+                        <i class="ph ph-user-circle text-base"></i>
+                        <span>My Account</span>
+                    </a>
+                }
+            </li>
+        </ul>
+    </div>
+</div>
+
+@* BRAND + SEARCH + CUSTOMER SHORTCUTS *@
+<div class="sticky top-0 z-[9500] border-b border-slate-200 bg-[#f4f8f2] shadow-sm">
+    <div class="mx-auto hidden min-h-[110px] max-w-[1440px]
+        grid-cols-[minmax(0,1fr)_auto]
+        items-center justify-items-baseline gap-3 px-4
+        md:grid-cols-[minmax(150px,200px)_minmax(260px,1fr)_auto]
+        md:gap-4 xl:gap-5 xl:px-5 lg:grid">
+        <a asp-controller="Home" asp-action="Index" class="inline-flex w-fit items-center z-[10000]" aria-label="Caterin - Trang chủ">
+            <img src="@Url.Content("~/images/Default/logo-caterin.png")"
+                 alt="Logo thương hiệu Caterin" class="h-auto w-[150px] max-w-full object-contain sm:w-[150px]" />
+        </a>
+
+        <form method="get" asp-controller="Shop" asp-action="Index"
+              role="search"
+              class="hidden h-[58px] min-w-0 w-full items-stretch rounded-full
+             border border-slate-200 bg-white shadow-sm
+             transition focus-within:border-[#249e63]
+             focus-within:shadow-[0_0_0_3px_rgba(36,158,99,0.08)]
+             md:flex">
+
+            <!-- Custom category dropdown -->
+            <div class="relative hidden w-[180px] shrink-0 md:block"
+                 id="headerCategoryDropdown">
+
+                <input type="hidden" name="categoryId" id="headerCategoryValue" value="" />
+
+                <button type="button"
+                        id="headerCategoryButton"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                        aria-controls="headerCategoryMenu"
+                        class="group flex h-full w-full items-center gap-2.5 rounded-l-full px-4 text-left outline-none transition hover:bg-[#f5faf5] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#249e63]">
+
+                    <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#edf7ef] text-[#249e63] transition group-hover:bg-[#e2f2e6]">
+                        <i class="ph ph-squares-four text-xl"></i>
+                    </span>
+
+                    <span class="min-w-0 flex-1">
+                        <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Danh mục
+                        </span>
+                        <span id="headerCategoryLabel"
+                              class="block truncate text-[13px] font-semibold text-slate-700">
+                            Tất cả
+                        </span>
+                    </span>
+
+                    <i id="headerCategoryArrow"
+                       class="ph ph-caret-down shrink-0 text-sm text-slate-400 transition-transform duration-200 group-hover:text-[#249e63]"></i>
+                </button>
+
+                <!-- Dropdown menu -->
+                <div id="headerCategoryMenu"
+                     role="listbox"
+                     aria-label="Chọn danh mục sản phẩm"
+                     class="invisible absolute left-0 top-[calc(100%+12px)] z-[10000] w-[290px] translate-y-2 rounded-2xl border border-slate-100 bg-white p-2 opacity-0 shadow-[0_16px_50px_rgba(15,23,42,0.14)] transition-all duration-200">
+
+                    <div class="px-3 pb-2 pt-2">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            Khám phá danh mục
+                        </p>
+                    </div>
+
+                    <button type="button" role="option" aria-selected="true"
+                            data-value=""
+                            data-label="Tất cả"
+                            class="category-option flex w-full items-center gap-3 rounded-xl bg-[#edf7ef] px-3 py-2.5 text-left transition hover:bg-[#edf7ef]">
+
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#249e63] shadow-sm">
+                            <i class="ph ph-squares-four text-xl"></i>
+                        </span>
+
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-semibold text-slate-800">Tất cả danh mục</span>
+                            <span class="mt-0.5 block text-xs text-slate-400">Khám phá toàn bộ sản phẩm</span>
+                        </span>
+
+                        <i class="category-check ph ph-check-circle-fill text-lg text-[#249e63]"></i>
+                    </button>
+
+                    <div class="my-1.5 border-t border-slate-100"></div>
+
+                    <button type="button" role="option" aria-selected="false"
+                            data-value="1" data-label="Nước rửa tay"
+                            class="category-option flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-[#f3f8f3]">
+
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f7f1] text-[#249e63]">
+                            <i class="ph ph-hand-heart text-xl"></i>
+                        </span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-medium text-slate-700">Nước rửa tay</span>
+                            <span class="mt-0.5 block text-xs text-slate-400">Chăm sóc và làm sạch đôi tay</span>
+                        </span>
+                        <i class="category-check ph ph-check-circle-fill hidden text-lg text-[#249e63]"></i>
+                    </button>
+
+                    <button type="button" role="option" aria-selected="false"
+                            data-value="2" data-label="Nước rửa chén"
+                            class="category-option flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-[#f3f8f3]">
+
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f7f1] text-[#249e63]">
+                            <i class="ph ph-bowl-food text-xl"></i>
+                        </span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-medium text-slate-700">Nước rửa chén</span>
+                            <span class="mt-0.5 block text-xs text-slate-400">Sạch dầu mỡ, thơm mát</span>
+                        </span>
+                        <i class="category-check ph ph-check-circle-fill hidden text-lg text-[#249e63]"></i>
+                    </button>
+
+                    <button type="button" role="option" aria-selected="false"
+                            data-value="3" data-label="Nước lau sàn"
+                            class="category-option flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-[#f3f8f3]">
+
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f7f1] text-[#249e63]">
+                            <i class="ph ph-spray-bottle text-xl"></i>
+                        </span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-medium text-slate-700">Nước lau sàn</span>
+                            <span class="mt-0.5 block text-xs text-slate-400">Hương thơm cho không gian sống</span>
+                        </span>
+                        <i class="category-check ph ph-check-circle-fill hidden text-lg text-[#249e63]"></i>
+                    </button>
+
+                    <button type="button" role="option" aria-selected="false"
+                            data-value="4" data-label="Nước lau kính"
+                            class="category-option flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-[#f3f8f3]">
+
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f7f1] text-[#249e63]">
+                            <i class="ph ph-sparkle text-xl"></i>
+                        </span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-medium text-slate-700">Nước lau kính</span>
+                            <span class="mt-0.5 block text-xs text-slate-400">Sạch bóng, không để lại vệt</span>
+                        </span>
+                        <i class="category-check ph ph-check-circle-fill hidden text-lg text-[#249e63]"></i>
+                    </button>
+
+                    <button type="button" role="option" aria-selected="false"
+                            data-value="5" data-label="Tẩy rửa chuyên sâu"
+                            class="category-option flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-[#f3f8f3]">
+
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#f0f7f1] text-[#249e63]">
+                            <i class="ph ph-drop-half-bottom text-xl"></i>
+                        </span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-medium text-slate-700">Tẩy rửa chuyên sâu</span>
+                            <span class="mt-0.5 block text-xs text-slate-400">Xử lý vết bẩn cứng đầu</span>
+                        </span>
+                        <i class="category-check ph ph-check-circle-fill hidden text-lg text-[#249e63]"></i>
+                    </button>
+                </div>
+            </div>
+            <!-- Search input -->
+
+            <div class="relative z-1 min-w-0 flex-1">
+                <label class="sr-only" for="header-keyword">
+                    Tìm kiếm sản phẩm hoặc thương hiệu
+                </label>
+
+                <input id="header-keyword"
+                       type="search"
+                       name="keyword"
+                       placeholder="Tìm kiếm sản phẩm hoặc thương hiệu..."
+                       autocomplete="off"
+                       class="block h-12 w-full min-w-0 appearance-none rounded-full border-0 bg-transparent py-0 pl-4 pr-14 text-base leading-normal text-slate-700 outline-none placeholder:text-sm placeholder:text-slate-400 focus:ring-0 md:rounded-l-none" />
+
+                <button type="submit"
+                        aria-label="Tìm kiếm"
+                        class="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-[#249e63] text-xl text-white shadow-sm transition-colors duration-200 hover:bg-[#18834f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#249e63]">
+                    <i class="ph ph-magnifying-glass"></i>
+                </button>
+            </div>
+        </form>
+        <button type="button"
+                id="mobileSearchToggle"
+                aria-label="Mở tìm kiếm"
+                aria-controls="mobileSearchPopup"
+                aria-expanded="false"
+                class="inline-flex size-11 shrink-0 items-center justify-center
+               rounded-full border border-slate-200 bg-white
+               text-xl text-slate-700 shadow-sm transition
+               hover:border-[#249e63] hover:text-[#249e63]
+               focus-visible:outline-2 focus-visible:outline-[#249e63]
+               md:hidden z-[10000]">
+            <i class="ph ph-magnifying-glass"></i>
+        </button>
+        <div class="relative z-[10000] hidden shrink-0 items-center gap-7 lg:flex">
+            <a asp-controller="Wishlist" asp-action="Index"
+               class="group relative inline-flex items-center gap-2 text-slate-500 transition hover:text-[#249e63]">
+                <span class="relative inline-flex text-[27px] leading-none text-slate-700 transition group-hover:text-[#249e63]">
+                    <i class="ph ph-heart"></i>
+                    <span data-wishlist-count class="absolute -right-2 -top-2 flex size-5 items-center justify-center rounded-full bg-[#249e63] text-[11px] font-semibold text-white">0</span>
+                </span>
+                <span class="text-base">Wishlist</span>
+            </a>
+
+            <a asp-controller="Cart" asp-action="Index"
+               class="group relative inline-flex items-center gap-2 text-slate-500 transition hover:text-[#249e63]">
+                <span class="relative inline-flex text-[27px] leading-none text-slate-700 transition group-hover:text-[#249e63]">
+                    <i class="ph ph-shopping-cart-simple"></i>
+                    <span data-cart-count class="absolute -right-2 -top-2 flex size-5 items-center justify-center rounded-full bg-[#249e63] text-[11px] font-semibold text-white">0</span>
+                </span>
+                <span class="text-base">Cart</span>
+            </a>
+        </div>
+    </div>
+</div>
+<!-- MOBILE HEADER -->
+<div id="mobileHeader" class="mx-auto flex min-h-[68px] max-w-[1440px] items-center gap-2 px-3 lg:hidden">
+
+    <!-- Hamburger -->
+    <button type="button"
+            class="mobile-menu-toggle inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-700 transition hover:bg-white"
+            aria-label="Mở menu"
+            aria-controls="mobileMenu"
+            aria-expanded="false">
+        <i class="ph ph-list text-[25px]"></i>
+    </button>
+
+    <!-- Logo -->
+    <a asp-controller="Home" asp-action="Index"
+       class="flex min-w-0 flex-1 items-center"
+       aria-label="Caterin - Trang chủ">
+        <img src="@Url.Content("~/images/Default/logo-caterin.png")"
+             alt="Caterin"
+             class="h-auto w-[clamp(92px,30vw,118px)] max-w-full object-contain" />
+    </a>
+
+    <!-- Mobile actions: Search - Wishlist - Cart -->
+    <div class="flex shrink-0 items-center gap-1">
+
+        <!-- Search -->
+        <button type="button"
+                id="mobileSearchToggle"
+                data-mobile-search-open
+                aria-label="Mở tìm kiếm"
+                aria-controls="mobileSearchPopup"
+                aria-expanded="false"
+                class="inline-flex size-9 items-center justify-center rounded-full text-[21px] text-slate-700 transition hover:bg-white hover:text-[#249e63]">
+            <i class="ph ph-magnifying-glass"></i>
+        </button>
+
+        <!-- Wishlist -->
+        <a asp-controller="Wishlist"
+           asp-action="Index"
+           aria-label="Sản phẩm yêu thích"
+           class="relative inline-flex size-9 items-center justify-center rounded-full text-[21px] text-slate-700 transition hover:bg-white hover:text-[#249e63]">
+            <i class="ph ph-heart"></i>
+            <span data-wishlist-count
+                  class="absolute right-0 top-0 flex size-[17px] items-center justify-center rounded-full bg-[#1F9345] text-[10px] font-bold text-white">
+                0
+            </span>
+        </a>
+
+        <!-- Cart -->
+        <a asp-controller="Cart"
+           asp-action="Index"
+           aria-label="Giỏ hàng"
+           class="relative inline-flex size-9 items-center justify-center rounded-full text-[21px] text-slate-700 transition hover:bg-white hover:text-[#249e63]">
+            <i class="ph ph-shopping-cart-simple"></i>
+            <span data-cart-count
+                  class="absolute right-0 top-0 flex size-[17px] items-center justify-center rounded-full bg-[#1F9345] text-[10px] font-bold text-white">
+                0
+            </span>
+        </a>
+
+    </div>
+</div>
+
+@* PRIMARY NAVIGATION *@
+<div class="relative z-[9000] hidden border-b border-slate-200 bg-white lg:block">
+    <nav aria-label="Điều hướng chính" class="mx-auto flex min-h-[70px] max-w-[1440px] items-stretch justify-between gap-4 px-4 xl:px-0">
+        <div class="group/category relative flex shrink-0 items-stretch">
+            <button type="button"
+                    class="inline-flex items-center gap-3 border-x border-slate-200 px-5 transition
+               @(isAllCategoriesActive
+                                       ? "font-semibold text-[#1F9345]"
+                                       : "font-medium text-slate-900 hover:text-[#249e63]")">
+                <i class="ph ph-dots-nine text-[25px]"></i>
+                <span>All Categories</span>
+                <i class="ph ph-caret-down text-base"></i>
+            </button>
+
+            <div class="invisible absolute left-0 top-full z-50 w-[310px] translate-y-2 rounded-b-xl border border-slate-100 bg-white py-2 opacity-0 shadow-xl transition duration-150 group-hover/category:visible group-hover/category:translate-y-0 group-hover/category:opacity-100 group-focus-within/category:visible group-focus-within/category:translate-y-0 group-focus-within/category:opacity-100">
+                <ul class="max-h-[440px] overflow-y-auto">
+                    <li>
+                        <a asp-controller="Shop"
+                           asp-action="Index"
+                           asp-route-keyword="hot-deal"
+                           class="flex items-center gap-3 px-5 py-3 text-sm transition
+          @(isHotDealActive
+                                         ? "bg-emerald-50 font-semibold text-[#1F9345]"
+                                         : "text-slate-600 hover:bg-emerald-50 hover:text-[#249e63]")">
+                            <i class="ph ph-tag text-lg"></i>
+                            Hot Deals &amp; Combo
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Shop"
+                           asp-action="Index"
+                           asp-route-category="nuoc-rua-tay"
+                           class="flex items-center gap-3 px-5 py-3 text-sm transition
+          @(currentCategory == "nuoc-rua-tay"
+                                         ? "bg-emerald-50 font-semibold text-[#1F9345]"
+                                         : "text-slate-600 hover:bg-emerald-50 hover:text-[#249e63]")">
+                            <i class="ph ph-hand-soap text-lg"></i>
+                            Nước rửa tay
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Shop" asp-action="Index" asp-route-category="nuoc-rua-chen" class="flex items-center gap-3 px-5 py-3 text-sm transition
+          @(currentCategory == "nuoc-rua-chen" ? "bg-emerald-50 font-semibold text-[#1F9345]" : "text-slate-600 hover:bg-emerald-50 hover:text-[#249e63]")"><i class="ph ph-drop text-lg"></i> Nước rửa chén</a>
+                    </li>
+                    <li>
+                        <a asp-controller="Shop" asp-action="Index" asp-route-category="nuoc-lau-san" class="flex items-center gap-3 px-5 py-3 text-sm transition
+          @(currentCategory == "nuoc-lau-san" ? "bg-emerald-50 font-semibold text-[#1F9345]" : "text-slate-600 hover:bg-emerald-50 hover:text-[#249e63]")"><i class="ph ph-spray-bottle text-lg"></i> Nước lau sàn</a>
+                    </li>
+                    <li>
+                        <a asp-controller="Shop" asp-action="Index" asp-route-category="nuoc-lau-kinh" class="flex items-center gap-3 px-5 py-3 text-sm transition
+          @(currentCategory == "nuoc-lau-kinh" ? "bg-emerald-50 font-semibold text-[#1F9345]" : "text-slate-600 hover:bg-emerald-50 hover:text-[#249e63]")"><i class="ph ph-sparkle text-lg"></i> Nước lau kính</a>
+                    </li>
+                    <li>
+                        <a asp-controller="Shop" asp-action="Index" asp-route-category="nuoc-tay-rua" class="flex items-center gap-3 px-5 py-3 text-sm transition
+          @(currentCategory == "nuoc-tay-rua" ? "bg-emerald-50 font-semibold text-[#1F9345]" : "text-slate-600 hover:bg-emerald-50 hover:text-[#249e63]")"><i class="ph ph-broom text-lg"></i> Chất tẩy rửa tác động sâu</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <ul class="hidden min-w-0 flex-1 items-center gap-7 text-[15px] text-slate-500 lg:flex xl:gap-8">
+            <li class="shrink-0">
+                <a asp-controller="Home"
+                   asp-action="Index"
+                   class="whitespace-nowrap font-semibold transition
+              @(Html.IsActive("Home", "Index", "")
+                                     ? "text-[#1F9345]"
+                                     : "text-slate-700 hover:text-[#249e63]")">
+                    Trang chủ
+                </a>
+            </li>
+            <li class="shrink-0">
+                <a asp-controller="Home" asp-action="PartnerCenter" class="whitespace-nowrap font-semibold transition
+              @(Html.IsActive("Home", "PartnerCenter", "") ? "text-[#1F9345]" : "text-slate-700 hover:text-[#249e63]")">Đăng ký đại lý</a>
+            </li>
+            <li class="shrink-0">
+                <a asp-controller="Home" asp-action="About" class="whitespace-nowrap font-semibold transition
+              @(Html.IsActive("Home", "About", "") ? "text-[#1F9345]" : "text-slate-700 hover:text-[#249e63]")">Giới thiệu</a>
+            </li>
+
+            <li class="group/products relative flex h-[70px] shrink-0 items-center">
+                <a asp-controller="Shop"
+                   asp-action="Index"
+                   class="whitespace-nowrap font-semibold transition
+              @(isShopActive ? "text-[#1F9345]" : "text-slate-700 hover:text-[#249e63]")">
+                    Sản phẩm <i class="ph ph-caret-down text-sm"></i>
+                </a>
+
+                <ul class="invisible absolute left-0 top-full z-50 min-w-[205px] translate-y-2 rounded-b-lg border border-slate-100 bg-white py-2 text-sm text-slate-600 opacity-0 shadow-xl transition duration-150 group-hover/products:visible group-hover/products:translate-y-0 group-hover/products:opacity-100 group-focus-within/products:visible group-focus-within/products:translate-y-0 group-focus-within/products:opacity-100">
+
+                    <li>
+                        <a asp-controller="Shop"
+                           asp-action="Index"
+                           class="block px-4 py-2.5 transition
+                      @(isAllActive ? "bg-emerald-50 text-[#1F9345] font-semibold" : "text-slate-700 hover:bg-emerald-50 hover:text-[#249e63]")">
+                            Tất cả
+                        </a>
+                    </li>
+
+                    <li>
+                        <a asp-controller="Shop" asp-action="Index" asp-route-category="nuoc-rua-tay"
+                           class="block px-4 py-2.5 transition
+                      @(currentCategory == "nuoc-rua-tay" ? "bg-emerald-50 text-[#1F9345] font-semibold" : "text-slate-700 hover:bg-emerald-50 hover:text-[#249e63]")">
+                            Nước rửa tay
+                        </a>
+                    </li>
+
+                    <li>
+                        <a asp-controller="Shop" asp-action="Index" asp-route-category="nuoc-rua-chen"
+                           class="block px-4 py-2.5 transition
+                      @(currentCategory == "nuoc-rua-chen" ? "bg-emerald-50 text-[#1F9345] font-semibold" : "text-slate-700 hover:bg-emerald-50 hover:text-[#249e63]")">
+                            Nước rửa chén
+                        </a>
+                    </li>
+
+                    <li>
+                        <a asp-controller="Shop" asp-action="Index" asp-route-category="nuoc-lau-san"
+                           class="block px-4 py-2.5 transition
+                      @(currentCategory == "nuoc-lau-san" ? "bg-emerald-50 text-[#1F9345] font-semibold" : "text-slate-700 hover:bg-emerald-50 hover:text-[#249e63]")">
+                            Nước lau sàn
+                        </a>
+                    </li>
+
+                    <li>
+                        <a asp-controller="Shop" asp-action="Index" asp-route-category="nuoc-lau-kinh"
+                           class="block px-4 py-2.5 transition
+                      @(currentCategory == "nuoc-lau-kinh" ? "bg-emerald-50 text-[#1F9345] font-semibold" : "text-slate-700 hover:bg-emerald-50 hover:text-[#249e63]")">
+                            Nước lau kính
+                        </a>
+                    </li>
+                </ul>
+            </li>
+
+            <li class="shrink-0">
+                <a asp-controller="Blog" asp-action="Index" class="whitespace-nowrap font-semibold transition
+              @(Html.IsActive("Blog", "Index", "") ? "text-[#1F9345]" : "text-slate-700 hover:text-[#249e63]")">Tin tức &amp; Sự kiện</a>
+            </li>
+            <li class="shrink-0">
+                <a asp-controller="Home" asp-action="Contact" class="whitespace-nowrap font-semibold transition
+              @(Html.IsActive("Home", "Contact", "") ? "text-[#1F9345]" : "text-slate-700 hover:text-[#249e63]")">Liên hệ</a>
+            </li>
+        </ul>
+        <div class="relative z-[9001] ml-auto hidden shrink-0 items-center bg-[#249e63] px-5 text-white transition hover:bg-[#18834f] pointer-events-auto lg:flex">
+            <a href="tel:+84931424207"
+               class="relative z-[9001] pointer-events-auto inline-flex items-center gap-3 whitespace-nowrap text-[20px] font-semibold">
+                <i class="ph ph-phone-call text-[30px]"></i>
+                <span>+84 - 931 424 207</span>
+            </a>
+        </div>
+        <div class="ml-auto flex items-center gap-4 lg:hidden">
+            <!-- Wishlist -->
+            <a asp-controller="Wishlist"
+               asp-action="Index"
+               aria-label="Wishlist"
+               class="relative z-[9001] pointer-events-auto inline-flex size-11
+                            shrink-0 items-center justify-center text-2xl text-slate-700 transition hover:text-[#249e63]">
+                <i class="ph ph-heart"></i>
+                <span data-wishlist-count
+                      class="absolute right-1 top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1F9345] px-1 text-[10px] font-bold text-white">
+                    0
+                </span>
+            </a>
+
+            <!-- Cart -->
+            <a asp-controller="Cart"
+               asp-action="Index"
+               aria-label="Cart"
+               class="relative z-[9001] pointer-events-auto inline-flex size-11 shrink-0 items-center justify-center text-2xl text-slate-700 transition hover:text-[#249e63]">
+                <i class="ph ph-shopping-cart-simple"></i>
+                <span data-cart-count
+                      class="absolute right-1 top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1F9345] px-1 text-[10px] font-bold text-white">
+                    0
+                </span>
+            </a>
+
+            <!-- Hamburger -->
+            <button type="button"
+                    class="mobile-menu-toggle relative z-[9001] inline-flex size-11 items-center justify-center rounded-lg text-gray-800 transition hover:bg-gray-100"
+                    aria-label="Mở menu"
+                    aria-controls="mobileMenu"
+                    aria-expanded="false">
+                <i class="ph ph-list text-2xl"></i>
+            </button>
+        </div>
+    </nav>
+</div>
+
+            <!-- MOBILE BOTTOM TABBAR -->
+<nav aria-label="Điều hướng nhanh"
+     class="mobile-bottom-tabbar pointer-events-none fixed inset-x-0 bottom-0 z-[11000]
+            translate-y-full border-t border-slate-200 bg-white/95
+            opacity-0 shadow-[0_-4px_20px_rgba(15,23,42,0.08)]
+            backdrop-blur-md transition-all duration-300 ease-in-out lg:hidden">
+    <div class="mx-auto grid h-[66px] max-w-[600px] grid-cols-5 items-center px-2">
+
+        <!-- Home -->
+        <a asp-controller="Home" asp-action="Index" 
+           class="flex flex-col items-center justify-center gap-1 text-slate-500 transition hover:text-[#249e63] @(Html.IsActive("Home", "", "") ? "text-[#1F9345] bg-[#F0F8EC]" : "text-gray-500")">
+            <i class="text-[22px] @(Html.IsActive("Home", "", "") ? "ph-fill ph-house" : "ph ph-house")"></i>
+            <span class="text-[10px] font-medium">Trang chủ</span>
+        </a>
+
+        <!-- Categories -->
+        <a asp-controller="Shop"
+           asp-action="Index"
+           class="flex flex-col items-center justify-center gap-1 text-slate-500 transition hover:text-[#249e63] @(Html.IsActive("Shop", "", "") ? "text-[#1F9345] bg-[#F0F8EC]" : "text-gray-500")">
+            <i class="ph ph-squares-four text-[22px] @(Html.IsActive("Shop", "", "") ? "ph-fill ph-squares-four" : "ph ph-squares-four")"></i>
+            <span class="text-[10px] font-medium">Danh mục</span>
+        </a>
+
+        <!-- Search -->
+        <button type="button"
+                data-mobile-search-open
+                aria-label="Tìm kiếm sản phẩm"
+                aria-controls="mobileSearchPopup"
+                aria-expanded="false"
+                class="flex -translate-y-3 flex-col items-center justify-center gap-1 text-[#249e63]">
+            <span class="flex size-[50px] items-center justify-center rounded-full bg-[#1F9345] text-white shadow-lg shadow-[#1F9345]/30 transition hover:bg-[#18834f]">
+                <i class="ph ph-magnifying-glass text-[24px]"></i>
+            </span>
+            <span class="text-[10px] font-semibold">Tìm kiếm</span>
+        </button>
+
+        <!-- Wishlist -->
+        <a asp-controller="Wishlist" asp-action="Index"
+           class="relative flex flex-col items-center justify-center">
+
+            <span class="relative">
+                <i class="ph ph-heart text-2xl"></i>
+
+                <span data-wishlist-count
+                      class="absolute -right-2 -top-2 flex h-5 min-w-5
+                     items-center justify-center rounded-full
+                     bg-[#1F9345] px-1 text-[10px] font-semibold
+                     text-white">
+                    0
+                </span>
+            </span>
+
+            <span class="mt-1 text-xs">Yêu thích</span>
+        </a>
+
+        <!-- Cart -->
+        <a asp-controller="Cart" asp-action="Index"
+           class="relative flex flex-col items-center justify-center">
+
+            <span class="relative">
+                <i class="ph ph-shopping-cart-simple text-2xl"></i>
+
+                <span data-cart-count
+                      class="absolute -right-2 -top-2 flex h-5 min-w-5
+                     items-center justify-center rounded-full
+                     bg-[#1F9345] px-1 text-[10px] font-semibold
+                     text-white">
+                    0
+                </span>
+            </span>
+
+            <span class="mt-1 text-xs">Giỏ hàng</span>
+        </a>
+
+    </div>
+</nav>

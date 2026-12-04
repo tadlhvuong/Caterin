@@ -19,14 +19,14 @@ body {
     overflow-x: clip;
 }
 
-body {
+/*body {
     overflow-y: auto;
     scrollbar-width: none;
 }
 
     body::-webkit-scrollbar {
         display: none;
-    }
+    }*/
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
   box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
 }
@@ -45,6 +45,41 @@ body {
         cursor: not-allowed;
     }
 }
+
+@media (max-width: 1023px) {
+    body:has(.mobile-bottom-tabbar) {
+        padding-bottom: calc(66px + env(safe-area-inset-bottom));
+    }
+}
+/* MOBILE MENU */
+.mobile-menu {
+    transform: translate3d(-100%, 0, 0);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 300ms ease-in-out, visibility 0s linear 300ms;
+}
+
+    .mobile-menu.active {
+        transform: translate3d(0, 0, 0);
+        visibility: visible;
+        pointer-events: auto;
+        transition: transform 300ms ease-in-out, visibility 0s linear 0s;
+    }
+
+/* MOBILE MENU OVERLAY */
+.mobile-menu-overlay {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 300ms ease-in-out, visibility 0s linear 300ms;
+}
+
+    .mobile-menu-overlay.active {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transition: opacity 300ms ease-in-out, visibility 0s linear 0s;
+    }
 
 /* Khung chat chỉ chiếm vùng cần thiết */
 #chatWidget {
@@ -291,5 +326,13 @@ body {
     border-radius: 999px;
     opacity: 1;
 }
+@media (max-width: 1023px) {
 
+    body.mobile-tabbar-visible #chatToggle {
+        bottom: calc(66px + env(safe-area-inset-bottom) + 12px);
+    }
 
+    body.mobile-tabbar-visible #scrollTop {
+        bottom: calc(66px + env(safe-area-inset-bottom) + 12px + 48px + 12px);
+    }
+}

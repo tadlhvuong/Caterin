@@ -191,6 +191,20 @@ namespace Shared.Services.Marketing
     PromotionRequest request,
     CancellationToken cancellationToken = default)
         {
+            // FreeShipping chỉ áp dụng phạm vi Order.
+            if (request.PromotionType == PromotionType.FreeShipping &&
+                request.PromotionScope != PromotionScope.Order)
+            {
+                return "Khuyến mãi miễn phí vận chuyển chỉ hỗ trợ phạm vi đơn hàng.";
+            }
+
+            // BuyXGetY chỉ áp dụng phạm vi Products.
+            if (request.PromotionType == PromotionType.BuyXGetY &&
+                request.PromotionScope != PromotionScope.Products)
+            {
+                return "Khuyến mãi mua X tặng Y chỉ hỗ trợ phạm vi sản phẩm.";
+            }
+
             var errors = ValidatePromotion(request);
 
             if (errors.Length > 0)
@@ -371,19 +385,18 @@ namespace Shared.Services.Marketing
 
             // 2. Lấy các lượt sử dụng còn hiệu lực
             var activeUsages = _context.PromotionUsages
-                .AsNoTracking()
-                .Where(x =>
-                    x.PromotionId == id &&
-                    (x.Status == PromotionUsageStatus.Reserved ||
-                     x.Status == PromotionUsageStatus.Applied));
+    .AsNoTracking()
+    .Where(x =>
+        x.PromotionId == id &&
+        (x.Status == PromotionUsageStatus.Reserved ||
+         x.Status == PromotionUsageStatus.Applied));
 
             var usageCount = await activeUsages.CountAsync(cancellationToken);
 
             var maxUserUsage = await activeUsages
                 .GroupBy(x => x.UserId)
-                .Select(x => x.Count())
-                .DefaultIfEmpty(0)
-                 .MaxAsync(cancellationToken);
+                .Select(x => (int?)x.Count())
+                .MaxAsync(cancellationToken) ?? 0;
 
             // 3. Không cho thay đổi quy tắc nếu đã phát sinh lượt sử dụng
             if (usageCount > 0 && HasStructuralChanges(promotion, request))

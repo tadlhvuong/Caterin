@@ -78,16 +78,54 @@
 
     function updatePromotionFormVisibility() {
         const type = getSelectedKind('#promotion-type');
-        const scope = getSelectedKind('#promotion-scope');
 
         const isPercentage = type === 'Percentage';
         const isFixedAmount = type === 'FixedAmount';
         const isFreeShipping = type === 'FreeShipping';
         const isBuyXGetY = type === 'BuyXGetY';
 
+        const $scope = $('#promotion-scope');
+
+        // Xác định phạm vi bắt buộc theo loại Promotion.
+        let requiredScope = null;
+
+        if (isFreeShipping) {
+            requiredScope = 'Order';
+        } else if (isBuyXGetY) {
+            requiredScope = 'Products';
+        }
+
+        // Ẩn các lựa chọn phạm vi không hợp lệ.
+        $scope.find('option').each(function () {
+            const kind = $(this).data('kind');
+
+            const isRestrictedOption =
+                requiredScope !== null &&
+                kind !== requiredScope &&
+                $(this).val() !== '';
+
+            $(this).prop('hidden', isRestrictedOption);
+        });
+
+        // Tự động chọn phạm vi bắt buộc.
+        if (requiredScope !== null) {
+            const $requiredOption = $scope.find(
+                `option[data-kind="${requiredScope}"]`
+            );
+
+            if ($requiredOption.length) {
+                $scope.val($requiredOption.val());
+            }
+        }
+
+        $scope.prop('disabled', requiredScope !== null);
+
+        const scope = getSelectedKind('#promotion-scope');
+
         const isProducts = scope === 'Products';
         const isCategories = scope === 'Categories';
 
+        // Discount.
         toggleGroup('#promotion-discount-section', !isBuyXGetY);
 
         toggleGroup(
@@ -105,20 +143,31 @@
             isFreeShipping
         );
 
+        // Scope.
         toggleGroup(
             '#promotion-products-section',
-            isProducts || isCategories
+            !isFreeShipping && (isProducts || isCategories)
         );
 
-        toggleGroup('#promotion-product-group', isProducts);
-        toggleGroup('#promotion-category-group', isCategories);
+        toggleGroup(
+            '#promotion-product-group',
+            !isFreeShipping && isProducts
+        );
+
+        toggleGroup(
+            '#promotion-category-group',
+            !isFreeShipping && isCategories
+        );
+
+        // Buy X Get Y.
         toggleGroup('#promotion-buyxgety-section', isBuyXGetY);
 
+        // Validation.
         $('#promotion-discount-value')
             .prop('required', isPercentage || isFixedAmount);
 
         $('#promotion-product-ids')
-            .prop('required', isProducts);
+            .prop('required', !isFreeShipping && isProducts && !isBuyXGetY);
 
         $('#promotion-category-ids')
             .prop('required', isCategories);
@@ -129,6 +178,7 @@
         $('#promotion-get-quantity')
             .prop('required', isBuyXGetY);
 
+        // Hint.
         let hint = '';
 
         if (isPercentage) {
@@ -136,9 +186,9 @@
         } else if (isFixedAmount) {
             hint = 'Nhập số tiền giảm cố định.';
         } else if (isFreeShipping) {
-            hint = 'Chương trình miễn phí vận chuyển.';
+            hint = 'Chương trình miễn phí vận chuyển áp dụng cho toàn bộ đơn hàng.';
         } else if (isBuyXGetY) {
-            hint = 'Thiết lập số lượng mua và danh sách sản phẩm được tặng.';
+            hint = 'Chọn sản phẩm áp dụng, số lượng mua và danh sách sản phẩm được tặng.';
         }
 
         $('#promotion-discount-hint').text(hint);
@@ -496,6 +546,14 @@
         const isProducts = scope === 'Products';
         const isCategories = scope === 'Categories';
 
+        const productIds = isProducts
+            ? ($('#promotion-product-ids').val() || []).map(Number)
+            : [];
+
+        const categoryIds = isCategories
+            ? ($('#promotion-category-ids').val() || []).map(Number)
+            : [];
+
         const rewardProducts = [];
 
         if (isBuyXGetY) {
@@ -508,7 +566,7 @@
                     $(this).find('.js-reward-quantity').val()
                 );
 
-                if (productId > 0) {
+                if (productId > 0 && quantity > 0) {
                     rewardProducts.push({
                         productId,
                         quantity
@@ -574,14 +632,8 @@
                 getFormValue('promotion-sort-order') || 0
             ),
 
-            productIds: isProducts
-                ? ($('#promotion-product-ids').val() || []).map(Number)
-                : [],
-
-            categoryIds: isCategories
-                ? ($('#promotion-category-ids').val() || []).map(Number)
-                : [],
-
+            productIds,
+            categoryIds,
             rewardProducts
         };
     }

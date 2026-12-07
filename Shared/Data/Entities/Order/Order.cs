@@ -54,5 +54,6 @@ namespace Shared.Data.Entities.Order
         public virtual ICollection<OrderHistory> Histories { get; set; } = new HashSet<OrderHistory>();
         public CouponUsage? CouponUsage { get; set; }
         public Coupon? Coupon { get; set; }
+        public ICollection<PromotionUsage> PromotionUsages { get; set; } = [];
     }
 }

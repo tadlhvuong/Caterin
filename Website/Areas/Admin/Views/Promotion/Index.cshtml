@@ -1,0 +1,210 @@
+﻿@using Shared.Enums.Marketing
+@section Styles {
+    <link rel="stylesheet" href="~/admin/assets/css/hk.promotion.css" />
+}
+
+<div class="container-fluid flex-grow-1 py-3">
+
+    @* Header *@
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h4 class="mb-1">Quản lý Promotion</h4>
+            <p class="text-muted mb-0">
+                Quản lý chương trình khuyến mãi và ưu đãi
+            </p>
+        </div>
+    </div>
+
+    @* Mobile Filter Button *@
+    <div class="d-flex d-lg-none justify-content-end mb-3">
+        <button type="button"
+                class="btn btn-label-primary"
+                data-bs-toggle="offcanvas"
+                data-bs-target="#promotionFilterPanel"
+                aria-controls="promotionFilterPanel">
+
+            <i class="ti ti-adjustments-horizontal me-1"></i>
+            Bộ lọc
+
+            <span id="promotion-filter-count"
+                  class="badge bg-primary ms-1 d-none">0</span>
+        </button>
+    </div>
+
+    @* Promotion Filters *@
+    <div class="offcanvas-lg offcanvas-end"
+         tabindex="-1"
+         id="promotionFilterPanel"
+         aria-labelledby="promotionFilterPanelLabel">
+
+        @* Mobile Offcanvas Header *@
+        <div class="offcanvas-header d-lg-none border-bottom">
+            <h5 class="offcanvas-title" id="promotionFilterPanelLabel">
+                <i class="ti ti-adjustments-horizontal me-1"></i>
+                Bộ lọc Promotion
+            </h5>
+
+            <button type="button"
+                    class="btn-close"
+                    id="btn-close-promotion-filter"
+                    aria-label="Close">
+            </button>
+        </div>
+
+        <div class="offcanvas-body p-0">
+
+            <div class="card mb-4">
+                <div class="card-body">
+
+                    <div class="row g-3">
+
+                        <div class="col-md-3">
+                            <label class="form-label" for="filter-status">
+                                Trạng thái
+                            </label>
+
+                            <select class="form-select" id="filter-status">
+                                <option value="">Tất cả trạng thái</option>
+                                <option value="1">Chưa xuất bản</option>
+                                <option value="2">Sắp diễn ra</option>
+                                <option value="3">Đang hoạt động</option>
+                                <option value="4">Hết hạn</option>
+                                <option value="5">Hết lượt</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label" for="filter-promotion-type">
+                                Loại khuyến mãi
+                            </label>
+
+                            <select class="form-select" id="filter-promotion-type">
+                                <option value="">Tất cả loại</option>
+                                @foreach (var type in Enum.GetValues<PromotionType>())
+                                {
+                                    <option value="@((int)type)" data-kind="@type">
+                                        @type
+                                    </option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label" for="filter-promotion-scope">
+                                Phạm vi áp dụng
+                            </label>
+
+                            <select class="form-select" id="filter-promotion-scope">
+                                <option value="">Tất cả phạm vi</option>
+                                @foreach (var scope in Enum.GetValues<PromotionScope>())
+                                {
+                                    <option value="@((int)scope)" data-kind="@scope">
+                                        @scope
+                                    </option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label" for="filter-published">
+                                Xuất bản
+                            </label>
+
+                            <select class="form-select" id="filter-published">
+                                <option value="">Tất cả</option>
+                                <option value="true">Đã xuất bản</option>
+                                <option value="false">Chưa xuất bản</option>
+                            </select>
+                        </div>
+
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-3">
+
+                        <button type="button"
+                                class="btn btn-label-secondary"
+                                id="btn-reset-filter">
+
+                            <i class="ti ti-refresh me-1"></i>
+                            Đặt lại
+                        </button>
+
+                        <button type="button"
+                                class="btn btn-primary d-lg-none"
+                                id="btn-apply-filter-mobile">
+
+                            <i class="ti ti-filter me-1"></i>
+                            Áp dụng
+                        </button>
+
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    @* Promotion table *@
+    <div class="card">
+        <div class="card-datatable table-responsive">
+            <table id="promotion-table"
+                   class="table border-top">
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th></th>
+                        <th>Tên chương trình</th>
+                        <th>Loại khuyến mãi</th>
+                        <th>Phạm vi</th>
+                        <th>Ưu đãi</th>
+                        <th>Thời gian</th>
+                        <th>Lượt sử dụng</th>
+                        <th>Trạng thái</th>
+                        <th>Xuất bản</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+            </table>
+        </div>
+    </div>
+</div>
+
+@* CSRF token *@
+<form id="promotion-antiforgery-form" class="d-none">
+    @Html.AntiForgeryToken()
+</form>
+
+@* Promotion form modal *@
+<div class="modal fade"
+     id="promotion-modal"
+     tabindex="-1"
+     aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="promotion-modal-title">
+                    Thêm Promotion
+                </h5>
+
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Close">
+                </button>
+            </div>
+
+            <div class="modal-body" id="promotion-modal-body">
+                @* Form sẽ được nạp tại đây *@
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/admin/assets/js/promotion/hk.promotion-list.js"
+            asp-append-version="true"></script>
+
+    <script src="~/admin/assets/js/promotion/hk.promotion-form.js"
+            asp-append-version="true"></script>
+}

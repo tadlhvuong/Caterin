@@ -1,0 +1,35 @@
+﻿/* =================================
+   Promotion Filter - Desktop
+================================= */
+
+@media (min-width: 992px) {
+    #promotionFilterPanel.offcanvas-lg {
+        position: static !important;
+        display: block !important;
+        width: 100% !important;
+        max-width: none !important;
+        height: auto !important;
+        visibility: visible !important;
+        transform: none !important;
+        background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    #promotionFilterPanel .offcanvas-header {
+        display: none !important;
+    }
+
+    #promotionFilterPanel .offcanvas-body {
+        display: block !important;
+        width: 100% !important;
+        height: auto !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    #promotionFilterPanel .card {
+        width: 100%;
+        margin-bottom: 1.5rem;
+    }
+}

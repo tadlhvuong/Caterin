@@ -81,4 +81,24 @@ namespace Shared.Responses.Datatables
 
         public List<CouponListResponse> Data { get; set; } = [];
     }
+    public sealed class PromotionDataTableRequest : DataTableRequest
+    {
+        public PromotionStatus? Status { get; set; }
+
+        public PromotionType? PromotionType { get; set; }
+
+        public PromotionScope? PromotionScope { get; set; }
+
+        public bool? IsPublished { get; set; }
+    }
+    public sealed class PromotionDataTableResponse
+    {
+        public int Draw { get; set; }
+
+        public int RecordsTotal { get; set; }
+
+        public int RecordsFiltered { get; set; }
+
+        public List<PromotionListResponse> Data { get; set; } = [];
+    }
 }

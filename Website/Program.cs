@@ -218,6 +218,7 @@ services.AddSingleton<IChatPresenceService, ChatPresenceService>();
 
 services.AddScoped<IBannerService, BannerService>();
 services.AddScoped<ICouponService, CouponService>();
+services.AddScoped<IPromotionService, PromotionService>();
 
 
 services.AddScoped<ICartService, CartService>();

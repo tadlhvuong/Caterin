@@ -85,6 +85,12 @@ namespace Shared.Data.Context
         public virtual DbSet<CouponCategory> CouponCategories { get; set; }
         public virtual DbSet<CouponUsage> CouponUsages { get; set; }
 
+        public virtual DbSet<Promotion> Promotions { get; set; }
+        public virtual DbSet<PromotionProduct> PromotionProducts { get; set; }
+        public virtual DbSet<PromotionCategory> PromotionCategories { get; set; }
+        public virtual DbSet<PromotionRewardProduct> PromotionRewardProducts { get; set; }
+        public virtual DbSet<PromotionUsage> PromotionUsages { get; set; }
+
         public virtual DbSet<Cart> Carts { get; set; }
         public virtual DbSet<CartItem> CartItems { get; set; }
         public DbSet<CartMergeRecord> CartMergeRecords { get; set; }

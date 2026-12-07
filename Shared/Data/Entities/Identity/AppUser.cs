@@ -86,6 +86,7 @@ namespace Shared.Data.Entities.Identity
         public ICollection<CouponUsage> CouponUsages { get; set; } = [];
         public CartEntity? Cart { get; set; }
         public WishlistEntity? Wishlist { get; set; }
+        public ICollection<PromotionUsage> PromotionUsages { get; set; } = [];
     }
 
 }

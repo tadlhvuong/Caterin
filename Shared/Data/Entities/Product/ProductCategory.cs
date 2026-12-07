@@ -41,6 +41,6 @@ namespace Shared.Data.Entities.Product
 
         public ICollection<Product> Products { get; set; } = [];
         public ICollection<CouponCategory> CouponCategories { get; set; } = [];
-
+        public ICollection<PromotionCategory> PromotionCategories { get; set; } = [];
     }
 }

@@ -1,0 +1,368 @@
+﻿@using Shared.Enums.Marketing
+@*
+    For more information on enabling MVC for empty projects, visit https://go.microsoft.com/fwlink/?LinkID=397860
+*@
+@{
+}
+
+<form id="promotion-form">
+    <input type="hidden" id="promotion-id" value="">
+
+    <div class="row g-3">
+
+        <!-- Thông tin chung -->
+        <div class="col-12">
+            <h6 class="mb-0">Thông tin chung</h6>
+            <hr class="mt-2">
+        </div>
+
+        <div class="col-12">
+            <label for="promotion-name" class="form-label">
+                Tên chương trình <span class="text-danger">*</span>
+            </label>
+            <input type="text"
+                   class="form-control"
+                   id="promotion-name"
+                   name="name"
+                   maxlength="255"
+                   required>
+        </div>
+
+        <div class="col-12">
+            <label for="promotion-description" class="form-label">Mô tả</label>
+            <textarea class="form-control"
+                      id="promotion-description"
+                      name="description"
+                      rows="3"
+                      maxlength="1000"></textarea>
+        </div>
+
+        <!-- Cấu hình ưu đãi -->
+        <div class="col-12 mt-4">
+            <h6 class="mb-0">Cấu hình ưu đãi</h6>
+            <hr class="mt-2">
+        </div>
+
+        <div class="col-md-6">
+            <label for="promotion-type" class="form-label">
+                Loại khuyến mãi <span class="text-danger">*</span>
+            </label>
+            <select id="promotion-type"
+                    name="promotionType"
+                    class="form-select"
+                    required>
+                @foreach (var type in Enum.GetValues<PromotionType>())
+                {
+                    <option value="@((int)type)" data-kind="@type">
+                        @type
+                    </option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-6">
+            <label for="promotion-scope" class="form-label">
+                Phạm vi áp dụng <span class="text-danger">*</span>
+            </label>
+            <select id="promotion-scope"
+                    name="promotionScope"
+                    class="form-select"
+                    required>
+                @foreach (var scope in Enum.GetValues<PromotionScope>())
+                {
+                    <option value="@((int)scope)" data-kind="@scope">
+                        @scope
+                    </option>
+                }
+            </select>
+        </div>
+
+        <!-- Giảm giá -->
+        <div class="col-12" id="promotion-discount-section">
+            <div class="row g-3">
+
+                <div class="col-md-6" id="promotion-discount-value-group">
+                    <label for="promotion-discount-value" class="form-label">
+                        Giá trị ưu đãi
+                    </label>
+                    <input type="number"
+                           id="promotion-discount-value"
+                           name="discountValue"
+                           class="form-control"
+                           min="0"
+                           step="0.01">
+                    <div class="form-text" id="promotion-discount-hint"></div>
+                </div>
+
+                <div class="col-md-6" id="promotion-max-discount-group">
+                    <label for="promotion-max-discount" class="form-label">
+                        Giảm tối đa
+                    </label>
+                    <input type="number"
+                           id="promotion-max-discount"
+                           name="maximumDiscountAmount"
+                           class="form-control"
+                           min="0"
+                           step="1000">
+                </div>
+
+                <div class="col-md-6" id="promotion-max-shipping-group">
+                    <label for="promotion-max-shipping" class="form-label">
+                        Giảm phí vận chuyển tối đa
+                    </label>
+                    <input type="number"
+                           id="promotion-max-shipping"
+                           name="maximumShippingDiscount"
+                           class="form-control"
+                           min="0"
+                           step="1000">
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Sản phẩm / danh mục áp dụng -->
+        <div class="col-12" id="promotion-products-section">
+            <div class="row g-3">
+
+                <div class="col-12" id="promotion-product-group">
+                    <label for="promotion-product-ids" class="form-label">
+                        Sản phẩm áp dụng
+                    </label>
+                    <select id="promotion-product-ids"
+                            name="productIds"
+                            class="form-select"
+                            multiple>
+                    </select>
+                    <div class="form-text">
+                        Tìm kiếm và chọn các sản phẩm áp dụng chương trình.
+                    </div>
+                </div>
+
+                <div class="col-12" id="promotion-category-group">
+                    <label for="promotion-category-ids" class="form-label">
+                        Danh mục áp dụng
+                    </label>
+                    <select id="promotion-category-ids"
+                            name="categoryIds"
+                            class="form-select"
+                            multiple>
+                    </select>
+                    <div class="form-text">
+                        Tìm kiếm và chọn các danh mục áp dụng chương trình.
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Mua X tặng Y -->
+        <div class="col-12" id="promotion-buyxgety-section">
+            <div class="row g-3">
+
+                <div class="col-12">
+                    <h6 class="mb-0">Cấu hình mua X tặng Y</h6>
+                    <hr class="mt-2">
+                </div>
+
+                <div class="col-md-6">
+                    <label for="promotion-buy-quantity" class="form-label">
+                        Số lượng cần mua
+                    </label>
+                    <input type="number"
+                           id="promotion-buy-quantity"
+                           name="buyQuantity"
+                           class="form-control"
+                           min="1"
+                           step="1">
+                </div>
+
+                <div class="col-md-6">
+                    <label for="promotion-get-quantity" class="form-label">
+                        Số lượng được tặng
+                    </label>
+                    <input type="number"
+                           id="promotion-get-quantity"
+                           name="getQuantity"
+                           class="form-control"
+                           min="1"
+                           step="1">
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label">Sản phẩm được tặng</label>
+
+                    <div id="promotion-reward-products" class="d-flex flex-column gap-2">
+                    </div>
+
+                    <button type="button"
+                            id="btn-add-reward-product"
+                            class="btn btn-sm btn-outline-primary mt-2">
+                        <i class="ti ti-plus me-1"></i>
+                        Thêm sản phẩm tặng
+                    </button>
+
+                    <div class="form-text">
+                        Chọn sản phẩm được tặng và số lượng tương ứng cho mỗi sản phẩm.
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Điều kiện áp dụng -->
+        <div class="col-12 mt-4">
+            <h6 class="mb-0">Điều kiện áp dụng</h6>
+            <hr class="mt-2">
+        </div>
+
+        <div class="col-md-6">
+            <label for="promotion-min-order" class="form-label">
+                Giá trị đơn hàng tối thiểu
+            </label>
+            <input type="number"
+                   id="promotion-min-order"
+                   name="minimumOrderAmount"
+                   class="form-control"
+                   min="0"
+                   step="1000">
+        </div>
+
+        <div class="col-md-6">
+            <label for="promotion-usage-limit" class="form-label">
+                Tổng lượt sử dụng
+            </label>
+            <input type="number"
+                   id="promotion-usage-limit"
+                   name="usageLimit"
+                   class="form-control"
+                   min="1"
+                   step="1">
+            <div class="form-text">Để trống nếu không giới hạn.</div>
+        </div>
+
+        <div class="col-md-6">
+            <label for="promotion-user-usage-limit" class="form-label">
+                Lượt sử dụng tối đa mỗi khách hàng
+            </label>
+            <input type="number"
+                   id="promotion-user-usage-limit"
+                   name="usageLimitPerUser"
+                   class="form-control"
+                   min="1"
+                   step="1">
+            <div class="form-text">Để trống nếu không giới hạn.</div>
+        </div>
+
+        <!-- Thời gian -->
+        <div class="col-12 mt-4">
+            <h6 class="mb-0">Thời gian áp dụng</h6>
+            <hr class="mt-2">
+        </div>
+
+        <div class="col-md-6">
+            <label for="promotion-start-at" class="form-label">
+                Bắt đầu <span class="text-danger">*</span>
+            </label>
+            <input type="datetime-local"
+                   id="promotion-start-at"
+                   name="startAt"
+                   class="form-control"
+                   required>
+        </div>
+
+        <div class="col-md-6">
+            <label for="promotion-end-at" class="form-label">
+                Kết thúc <span class="text-danger">*</span>
+            </label>
+            <input type="datetime-local"
+                   id="promotion-end-at"
+                   name="endAt"
+                   class="form-control"
+                   required>
+        </div>
+
+        <!-- Kết hợp chương trình -->
+        <div class="col-12 mt-4">
+            <h6 class="mb-0">Quy tắc kết hợp</h6>
+            <hr class="mt-2">
+        </div>
+
+        <div class="col-md-6">
+            <div class="form-check form-switch">
+                <input type="checkbox"
+                       class="form-check-input"
+                       id="promotion-combine-coupons"
+                       name="canCombineWithCoupons"
+                       value="true">
+                <label class="form-check-label"
+                       for="promotion-combine-coupons">
+                    Được kết hợp với Coupon
+                </label>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="form-check form-switch">
+                <input type="checkbox"
+                       class="form-check-input"
+                       id="promotion-combine-promotions"
+                       name="canCombineWithOtherPromotions"
+                       value="true">
+                <label class="form-check-label"
+                       for="promotion-combine-promotions">
+                    Được kết hợp với chương trình khuyến mãi khác
+                </label>
+            </div>
+        </div>
+
+        <!-- Thiết lập hiển thị -->
+        <div class="col-12 mt-4">
+            <h6 class="mb-0">Thiết lập hiển thị</h6>
+            <hr class="mt-2">
+        </div>
+
+        <div class="col-md-6">
+            <label for="promotion-sort-order" class="form-label">
+                Thứ tự hiển thị
+            </label>
+            <input type="number"
+                   id="promotion-sort-order"
+                   name="sortOrder"
+                   class="form-control"
+                   value="0"
+                   step="1">
+        </div>
+
+        <div class="col-md-6 d-flex align-items-center">
+            <div class="form-check form-switch mt-4">
+                <input type="checkbox"
+                       class="form-check-input"
+                       id="promotion-is-published"
+                       name="isPublished"
+                       value="true">
+                <label class="form-check-label"
+                       for="promotion-is-published">
+                    Công khai chương trình
+                </label>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Nút thao tác -->
+    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+        <button type="button"
+                class="btn btn-label-secondary"
+                data-bs-dismiss="modal">
+            Hủy
+        </button>
+
+        <button type="submit"
+                id="btn-save-promotion"
+                class="btn btn-primary">
+            <i class="ti ti-device-floppy me-1"></i>
+            Lưu chương trình
+        </button>
+    </div>
+</form>

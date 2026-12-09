@@ -257,24 +257,24 @@
         <li class="menu-header small">
             <span class="menu-header-text" data-i18n="Marketing">Marketing</span>
         </li>
-        <li class="menu-item @(Html.IsActive("Coupon", "", "Admin") ? "active open" : "")">
+        <li class="menu-item @(Html.IsActive( new[] { "Coupon", "FlashSale", "Promotion" }, area: "Admin") ? "active open" : "")">
             <a href="javascript:void(0);" class="menu-link menu-toggle">
                 <i class="menu-icon tf-icons ti ti-speakerphone"></i>
                 <div data-i18n="Marketing">Marketing</div>
             </a>
             <ul class="menu-sub">
-                <li class="menu-item">
-                    <a asp-controller="Coupon" asp-action="Index" class="menu-link @(Html.IsActive("Coupon", "", "Admin") ? "active" : "")">
+                <li class="menu-item @(Html.IsActive("Coupon", "", "Admin") ? "active" : "")">
+                    <a asp-controller="Coupon" asp-action="Index" class="menu-link">
                         <div data-i18n="Vourcher">Vourcher</div>
                     </a>
                 </li>
-                <li class="menu-item">
-                    <a asp-controller="FlashSale" asp-action="Index" class="menu-link @(Html.IsActive("FlashSale", "", "Admin") ? "active" : "")">
+                <li class="menu-item @(Html.IsActive("FlashSale", "", "Admin") ? "active" : "")">
+                    <a asp-controller="FlashSale" asp-action="Index" class="menu-link">
                         <div data-i18n="Flash Sale">Flash Sale</div>
                     </a>
                 </li>
-                <li class="menu-item">
-                    <a asp-controller="Promotion" asp-action="Index" class="menu-link @(Html.IsActive("Promotion", "", "Admin") ? "active" : "")">
+                <li class="menu-item @(Html.IsActive("Promotion", "", "Admin") ? "active" : "")">
+                    <a asp-controller="Promotion" asp-action="Index" class="menu-link">
                         <div data-i18n="Khuyến mãi">Khuyến mãi</div>
                     </a>
                 </li>

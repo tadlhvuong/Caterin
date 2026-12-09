@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Shared.Common;
 using Shared.Data.Context;
 using Shared.Data.Entities.Marketing;
 using Shared.Enums.Marketing;
@@ -323,8 +324,8 @@ namespace Shared.Services.Marketing
                     MinimumOrderAmount = request.MinimumOrderAmount,
                     MaximumShippingDiscount = request.MaximumShippingDiscount,
 
-                    StartAt = ConvertToUtc(request.StartAt),
-                    EndAt = ConvertToUtc(request.EndAt),
+                    StartAt = request.StartAt,
+                    EndAt = request.EndAt,
 
                     UsageLimit = request.UsageLimit,
                     UsageLimitPerUser = request.UsageLimitPerUser,
@@ -509,8 +510,8 @@ namespace Shared.Services.Marketing
                 coupon.MinimumOrderAmount = request.MinimumOrderAmount;
                 coupon.MaximumShippingDiscount = request.MaximumShippingDiscount;
 
-                coupon.StartAt = ConvertToUtc(request.StartAt);
-                coupon.EndAt = ConvertToUtc(request.EndAt);
+                coupon.StartAt = request.StartAt;
+                coupon.EndAt = request.EndAt;
 
                 coupon.UsageLimit = request.UsageLimit;
                 coupon.UsageLimitPerUser = request.UsageLimitPerUser;
@@ -554,17 +555,6 @@ namespace Shared.Services.Marketing
                 return ServiceResult<int>.Fail(
                     "Đã xảy ra lỗi khi cập nhật Coupon.");
             }
-        }
-        private static DateTime ConvertToUtc(DateTime value)
-        {
-            var vietnamTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
-                OperatingSystem.IsWindows()
-                    ? "SE Asia Standard Time"
-                    : "Asia/Ho_Chi_Minh");
-
-            return TimeZoneInfo.ConvertTimeToUtc(
-                DateTime.SpecifyKind(value, DateTimeKind.Unspecified),
-                vietnamTimeZone);
         }
         private async Task<string?> ValidateScopeAsync(
             List<int> productIds,

@@ -251,15 +251,16 @@ namespace Shared.Common
 
         private static readonly TimeZoneInfo VietnamTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Ho_Chi_Minh");
 
-        public static DateTime GetVietnamNow()
+        public static DateTime GetVietnamNow(DateTime? utcDateTime = null)
         {
+            var value = utcDateTime ?? DateTime.UtcNow;
+
             return DateTime.SpecifyKind(
-                TimeZoneInfo.ConvertTime(
-                    DateTimeOffset.UtcNow,
-                    VietnamTimeZone).DateTime,
+                TimeZoneInfo.ConvertTimeFromUtc(
+                    DateTime.SpecifyKind(value, DateTimeKind.Utc),
+                    VietnamTimeZone),
                 DateTimeKind.Unspecified);
         }
-
         //public static Geography LatLonToDbGeography(double latitude, double longitude)
         //{
         //    var point = string.Format("POINT({1} {0})", latitude, longitude);

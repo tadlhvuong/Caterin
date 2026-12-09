@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Shared.Common;
 using Shared.Data.Context;
 using Shared.Data.Entities.Marketing;
 using Shared.Enums;
@@ -653,7 +654,7 @@ namespace Shared.Services.Marketing
      PromotionDataTableRequest request,
      CancellationToken cancellationToken = default)
         {
-            var now = DateTime.UtcNow;
+            var now = CommonHelper.GetVietnamNow();
 
             // Query gốc.
             var query = _context.Promotions

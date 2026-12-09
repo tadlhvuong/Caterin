@@ -27,6 +27,26 @@ namespace Shared.Helpers
                 area = currentArea;
             return controller == currentController && action == currentAction && area == currentArea;
         }
+        public static bool IsActive(this IHtmlHelper html, string[] controllers, string? action = null, string? area = null)
+        {
+            var route = html.ViewContext.RouteData.Values;
+
+            var currentController = route["controller"]?.ToString();
+            var currentAction = route["action"]?.ToString();
+            var currentArea = route["area"]?.ToString();
+
+            if (!string.IsNullOrEmpty(action) &&
+                !string.Equals(action, currentAction, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (!string.IsNullOrEmpty(area) &&
+                !string.Equals(area, currentArea, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            return controllers.Contains(
+                currentController,
+                StringComparer.OrdinalIgnoreCase);
+        }
         public static bool IsActiveTab(this IHtmlHelper html, string tab)
         {
             var currentTab = html.ViewContext.HttpContext.Request.Query["tab"].ToString();

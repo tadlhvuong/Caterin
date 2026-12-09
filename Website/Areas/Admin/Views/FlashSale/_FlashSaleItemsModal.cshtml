@@ -1,0 +1,64 @@
+﻿
+<div class="modal fade"
+     id="flashSaleItemsModal"
+     tabindex="-1"
+     aria-labelledby="flashSaleItemsModalTitle"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="flashSaleItemsModalTitle">
+                        Quản lý sản phẩm Flash Sale
+                    </h5>
+
+                    <small class="text-muted" id="flashSaleItemsSubtitle"></small>
+                </div>
+
+                <button type="button"
+                        class="btn-close"
+                        id="btnCloseFlashSaleItems"
+                        data-bs-dismiss="modal"
+                        aria-label="Đóng"></button>
+            </div>
+
+            <div class="modal-body">
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <div>
+                        <h6 class="mb-1">Danh sách sản phẩm tham gia</h6>
+                        <small class="text-muted">
+                            Quản lý giá bán và số lượng của từng biến thể.
+                        </small>
+                    </div>
+
+                    <button type="button"
+                            class="btn btn-primary"
+                            id="btnAddFlashSaleItem">
+                        <i class="ti ti-plus me-1"></i>
+                        Thêm sản phẩm
+                    </button>
+                </div>
+
+                <div id="flashSaleItemsContent">
+                    <div class="text-center py-5">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="text-muted mt-2 mb-0">Đang tải dữ liệu...</p>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="modal-footer">
+                <button type="button"
+                        class="btn btn-label-secondary"
+                        data-bs-dismiss="modal">
+                    Đóng
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>

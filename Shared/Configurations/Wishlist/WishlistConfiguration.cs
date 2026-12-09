@@ -22,10 +22,10 @@ namespace Shared.Configurations.Wishlist
                 .HasMaxLength(450);
 
             builder.Property(x => x.CreatedAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp with time zone");
 
             builder.Property(x => x.UpdatedAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp with time zone");
 
             // Mỗi User chỉ có một Wishlist.
             builder.HasIndex(x => x.UserId)

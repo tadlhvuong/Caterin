@@ -1,0 +1,150 @@
+﻿@{
+    ViewData["Title"] = "Quản lý Flash Sale";
+}
+
+<div class="container-fluid flex-grow-1 py-3">
+
+    @* Header *@
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h4 class="mb-1">Quản lý Flash Sale</h4>
+            <p class="text-muted mb-0">
+                Quản lý chương trình Flash Sale và các biến thể sản phẩm tham gia
+            </p>
+        </div>
+
+        <a href="/admin/flash-sale/form"
+           class="btn btn-primary">
+            <i class="ti ti-plus me-1"></i>
+            Thêm Flash Sale
+        </a>
+    </div>
+
+    @* Mobile Filter Button *@
+    <div class="d-flex d-lg-none justify-content-end mb-3">
+        <button type="button"
+                class="btn btn-label-primary"
+                data-bs-toggle="offcanvas"
+                data-bs-target="#flashSaleFilterPanel"
+                aria-controls="flashSaleFilterPanel">
+
+            <i class="ti ti-adjustments-horizontal me-1"></i>
+            Bộ lọc
+
+            <span id="flash-sale-filter-count"
+                  class="badge bg-primary ms-1 d-none">0</span>
+        </button>
+    </div>
+
+    @* Flash Sale Filters *@
+    <div class="offcanvas-lg offcanvas-end admin-filter-panel"
+         tabindex="-1"
+         id="flashSaleFilterPanel"
+         aria-labelledby="flashSaleFilterPanelLabel">
+
+        @* Mobile Offcanvas Header *@
+        <div class="offcanvas-header d-lg-none border-bottom">
+            <h5 class="offcanvas-title" id="flashSaleFilterPanelLabel">
+                <i class="ti ti-adjustments-horizontal me-1"></i>
+                Bộ lọc Flash Sale
+            </h5>
+
+            <button type="button"
+                    class="btn-close"
+                    id="btn-close-flash-sale-filter"
+                    aria-label="Close">
+            </button>
+        </div>
+
+        <div class="offcanvas-body p-0">
+
+            <div class="card mb-4">
+                <div class="card-body">
+
+                    <div class="row g-3">
+
+                        <div class="col-md-6">
+                            <label class="form-label" for="filterStatus">
+                                Trạng thái chương trình
+                            </label>
+
+                            <select class="form-select" id="filterStatus">
+                                <option value="">Tất cả trạng thái</option>
+                                <option value="Upcoming">Sắp diễn ra</option>
+                                <option value="Ongoing">Đang diễn ra</option>
+                                <option value="Ended">Đã kết thúc</option>
+                                <option value="Unpublished">Chưa công bố</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label" for="filterHasProducts">
+                                Sản phẩm
+                            </label>
+
+                            <select class="form-select" id="filterHasProducts">
+                                <option value="">Tất cả</option>
+                                <option value="true">Có sản phẩm</option>
+                                <option value="false">Chưa có sản phẩm</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-3">
+
+                        <button type="button"
+                                class="btn btn-label-secondary"
+                                id="btnResetFlashSaleFilter">
+
+                            <i class="ti ti-refresh me-1"></i>
+                            Đặt lại
+                        </button>
+
+                        <button type="button"
+                                class="btn btn-primary d-lg-none"
+                                id="btnApplyFlashSaleFilter">
+
+                            <i class="ti ti-filter me-1"></i>
+                            Áp dụng
+                        </button>
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    @* Flash Sale table *@
+    <div class="card">
+        <div class="card-datatable table-responsive">
+            <table id="flashSaleTable"
+                   class="table border-top">
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th>Tên chương trình</th>
+                        <th>Bắt đầu</th>
+                        <th>Kết thúc</th>
+                        <th>Số biến thể</th>
+                        <th>Tổng số lượng</th>
+                        <th>Đã bán</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+@* CSRF token *@
+<form id="flash-sale-antiforgery-form" class="d-none">
+    @Html.AntiForgeryToken()
+</form>
+
+@section Scripts {
+    <script src="~/admin/assets/js/flash-sale/hk.flash-sale-list.js"
+            asp-append-version="true"></script>
+}

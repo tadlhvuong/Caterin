@@ -1524,7 +1524,14 @@ namespace Shared.Services.Marketing
         public async Task<ServiceResult<List<CouponListResponse>>> GetFeaturedCouponsAsync(
     CancellationToken cancellationToken = default)
         {
-            var now = DateTime.UtcNow;
+            var now = DateTime.SpecifyKind(
+    TimeZoneInfo.ConvertTimeFromUtc(
+        DateTime.UtcNow,
+        TimeZoneInfo.FindSystemTimeZoneById(
+            OperatingSystem.IsWindows()
+                ? "SE Asia Standard Time"
+                : "Asia/Ho_Chi_Minh")),
+    DateTimeKind.Unspecified);
 
             var query = _context.Coupons
                 .AsNoTracking()

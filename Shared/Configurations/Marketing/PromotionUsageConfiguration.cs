@@ -30,11 +30,11 @@ namespace Shared.Configurations.Marketing
                 .IsRequired();
 
             builder.Property(x => x.CreatedAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp with time zone");
 
-            builder.Property(x => x.AppliedAt);
+            builder.Property(x => x.AppliedAt).HasColumnType("timestamp with time zone");
 
-            builder.Property(x => x.CancelledAt);
+            builder.Property(x => x.CancelledAt).HasColumnType("timestamp with time zone");
 
             // One usage record per promotion per order.
             builder.HasIndex(x => new

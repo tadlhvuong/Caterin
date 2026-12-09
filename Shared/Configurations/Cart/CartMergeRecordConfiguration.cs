@@ -27,7 +27,7 @@ namespace Shared.Configurations.Cart
                 .IsRequired();
 
             builder.Property(x => x.CreatedAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp with time zone");
 
             builder.HasIndex(x => new
             {

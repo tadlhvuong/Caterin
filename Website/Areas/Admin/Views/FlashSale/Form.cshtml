@@ -1,0 +1,394 @@
+﻿@{
+    var id = ViewBag.FlashSaleId;
+    var isDetail = ViewBag.IsDetail == true;
+    var isEdit = id != null;
+
+    var pageTitle = isDetail
+        ? "Chi tiết Flash Sale"
+        : isEdit
+            ? "Cập nhật Flash Sale"
+            : "Thêm Flash Sale";
+
+    ViewData["Title"] = pageTitle;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/admin/assets/css/hk.flash-sale-form.css">
+}
+
+<div class="container-fluid container-xxl container-p-y flex-grow-1">
+    @* Header *@
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h4 class="mb-1">@pageTitle</h4>
+            <p class="text-muted mb-0">
+                @(isDetail
+                                ? "Xem thông tin và các sản phẩm tham gia chương trình"
+                                : isEdit
+                                ? "Cập nhật thông tin và sản phẩm tham gia chương trình"
+                                : "Thiết lập chương trình Flash Sale và các sản phẩm tham gia")
+            </p>
+        </div>
+        <a href="/admin/flash-sale" class="btn btn-label-secondary">
+            <i class="ti ti-arrow-left me-1"></i>
+            Quay lại
+        </a>
+    </div>
+
+    @if (!isEdit)
+    {
+        <div class="alert alert-info mb-4">
+            <div class="d-flex align-items-start gap-2">
+                <i class="ti ti-info-circle fs-4"></i>
+                <div>
+                    <strong>Chưa tạo chương trình</strong>
+                    <p class="mb-0">
+                        Vui lòng tạo chương trình trước. Sau khi tạo,
+                        bạn có thể thêm sản phẩm và cấu hình các biến thể.
+                    </p>
+                </div>
+            </div>
+        </div>
+    }
+
+    <form id="flashSaleForm">
+
+        <input type="hidden" id="flashSaleId" value="@id" />
+
+        @* Thông tin chương trình *@
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Thông tin chương trình</h5>
+            </div>
+
+            <div class="card-body">
+                <div class="row g-3">
+
+                    <div class="col-12">
+                        <label for="flashSaleName" class="form-label">
+                            Tên chương trình <span class="text-danger">*</span>
+                        </label>
+                        <input type="text"
+                               class="form-control"
+                               id="flashSaleName"
+                               maxlength="255"
+                               placeholder="Nhập tên chương trình Flash Sale"
+                               required readonly="@(isDetail ? "readonly" : null)" />
+                    </div>
+
+                    <div class="col-12">
+                        <label for="flashSaleDescription" class="form-label">
+                            Mô tả
+                        </label>
+                        <textarea class="form-control"
+                                  id="flashSaleDescription"
+                                  rows="3"
+                                  placeholder="Nhập mô tả chương trình" readonly="@(isDetail ? "readonly" : null)"></textarea>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="flashSaleDate" class="form-label">
+                            Ngày diễn ra <span class="text-danger">*</span>
+                        </label>
+                        <input type="date"
+                               class="form-control"
+                               id="flashSaleDate"
+                               required disabled="@(isDetail)" />
+
+                        <div class="form-text">
+                            Chọn ngày tổ chức chương trình Flash Sale.
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="flashSaleTimeSlotId" class="form-label">
+                            Khung giờ <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select"
+                                id="flashSaleTimeSlotId"
+                                required
+                                disabled>
+                            <option value="">Vui lòng chọn ngày trước</option>
+                        </select>
+
+                        <div class="form-text" id="flashSaleTimeSlotHelp">
+                            Các khung giờ đã được sử dụng sẽ không hiển thị.
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="flashSaleIsPublished" disabled="@(isDetail)" />
+
+                            <label class="form-check-label" for="flashSaleIsPublished">
+                                Công bố chương trình
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @* Sản phẩm tham gia *@
+
+        <div class="card mb-4" id="flashSaleProductSection">
+            <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                    <h5 class="card-title mb-1">Sản phẩm tham gia</h5>
+                    <p class="text-muted mb-0">
+                        Quản lý giá khuyến mãi, số lượng và giới hạn đặt hàng theo sản phẩm.
+                    </p>
+                </div>
+
+                @if (!isDetail)
+                {
+                    <button type="button"
+                            class="btn btn-primary"
+                            id="btnOpenProductPicker"
+                            disabled="@(!isEdit)">
+                        <i class="ti ti-plus me-1"></i>
+                        Thêm sản phẩm
+                    </button>
+                }
+            </div>
+
+            <div class="card-body p-0">
+
+                <div id="flashSaleLoading" class="text-center py-5 d-none">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="text-muted mt-2 mb-0">Đang tải thông tin Flash Sale...</p>
+                </div>
+
+                <div id="flashSaleProductEmpty" class="text-center py-5">
+                    <i class="ti ti-package-off display-5 text-muted"></i>
+                    <h6 class="mt-3 mb-1">Chưa có sản phẩm tham gia</h6>
+                    <p class="text-muted mb-0">
+                        @(isEdit
+                                                ? "Nhấn Thêm sản phẩm để lựa chọn sản phẩm cho chương trình."
+                                                : "Sau khi tạo chương trình, bạn có thể thêm sản phẩm tại đây.")
+                    </p>
+                </div>
+
+                <div id="flashSaleProductWorkspace" class="d-none">
+
+                    @* Header 1: Cập nhật hàng loạt *@
+                    @if (!isDetail)
+                    {
+                        <div class="flash-sale-sticky-toolbar border-bottom bg-body">
+                            <div class="p-3">
+                                <div class="d-flex flex-wrap align-items-end gap-3">
+
+                                    <div style="width: 150px;">
+                                        <label class="form-label mb-1">Giảm giá (%)</label>
+                                        <input type="number"
+                                               class="form-control form-control-sm"
+                                               id="bulkDiscountPercent"
+                                               min="0.01"
+                                               max="99.99"
+                                               step="0.01"
+                                               placeholder="VD: 20" />
+                                    </div>
+
+                                    <div style="width: 160px;">
+                                        <label class="form-label mb-1">SL khuyến mãi</label>
+                                        <input type="number"
+                                               class="form-control form-control-sm"
+                                               id="bulkQuantity"
+                                               min="1"
+                                               step="1"
+                                               placeholder="Số lượng" />
+                                    </div>
+
+                                    <div style="width: 160px;">
+                                        <label class="form-label mb-1">Giới hạn đặt hàng</label>
+                                        <input type="number"
+                                               class="form-control form-control-sm"
+                                               id="bulkOrderLimit"
+                                               min="1"
+                                               step="1"
+                                               placeholder="Số lượng" />
+                                    </div>
+
+                                    <button type="button"
+                                            class="btn btn-sm btn-primary"
+                                            id="btnBulkUpdate">
+                                        <i class="ti ti-edit me-1"></i>
+                                        Cập nhật hàng loạt
+                                    </button>
+
+                                    <button type="button"
+                                            class="btn btn-sm btn-label-success"
+                                            id="btnBulkEnable">
+                                        <i class="ti ti-toggle-right me-1"></i>
+                                        Bật
+                                    </button>
+
+                                    <button type="button"
+                                            class="btn btn-sm btn-label-secondary"
+                                            id="btnBulkDisable">
+                                        <i class="ti ti-toggle-left me-1"></i>
+                                        Tắt
+                                    </button>
+
+                                    <button type="button"
+                                            class="btn btn-sm btn-label-danger"
+                                            id="btnBulkDelete">
+                                        <i class="ti ti-trash me-1"></i>
+                                        Xóa
+                                    </button>
+                                </div>
+
+                                <div class="d-flex justify-content-between align-items-center mt-3">
+                                    <div class="text-muted small">
+                                        Đã chọn <strong id="selectedProductCount">0</strong> sản phẩm
+                                    </div>
+                                    <button type="button"
+                                            class="btn btn-sm btn-label-secondary"
+                                            id="btnClearProductSelection">
+                                        Bỏ chọn
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    @* Header 2: Sticky column header *@
+                    <div class="flash-sale-sticky-columns bg-body-tertiary border-bottom">
+                        <div class="flash-sale-column-grid px-7 py-2">
+                            <div class="column-product-name d-flex align-items-center gap-2">
+                                <input class="form-check-input"
+                                       type="checkbox"
+                                       id="checkAllProducts"
+                                       title="Chọn tất cả sản phẩm" />
+                                <span class="fw-semibold small">Sản phẩm / Phân loại</span>
+                            </div>
+
+                            <div class="small fw-semibold">Giá gốc</div>
+                            <div class="small fw-semibold">Giảm (%)</div>
+                            <div class="small fw-semibold">Giá khuyến mãi</div>
+                            <div class="small fw-semibold">SL khuyến mãi</div>
+                            <div class="small fw-semibold">Kho hàng</div>
+                            <div class="small fw-semibold text-center">Thao tác</div>
+                        </div>
+                    </div>
+                    <div class="flash-sale-table-scroll">
+
+                    @* Product list: horizontal scroll *@
+                    <div class="flash-sale-product-list-scroll">
+                        <div id="flashSaleProductList"
+                             class="flash-sale-product-list">
+                        </div>
+                    </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+
+
+        @* Footer actions *@
+        <div class="d-flex flex-wrap justify-content-end gap-2">
+            <a href="/admin/flash-sale"
+               class="btn btn-label-secondary">
+                Hủy
+            </a>
+
+            @if (!isDetail)
+            {
+                <button type="submit"
+                        class="btn btn-primary"
+                        id="btnSaveFlashSale">
+                    <i class="ti ti-device-floppy me-1"></i>
+                    @(isEdit ? "Lưu thay đổi" : "Tạo chương trình")
+                </button>
+            }
+        </div>
+
+    </form>
+</div>
+
+@* Product picker modal *@
+<div class="modal fade"
+     id="productPickerModal"
+     tabindex="-1"
+     aria-labelledby="productPickerModalLabel"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="productPickerModalLabel">
+                        Chọn sản phẩm
+                    </h5>
+                    <p class="text-muted mb-0 small">
+                        Chọn sản phẩm để thêm các biến thể vào chương trình Flash Sale.
+                    </p>
+                </div>
+
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body">
+
+                <div class="row g-2 align-items-center mb-3">
+                    <div class="col-md-6">
+                        <div class="input-group">
+                            <span class="input-group-text">
+                                <i class="ti ti-search"></i>
+                            </span>
+                            <input type="search"
+                                   class="form-control"
+                                   id="productPickerSearch"
+                                   placeholder="Tìm theo tên hoặc SKU..." />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table id="productPickerTable" class="table border-top">
+                        <thead>
+                            <tr>
+                                <th>Sản phẩm</th>
+                                <th>Giá bán</th>
+                                <th>Thao tác</th>
+                            </tr>
+                        </thead>
+                    </table>
+                </div>
+
+            </div>
+
+            <div class="modal-footer">
+                <button type="button"
+                        class="btn btn-label-secondary"
+                        data-bs-dismiss="modal">
+                    Đóng
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<form id="flash-sale-antiforgery-form" class="d-none">
+    @Html.AntiForgeryToken()
+</form>
+
+@section Scripts {
+    <script>
+        window.flashSalePage = {
+            isDetail: @(isDetail ? "true" : "false")
+        };
+    </script>
+    <script src="~/admin/assets/js/flash-sale/hk.flash-sale-form.js"
+            asp-append-version="true"></script>
+}

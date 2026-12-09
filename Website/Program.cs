@@ -219,7 +219,7 @@ services.AddSingleton<IChatPresenceService, ChatPresenceService>();
 services.AddScoped<IBannerService, BannerService>();
 services.AddScoped<ICouponService, CouponService>();
 services.AddScoped<IPromotionService, PromotionService>();
-
+services.AddScoped<IFlashSaleService, FlashSaleService>();
 
 services.AddScoped<ICartService, CartService>();
 services.AddScoped<IWishlistService, WishlistService>();

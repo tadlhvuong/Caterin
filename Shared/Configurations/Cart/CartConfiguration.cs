@@ -22,10 +22,10 @@ namespace Shared.Configurations.Cart
                 .HasMaxLength(450);
 
             builder.Property(x => x.CreatedAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp with time zone");
 
             builder.Property(x => x.UpdatedAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp with time zone");
 
             // Một User chỉ có một Cart
             builder.HasOne(x => x.User)

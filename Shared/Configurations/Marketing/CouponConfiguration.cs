@@ -47,10 +47,10 @@ namespace Shared.Configurations.Marketing
                 .HasPrecision(18, 2);
 
             builder.Property(x => x.StartAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp without time zone");
 
             builder.Property(x => x.EndAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp without time zone");
 
             builder.Property(x => x.UsageLimit);
 
@@ -72,9 +72,9 @@ namespace Shared.Configurations.Marketing
                 .IsRequired();
 
             builder.Property(x => x.CreatedAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp with time zone");
 
-            builder.Property(x => x.UpdatedAt);
+            builder.Property(x => x.UpdatedAt).HasColumnType("timestamp with time zone");
 
             // Unique coupon code, ignore soft-deleted records.
             builder.HasIndex(x => x.Code)

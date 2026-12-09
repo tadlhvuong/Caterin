@@ -91,6 +91,11 @@ namespace Shared.Data.Context
         public virtual DbSet<PromotionRewardProduct> PromotionRewardProducts { get; set; }
         public virtual DbSet<PromotionUsage> PromotionUsages { get; set; }
 
+        public DbSet<FlashSale> FlashSales { get; set; }
+        public DbSet<FlashSaleItem> FlashSaleItems { get; set; }
+        public DbSet<FlashSaleProduct> FlashSaleProducts { get; set; }
+        public DbSet<FlashSaleTimeSlot> FlashSaleTimeSlots { get; set; }
+
         public virtual DbSet<Cart> Carts { get; set; }
         public virtual DbSet<CartItem> CartItems { get; set; }
         public DbSet<CartMergeRecord> CartMergeRecords { get; set; }

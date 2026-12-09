@@ -2406,36 +2406,51 @@ namespace Shared.Services.Product
 
             return products;
         }
+
         public async Task<List<FlashSalePreviewProductResult>> GetFlashSalePreviewProductsAsync(
-    int take = 4,
-    CancellationToken cancellationToken = default)
+            int take = 4,
+            CancellationToken cancellationToken = default)
         {
             take = Math.Clamp(take, 1, 20);
 
+            var now = GetVietnamNow();
             var warehouseId = WarehouseConstants.MainWarehouseId;
 
-            var products = await _dbContext.Products
+            // Lấy các Variant đang tham gia Flash Sale hợp lệ và còn khả năng bán.
+            var items = await _dbContext.FlashSaleItems
                 .AsNoTracking()
-                .Where(x =>
-                    !x.IsDeleted &&
-                    x.Status == ProductStatus.Active &&
-                    !x.Category.IsDeleted &&
-                    x.Category.IsActive &&
-                    x.Variants.Any(v => v.IsActive))
-                .OrderByDescending(x => x.IsFeatured)
-                .ThenBy(x => x.DisplayOrder)
-                .ThenByDescending(x => x.PublishedAt)
-                .ThenByDescending(x => x.CreatedAt)
-                .Take(take)
-                .Select(x => new FlashSalePreviewProductResult
+                .Where(item =>
+                    item.IsActive &&
+
+                    // Flash Sale đang diễn ra
+                    item.FlashSale.IsPublished &&
+                    !item.FlashSale.IsDeleted &&
+                    item.FlashSale.StartAt <= now &&
+                    item.FlashSale.EndAt > now &&
+
+                    // Product hợp lệ
+                    !item.ProductVariant.Product.IsDeleted &&
+                    item.ProductVariant.Product.Status == ProductStatus.Active &&
+                    !item.ProductVariant.Product.Category.IsDeleted &&
+                    item.ProductVariant.Product.Category.IsActive &&
+
+                    // Variant hợp lệ
+                    item.ProductVariant.IsActive &&
+
+                    // Còn số lượng Flash Sale
+                    item.QuantityLimit > item.SoldQuantity + item.ReservedQuantity)
+                .Select(item => new
                 {
-                    Id = x.Id,
-                    Name = x.Name,
-                    Slug = x.Slug,
+                    ProductId = item.ProductVariant.Product.Id,
+                    ProductName = item.ProductVariant.Product.Name,
+                    ProductSlug = item.ProductVariant.Product.Slug,
+                    ProductFeatured = item.ProductVariant.Product.IsFeatured,
+                    ProductDisplayOrder = item.ProductVariant.Product.DisplayOrder,
+                    ProductPublishedAt = item.ProductVariant.Product.PublishedAt,
+                    ProductCreatedAt = item.ProductVariant.Product.CreatedAt,
+                    CategoryName = item.ProductVariant.Product.Category.Name,
 
-                    CategoryName = x.Category.Name,
-
-                    ImageUrl = x.ProductMedias
+                    ProductImageUrl = item.ProductVariant.Product.ProductMedias
                         .Where(m => m.IsPrimary)
                         .OrderBy(m => m.DisplayOrder)
                         .Select(m =>
@@ -2446,59 +2461,129 @@ namespace Shared.Services.Product
                                     : "/uploads/" + m.MediaFile.StoragePath)
                         .FirstOrDefault(),
 
-                    MinPrice = x.Variants
-                        .Where(v => v.IsActive)
-                        .Select(v => (decimal?)v.Price)
-                        .Min() ?? 0,
+                    VariantId = item.ProductVariant.Id,
+                    VariantName = item.ProductVariant.Name,
+                    VariantSku = item.ProductVariant.Sku,
+                    VariantIsDefault = item.ProductVariant.IsDefault,
+                    VariantDisplayOrder = item.ProductVariant.DisplayOrder,
 
-                    MaxPrice = x.Variants
-                        .Where(v => v.IsActive)
-                        .Select(v => (decimal?)v.Price)
-                        .Max() ?? 0,
+                    VariantImageUrl = item.ProductVariant.VariantMedias
+                        .OrderBy(m => m.DisplayOrder)
+                        .ThenBy(m => m.Id)
+                        .Select(m =>
+                            m.MediaFile.StoragePath == null
+                                ? null
+                                : m.MediaFile.StoragePath.StartsWith("/uploads/")
+                                    ? m.MediaFile.StoragePath
+                                    : "/uploads/" + m.MediaFile.StoragePath)
+                        .FirstOrDefault(),
 
-                    HasVariants = x.Variants.Count(v => v.IsActive) > 1,
+                    // Giá Flash Sale
+                    SalePrice = item.SalePrice,
 
-                    Variants = x.Variants
-                        .Where(v => v.IsActive)
-                        .OrderByDescending(v => v.IsDefault)
-                        .ThenBy(v => v.DisplayOrder)
-                        .ThenBy(v => v.Id)
-                        .Select(v => new FlashSalePreviewVariantResult
-                        {
-                            Id = v.Id,
-                            Name = v.Name,
-                            Sku = v.Sku,
-                            ImageUrl = v.VariantMedias
-                                .OrderBy(m => m.DisplayOrder)
-                                .ThenBy(m => m.Id)
-                                .Select(m =>
-                                    m.MediaFile.StoragePath == null
-                                        ? null
-                                        : m.MediaFile.StoragePath.StartsWith("/uploads/")
-                                            ? m.MediaFile.StoragePath
-                                            : "/uploads/" + m.MediaFile.StoragePath)
-                                .FirstOrDefault(),
-                            Price = v.Price,
-                            CompareAtPrice = v.CompareAtPrice,
-                            IsDefault = v.IsDefault,
-                            DisplayOrder = v.DisplayOrder,
+                    // Giá gốc
+                    OriginalPrice = item.ProductVariant.Price,
 
-                            Quantity = v.InventoryStocks
-                                .Where(s => s.WarehouseId == warehouseId)
-                                .Select(s => (int?)(
-                                    s.AvailableQuantity > s.ReservedQuantity
-                                        ? s.AvailableQuantity - s.ReservedQuantity
-                                        : 0))
-                                .Sum() ?? 0
-                        })
-                        .ToList()
+                    CompareAtPrice = item.ProductVariant.CompareAtPrice,
+
+                    // Số lượng còn lại của chương trình
+                    PromoRemaining =
+                        item.QuantityLimit -
+                        item.SoldQuantity -
+                        item.ReservedQuantity,
+
+                    // Tồn kho thực tế tại kho chính
+                    StockQuantity = item.ProductVariant.InventoryStocks
+                        .Where(s => s.WarehouseId == warehouseId)
+                        .Select(s =>
+                            s.AvailableQuantity > s.ReservedQuantity
+                                ? s.AvailableQuantity - s.ReservedQuantity
+                                : 0)
+                        .Sum()
                 })
                 .ToListAsync(cancellationToken);
 
-            foreach (var product in products)
-            {
-                product.InStock = product.Variants.Any(v => v.Quantity > 0);
-            }
+            // Nhóm theo Product và chỉ giữ Variant thực sự còn bán được.
+            var products = items
+                .Select(item => new
+                {
+                    Item = item,
+
+                    Quantity = item.StockQuantity < item.PromoRemaining
+                        ? item.StockQuantity
+                        : item.PromoRemaining
+                })
+                .Where(x => x.Quantity > 0)
+                .GroupBy(x => new
+                {
+                    x.Item.ProductId,
+                    x.Item.ProductName,
+                    x.Item.ProductSlug,
+                    x.Item.ProductFeatured,
+                    x.Item.ProductDisplayOrder,
+                    x.Item.ProductPublishedAt,
+                    x.Item.ProductCreatedAt,
+                    x.Item.CategoryName,
+                    x.Item.ProductImageUrl
+                })
+                .Select(group =>
+                {
+                    var variants = group
+                        .OrderByDescending(x => x.Item.VariantIsDefault)
+                        .ThenBy(x => x.Item.VariantDisplayOrder)
+                        .ThenBy(x => x.Item.VariantId)
+                        .Select(x => new FlashSalePreviewVariantResult
+                        {
+                            Id = x.Item.VariantId,
+                            Name = x.Item.VariantName,
+                            Sku = x.Item.VariantSku,
+
+                            ImageUrl = x.Item.VariantImageUrl,
+
+                            Price = x.Item.SalePrice,
+
+                            CompareAtPrice = x.Item.OriginalPrice,
+
+                            IsDefault = x.Item.VariantIsDefault,
+                            DisplayOrder = x.Item.VariantDisplayOrder,
+
+                            Quantity = x.Quantity
+                        })
+                        .ToList();
+
+                    return new
+                    {
+                        Product = new FlashSalePreviewProductResult
+                        {
+                            Id = group.Key.ProductId,
+                            Name = group.Key.ProductName,
+                            Slug = group.Key.ProductSlug,
+                            CategoryName = group.Key.CategoryName,
+                            ImageUrl = group.Key.ProductImageUrl,
+
+                            MinPrice = variants.Min(v => v.Price),
+                            MaxPrice = variants.Max(v => v.Price),
+
+                            HasVariants = variants.Count > 1,
+
+                            InStock = variants.Any(v => v.Quantity > 0),
+
+                            Variants = variants
+                        },
+
+                        group.Key.ProductFeatured,
+                        group.Key.ProductDisplayOrder,
+                        group.Key.ProductPublishedAt,
+                        group.Key.ProductCreatedAt
+                    };
+                })
+                .OrderByDescending(x => x.ProductFeatured)
+                .ThenBy(x => x.ProductDisplayOrder)
+                .ThenByDescending(x => x.ProductPublishedAt)
+                .ThenByDescending(x => x.ProductCreatedAt)
+                .Take(take)
+                .Select(x => x.Product)
+                .ToList();
 
             return products;
         }

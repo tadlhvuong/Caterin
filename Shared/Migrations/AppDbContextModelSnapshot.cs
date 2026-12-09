@@ -2047,7 +2047,7 @@ namespace Shared.Migrations
                         .HasColumnType("numeric(18,2)");
 
                     b.Property<DateTime>("EndAt")
-                        .HasColumnType("timestamp with time zone");
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -2079,7 +2079,7 @@ namespace Shared.Migrations
                         .HasColumnType("integer");
 
                     b.Property<DateTime>("StartAt")
-                        .HasColumnType("timestamp with time zone");
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -2178,6 +2178,192 @@ namespace Shared.Migrations
                     b.ToTable("coupon_usages", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.FlashSale", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("EndAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsPublished")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("StartAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("TimeSlotId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TimeSlotId");
+
+                    b.HasIndex("IsDeleted", "IsPublished", "StartAt", "EndAt");
+
+                    b.ToTable("flash_sales", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_flash_sales_DateRange", "\"EndAt\" > \"StartAt\"");
+                        });
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.FlashSaleItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("EventId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("ProductVariantId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("QuantityLimit")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ReservedQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<decimal>("SalePrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("SoldQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductVariantId");
+
+                    b.HasIndex("EventId", "ProductVariantId")
+                        .IsUnique();
+
+                    b.ToTable("flash_sale_items", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_flash_sale_items_QuantityAvailable", "\"SoldQuantity\" + \"ReservedQuantity\" <= \"QuantityLimit\"");
+
+                            t.HasCheckConstraint("CK_flash_sale_items_QuantityLimit", "\"QuantityLimit\" > 0");
+
+                            t.HasCheckConstraint("CK_flash_sale_items_ReservedQuantity", "\"ReservedQuantity\" >= 0");
+
+                            t.HasCheckConstraint("CK_flash_sale_items_SalePrice", "\"SalePrice\" > 0");
+
+                            t.HasCheckConstraint("CK_flash_sale_items_SoldQuantity", "\"SoldQuantity\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.FlashSaleProduct", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("EventId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("OrderLimit")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("EventId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("flash_sale_products", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_flash_sale_products_OrderLimit", "\"OrderLimit\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.FlashSaleTimeSlot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DisplayOrder");
+
+                    b.ToTable("flash_sale_time_slots", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_flash_sale_time_slots_ValidTime", "\"EndTime\" > \"StartTime\"");
+                        });
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Marketing.Promotion", b =>
                 {
                     b.Property<int>("Id")
@@ -2207,7 +2393,7 @@ namespace Shared.Migrations
                         .HasColumnType("numeric(18,2)");
 
                     b.Property<DateTime>("EndAt")
-                        .HasColumnType("timestamp with time zone");
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<int?>("GetQuantity")
                         .HasColumnType("integer");
@@ -2245,7 +2431,7 @@ namespace Shared.Migrations
                         .HasColumnType("integer");
 
                     b.Property<DateTime>("StartAt")
-                        .HasColumnType("timestamp with time zone");
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -3884,6 +4070,55 @@ namespace Shared.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.FlashSale", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Marketing.FlashSaleTimeSlot", "TimeSlot")
+                        .WithMany()
+                        .HasForeignKey("TimeSlotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("TimeSlot");
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.FlashSaleItem", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Marketing.FlashSale", "FlashSale")
+                        .WithMany("Items")
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Shared.Data.Entities.Product.ProductVariant", "ProductVariant")
+                        .WithMany()
+                        .HasForeignKey("ProductVariantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FlashSale");
+
+                    b.Navigation("ProductVariant");
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.FlashSaleProduct", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Marketing.FlashSale", "FlashSale")
+                        .WithMany("Products")
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Shared.Data.Entities.Product.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FlashSale");
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Marketing.PromotionCategory", b =>
                 {
                     b.HasOne("Shared.Data.Entities.Product.ProductCategory", "Category")
@@ -4367,6 +4602,13 @@ namespace Shared.Migrations
                     b.Navigation("CouponProducts");
 
                     b.Navigation("CouponUsages");
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Marketing.FlashSale", b =>
+                {
+                    b.Navigation("Items");
+
+                    b.Navigation("Products");
                 });
 
             modelBuilder.Entity("Shared.Data.Entities.Marketing.Promotion", b =>

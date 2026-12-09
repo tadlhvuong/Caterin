@@ -31,7 +31,7 @@ namespace Shared.Configurations.Marketing
                 .IsRequired();
 
             builder.Property(x => x.UsedAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp with time zone");
 
             builder.HasOne(x => x.Coupon)
                 .WithMany(x => x.CouponUsages)

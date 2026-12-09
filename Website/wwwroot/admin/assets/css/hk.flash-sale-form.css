@@ -1,0 +1,468 @@
+﻿
+/* =========================================================
+   FLASH SALE - LAYOUT CONFIGURATION
+========================================================= */
+
+:root {
+    --flash-sale-table-min-width: 1000px;
+    --flash-sale-column-gap: 8px;
+    --flash-sale-cell-padding-x: 10px;
+    /* Checkbox | Tên sản phẩm | Giá gốc | Giảm %
+       | Giá KM | SL KM | Kho hàng | Thao tác */
+    --flash-sale-column-template: 32px 240px 120px 90px 150px 110px 90px 80px;
+    --flash-sale-sticky-top: 194px;
+    --flash-sale-header-1-top: 64px;
+    --flash-sale-header-1-height: 0px;
+}
+/* =========================================================
+   SHARED GRID - HEADER / PRODUCT / VARIANT
+========================================================= */
+
+.flash-sale-column-grid,
+.flash-sale-product-grid,
+.flash-sale-variant-grid {
+    display: grid;
+    grid-template-columns: var(--flash-sale-column-template);
+    column-gap: var(--flash-sale-column-gap);
+    align-items: center;
+    width: 100%;
+    min-width: var(--flash-sale-table-min-width);
+    box-sizing: border-box;
+}
+
+    .flash-sale-column-grid > div,
+    .flash-sale-product-grid > div,
+    .flash-sale-variant-grid > div {
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+/* =========================================================
+   HEADER 1 - BULK TOOLBAR
+========================================================= */
+
+.flash-sale-sticky-toolbar {
+    position: sticky;
+    top: var(--flash-sale-header-1-top);
+    z-index: 30;
+    background: var(--bs-card-bg, #fff);
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.flash-sale-bulk-header {
+    padding: 1rem;
+    background: var(--bs-card-bg, #fff);
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.flash-sale-bulk-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: .625rem;
+}
+
+.flash-sale-bulk-input {
+    min-width: 100px;
+}
+
+/* =========================================================
+   HEADER 2 - STICKY COLUMN HEADER
+========================================================= */
+
+.flash-sale-sticky-columns {
+    position: sticky;
+    top: calc( var(--flash-sale-header-1-top) + var(--flash-sale-header-1-height) );
+    z-index: 25;
+    width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    background: var(--bs-tertiary-bg, #f8f9fa);
+    border-bottom: 1px solid var(--bs-border-color);
+    box-sizing: border-box;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+    .flash-sale-sticky-columns::-webkit-scrollbar {
+        display: none;
+    }
+
+.flash-sale-column-grid {
+    padding: 10px var(--flash-sale-cell-padding-x);
+    color: var(--bs-secondary-color);
+    font-size: .8125rem;
+    background: var(--bs-tertiary-bg, #f8f9fa);
+}
+
+    .flash-sale-column-grid .column-product-name {
+        grid-column: 1 / 3;
+        min-width: 0;
+    }
+    /* Khi header 2 đang sticky */
+.flash-sale-sticky-columns.is-stuck {
+    background: var(--bs-body-bg, #fff);
+    border-bottom-color: var(--bs-border-color);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, .08);
+}
+
+.flash-sale-sticky-columns.is-stuck .flash-sale-column-grid {
+    background: var(--bs-body-bg, #fff);
+}
+/* =========================================================
+   HORIZONTAL SCROLL - PRODUCT
+========================================================= */
+
+.flash-sale-table-scroll {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    box-sizing: border-box;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+}
+
+    .flash-sale-table-scroll::-webkit-scrollbar {
+        height: 7px;
+    }
+
+    .flash-sale-table-scroll::-webkit-scrollbar-track {
+        background: var(--bs-tertiary-bg);
+    }
+
+    .flash-sale-table-scroll::-webkit-scrollbar-thumb {
+        background: var(--bs-secondary-color);
+        border-radius: 10px;
+    }
+
+/* Wrapper bên trong vùng cuộn */
+
+.flash-sale-product-list-scroll {
+    width: 100%;
+    min-width: 0;
+}
+
+.flash-sale-product-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+    box-sizing: border-box;
+}
+
+.flash-sale-product-group {
+    width: 100%;
+    min-width: 0;
+}
+
+.flash-sale-product-card {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+    background: var(--bs-card-bg, #fff);
+    box-sizing: border-box;
+}
+
+/* =========================================================
+   PRODUCT HEADER
+========================================================= */
+
+.flash-sale-product-header {
+    padding: .75rem 0;
+    background: var(--bs-tertiary-bg, #f8f9fa);
+    overflow: hidden;
+}
+
+.flash-sale-product-grid {
+    padding: 0 var(--flash-sale-cell-padding-x);
+}
+
+.flash-sale-product-header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+}
+
+.flash-sale-product-heading {
+    display: grid;
+    grid-template-columns: minmax(190px, 1.8fr) 1fr;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.flash-sale-product-name {
+    display: block;
+    max-width: 280px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.flash-sale-product-image {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    flex-shrink: 0;
+    object-fit: cover;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .375rem;
+}
+
+.flash-sale-product-limit {
+    width: 90px;
+    min-width: 0;
+    flex-shrink: 0;
+}
+
+.flash-sale-product-grid .flash-sale-product-limit .form-label {
+    white-space: nowrap;
+}
+
+/* =========================================================
+   VARIANT ROW
+========================================================= */
+
+.flash-sale-variant-row {
+    padding: 0;
+    border-top: 1px solid var(--bs-border-color);
+}
+
+    .flash-sale-variant-row:last-child {
+        border-bottom: 0;
+    }
+
+.flash-sale-variant-grid {
+    padding: 8px var(--flash-sale-cell-padding-x);
+}
+
+    /* Variant name + SKU */
+
+    .flash-sale-variant-grid > .flash-sale-variant-info {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
+    }
+
+.flash-sale-variant-info > div,
+.flash-sale-variant-info > small {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Inputs */
+
+.flash-sale-variant-grid .form-control {
+    width: 100%;
+    min-width: 0;
+}
+
+.flash-sale-variant-grid .form-check {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 0;
+}
+
+.flash-sale-variant-grid .form-check-input {
+    margin: 0;
+}
+
+.flash-sale-variant-grid input[type="number"] {
+    font-size: .8125rem;
+    font-variant-numeric: tabular-nums;
+    padding-left: .4rem;
+    padding-right: .4rem;
+}
+
+.flash-sale-variant-grid .input-group {
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+.flash-sale-variant-grid .input-group-text {
+    padding: .25rem .4rem;
+    font-size: .8125rem;
+}
+
+.flash-sale-variant-grid .form-control-sm {
+    min-height: 31px;
+}
+
+/* =========================================================
+   SELECTION
+========================================================= */
+
+.flash-sale-product-card .form-check-input {
+    cursor: pointer;
+}
+
+    .flash-sale-product-card .form-check-input:indeterminate {
+        background-color: var(--bs-primary);
+        border-color: var(--bs-primary);
+    }
+
+/* =========================================================
+   PRODUCT ACTIONS
+========================================================= */
+
+.flash-sale-product-grid .btn {
+    flex-shrink: 0;
+}
+
+.flash-sale-product-grid .form-switch {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding-left: 0;
+    margin: 0;
+}
+
+    .flash-sale-product-grid .form-switch .form-check-input {
+        margin-left: 0;
+        cursor: pointer;
+    }
+
+/* =========================================================
+   PRODUCT PICKER
+========================================================= */
+
+.flash-sale-product-picker-image {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
+.flash-sale-product-picker-name {
+    display: block;
+    min-width: 0;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+}
+#checkAllProducts,
+.flash-sale-product-card .form-check-input:not(.form-switch .form-check-input) {
+    width: 1.1rem;
+    height: 1.1rem;
+    flex-shrink: 0;
+}
+/* =========================================================
+   RESPONSIVE - MOBILE
+========================================================= */
+
+@media (max-width: 767.98px) {
+    :root {
+        --flash-sale-sticky-top: 0px;
+    }
+
+    .flash-sale-sticky-toolbar {
+        top: 0;
+    }
+
+    .flash-sale-product-list {
+        gap: 10px;
+        padding: 10px;
+    }
+
+    .flash-sale-product-name {
+        max-width: 200px;
+    }
+
+    .flash-sale-bulk-actions {
+        gap: .5rem;
+    }
+
+    .flash-sale-product-image {
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
+    }
+}
+/* =========================================================
+   FLASH SALE - FIXED COLUMN ALIGNMENT
+========================================================= */
+
+.flash-sale-column-grid,
+.flash-sale-product-grid,
+.flash-sale-variant-grid {
+    display: grid;
+    grid-template-columns: var(--flash-sale-column-template);
+    column-gap: var(--flash-sale-column-gap);
+    align-items: center;
+    width: max-content;
+    min-width: var(--flash-sale-table-min-width);
+    box-sizing: border-box;
+}
+
+/* Header 2 */
+.flash-sale-sticky-columns {
+    width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+}
+
+/* Product horizontal scroll */
+.flash-sale-table-scroll {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+/* Nội dung bên trong phải có cùng chiều rộng */
+.flash-sale-product-list-scroll {
+    width: max(100%, var(--flash-sale-table-min-width));
+    min-width: var(--flash-sale-table-min-width);
+}
+
+/* Không để các card tự co giãn theo nội dung */
+.flash-sale-product-list {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 100%;
+    box-sizing: border-box;
+}
+
+.flash-sale-product-group,
+.flash-sale-product-card {
+    width: 100%;
+    min-width: 100%;
+    max-width: none;
+    box-sizing: border-box;
+}
+
+/* Giữ nguyên kích thước grid bên trong card */
+.flash-sale-product-header,
+.flash-sale-variant-row {
+    width: 100%;
+    min-width: 0;
+}
+
+.flash-sale-product-header,
+.flash-sale-variant-row {
+    overflow: hidden;
+}

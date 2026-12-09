@@ -46,6 +46,8 @@ namespace Shared.Data.Seeders
             await SeedRolePermissions.SeedAsync(dbContext, roleManager);
 
             await SeedChatInbox.SeedAsync(dbContext);
+
+            await SeedFlashSaleTimeSlot.SeedAsync(dbContext);
         }
     }
 }

@@ -51,10 +51,10 @@ namespace Shared.Configurations.Marketing
             builder.Property(x => x.GetQuantity);
 
             builder.Property(x => x.StartAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp without time zone");
 
             builder.Property(x => x.EndAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp without time zone");
 
             builder.Property(x => x.UsageLimit);
 
@@ -76,9 +76,9 @@ namespace Shared.Configurations.Marketing
                 .IsRequired();
 
             builder.Property(x => x.CreatedAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp with time zone");
 
-            builder.Property(x => x.UpdatedAt);
+            builder.Property(x => x.UpdatedAt).HasColumnType("timestamp with time zone");
 
             // Published promotions.
             builder.HasIndex(x => new

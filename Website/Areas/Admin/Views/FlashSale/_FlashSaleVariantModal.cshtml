@@ -1,0 +1,158 @@
+﻿
+<div class="modal fade"
+     id="flashSaleVariantModal"
+     tabindex="-1"
+     aria-labelledby="flashSaleVariantModalTitle"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="flashSaleVariantModalTitle">
+                        Chọn sản phẩm tham gia Flash Sale
+                    </h5>
+
+                    <small class="text-muted">
+                        Chọn một biến thể sản phẩm để thiết lập ưu đãi.
+                    </small>
+                </div>
+
+                <button type="button"
+                        class="btn-close"
+                        id="btnCloseFlashSaleVariantModal"
+                        data-bs-dismiss="modal"
+                        aria-label="Đóng"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="card-datatable table-responsive">
+                    <table id="flashSaleVariantTable"
+                           class="table border-top">
+                        <thead>
+                            <tr>
+                                <th>Sản phẩm</th>
+                                <th>Biến thể</th>
+                                <th>SKU</th>
+                                <th>Giá gốc</th>
+                                <th>Thao tác</th>
+                            </tr>
+                        </thead>
+                    </table>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button"
+                        class="btn btn-label-secondary"
+                        data-bs-dismiss="modal">
+                    Đóng
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<div class="modal fade"
+     id="flashSaleVariantFormModal"
+     tabindex="-1"
+     aria-labelledby="flashSaleVariantFormTitle"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-md modal-dialog-centered">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="flashSaleVariantFormTitle" data-modal-title>
+                    Thêm sản phẩm Flash Sale
+                </h5>
+
+                <button type="button"
+                        class="btn-close"
+                        id="btnCloseFlashSaleVariantForm"
+                        data-bs-dismiss="modal"
+                        aria-label="Đóng"></button>
+            </div>
+
+            <form id="flashSaleVariantForm">
+                <div class="modal-body">
+
+                    <input type="hidden" id="selectedVariantId" />
+
+                    <div id="flashSaleVariantFormError"
+                         class="alert alert-danger d-none"
+                         role="alert"></div>
+
+                    <div class="border rounded p-3 mb-4 bg-lighter">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="ti ti-package text-primary fs-4"></i>
+                            <span class="fw-semibold">Thông tin biến thể</span>
+                        </div>
+
+                        <div id="selectedVariantInfo"></div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="flashSaleSalePrice" class="form-label">
+                            Giá Flash Sale <span class="text-danger">*</span>
+                        </label>
+
+                        <div class="input-group">
+                            <input type="number"
+                                   class="form-control"
+                                   id="flashSaleSalePrice"
+                                   min="1"
+                                   step="1"
+                                   placeholder="Nhập giá Flash Sale"
+                                   required />
+
+                            <span class="input-group-text">₫</span>
+                        </div>
+
+                        <div class="form-text">
+                            Giá Flash Sale phải thấp hơn giá gốc.
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="flashSaleQuantityLimit" class="form-label">
+                            Số lượng giới hạn <span class="text-danger">*</span>
+                        </label>
+
+                        <input type="number"
+                               class="form-control"
+                               id="flashSaleQuantityLimit"
+                               min="1"
+                               step="1"
+                               value="1"
+                               required />
+
+                        <div class="form-text">
+                            Tổng số lượng tối đa được bán trong chương trình.
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button"
+                            class="btn btn-label-secondary"
+                            id="btnCancelFlashSaleVariantForm"
+                            data-bs-dismiss="modal">
+                        Hủy
+                    </button>
+
+                    <button type="submit"
+                            class="btn btn-primary"
+                            id="btnSaveFlashSaleVariant">
+                        <i class="ti ti-plus me-1"></i>
+                        Thêm sản phẩm
+                    </button>
+                </div>
+            </form>
+
+        </div>
+    </div>
+</div>

@@ -1,0 +1,41 @@
+
+
+
+/* =================================
+   Admin Filter - Desktop
+================================= */
+
+@media (min-width: 992px) {
+    .admin-filter-panel.offcanvas-lg {
+        position: static !important;
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 100% !important;
+        height: auto !important;
+        visibility: visible !important;
+        transform: none !important;
+        background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .admin-filter-panel .offcanvas-header {
+        display: none !important;
+    }
+
+    .admin-filter-panel .offcanvas-body {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    .admin-filter-panel .card {
+        width: 100%;
+        max-width: 100%;
+        margin-bottom: 1.5rem;
+    }
+}

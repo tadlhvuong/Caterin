@@ -24,7 +24,7 @@ namespace Shared.Configurations.Wishlist
                 .IsRequired();
 
             builder.Property(x => x.CreatedAt)
-                .IsRequired();
+                .IsRequired().HasColumnType("timestamp with time zone");
 
             // Không cho phép một sản phẩm xuất hiện hai lần
             // trong cùng một Wishlist.

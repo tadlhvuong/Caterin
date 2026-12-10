@@ -1,4 +1,4 @@
-﻿@using Website.Models.Order
+﻿@using Shared.DTOs.Order
 @model OrderTrackingViewModel
 
 @{
@@ -53,8 +53,6 @@
 
                 <form asp-controller="Order" asp-action="Track" method="post" class="space-y-4">
                     @Html.AntiForgeryToken()
-
-                    <input type="hidden" name="orderCode" value="@Model.OrderCode" />
                     <div>
                         <label for="orderCode" class="mb-2 block text-sm font-semibold text-gray-700">
                             Mã đơn hàng
@@ -135,7 +133,7 @@
 
                     <span class="inline-flex w-fit items-center gap-2 rounded-full bg-[#eaf7e9] px-4 py-2 text-sm font-semibold text-[#1F9345]">
                         <span class="h-2 w-2 rounded-full bg-[#1F9345]"></span>
-                        @order.StatusLabel
+                        @order.Status
                     </span>
                 </div>
 

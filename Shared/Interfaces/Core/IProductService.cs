@@ -89,6 +89,15 @@ namespace Shared.Interfaces.Core
         Task<ServiceResult> MoveToDraftAsync(DeleteFormRequest request, CancellationToken cancellationToken);
 
         //HOMEPAGE
+        Task<List<FeaturedProductResult>> GetProductsDemoAsync(
+    string? keyword = null,
+    string? categorySlug = null,
+    decimal? minPrice = null,
+    decimal? maxPrice = null,
+    string? sortBy = "featured",
+    int skip = 0,
+    int take = 12,
+    CancellationToken cancellationToken = default);
         Task<List<FeaturedProductResult>> GetFeaturedProductsAsync(
     int take = 4,
     CancellationToken cancellationToken = default);

@@ -1,7 +1,10 @@
 ﻿@using Shared.Data.Entities.Marketing
 @using Shared.Enums.Banner
 @using Shared.Responses.Banner
-@model IReadOnlyList<BannerResponse>
+@using Website.Models.Home
+@model HomeViewModel
+
+ 
 <style>
     .banner-overlay {
         position: absolute;
@@ -46,14 +49,14 @@
     }
 </style>
 @{
-    var banners = Model?
+    var banners = Model.Banners
         .Where(b => b.Medias?.Any(m =>
             m.MediaType == BannerMediaType.Background &&
             (!string.IsNullOrWhiteSpace(m.DesktopUrl) ||
              !string.IsNullOrWhiteSpace(m.MobileUrl))) == true)
         .OrderBy(b => b.SortOrder)
         .ThenBy(b => b.Id)
-        .ToList() ?? new List<BannerResponse>();
+        .ToList();
 }
 
 @if (banners.Count > 0)

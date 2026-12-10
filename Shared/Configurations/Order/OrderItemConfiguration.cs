@@ -28,10 +28,42 @@ namespace Shared.Configurations.Order
 
             builder.Property(x => x.CreatedAt).HasColumnType("timestamp with time zone").IsRequired();
 
+            builder.Property(x => x.FlashSaleDiscount)
+        .HasPrecision(18, 2);
+
+            builder.Property(x => x.PromotionDiscount)
+                .HasPrecision(18, 2);
+
+            builder.Property(x => x.CouponDiscount)
+                .HasPrecision(18, 2);
+
+            builder.Property(x => x.GiftValue)
+                .HasPrecision(18, 2);
+
+            builder.Property(x => x.Price)
+                .HasPrecision(18, 2);
+
+            builder.Property(x => x.Total)
+                .HasPrecision(18, 2);
+
+            builder.HasOne(x => x.Order)
+                .WithMany(x => x.Items)
+                .HasForeignKey(x => x.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.HasOne(x => x.FlashSale)
+                .WithMany()
+                .HasForeignKey(x => x.FlashSaleId)
+                .OnDelete(DeleteBehavior.SetNull);
+            builder.HasOne(x => x.FlashSale)
+        .WithMany()
+        .HasForeignKey(x => x.FlashSaleId)
+        .OnDelete(DeleteBehavior.Restrict);
+
             builder.HasOne(x => x.Order).WithMany(x => x.Items)
                 .HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
 
-            builder.HasOne(x => x.ProductVariants).WithMany()
+            builder.HasOne(x => x.ProductVariant).WithMany()
                 .HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
 
             builder.HasOne(x => x.Warehouse).WithMany(x => x.OrderItems)
@@ -40,6 +72,7 @@ namespace Shared.Configurations.Order
             builder.HasIndex(x => x.OrderId);
 
             builder.HasIndex(x => x.ProductVariantId);
+            builder.HasIndex(x => x.FlashSaleId);
         }
     }
 }

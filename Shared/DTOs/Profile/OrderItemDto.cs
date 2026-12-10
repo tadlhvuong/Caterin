@@ -19,5 +19,7 @@
         public string PaymentMethod { get; set; } = default!;
 
         public string Thumbnail { get; set; } = default!;
+        public string ProductImage { get; set; } = default!;
+        public string ProductName{ get; set; } = default!;
     }
 }

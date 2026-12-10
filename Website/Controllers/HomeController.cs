@@ -6,6 +6,7 @@ using Shared.Interfaces.Core;
 using Shared.Interfaces.Marketing;
 using System.Diagnostics;
 using System.Threading;
+using Website.Models.Home;
 
 namespace CATERIN.Controllers
 {
@@ -39,19 +40,29 @@ namespace CATERIN.Controllers
             var banners = await _bannerService.GetHomeBannersAsync(cancellationToken);
 
             var couponResult = await _couponService.GetFeaturedCouponsAsync(
-                cancellationToken);
+    cancellationToken);
 
             var products = await _productService.GetFlashSalePreviewProductsAsync(
-                take: 4,
-                cancellationToken: cancellationToken);
+    take: 4,
+    cancellationToken: cancellationToken);
 
-            ViewBag.FeaturedCoupons = couponResult.Succeeded
-                ? couponResult.Data
-                : [];
+            var recommendedProducts = await _productService.GetProductsDemoAsync(
+     categorySlug: null,
+     take: 8,
+     cancellationToken: cancellationToken);
+            var model = new HomeViewModel
+            {
+                Banners = banners,
 
-            ViewBag.FlashSaleProducts = products;
+                FeaturedCoupons = couponResult.Succeeded
+                    ? couponResult.Data ?? []
+                    : [],
 
-            return View(banners);
+                FlashSaleProducts = products,
+                RecommendedProducts = recommendedProducts
+            };
+
+            return View(model);
         }
         [HttpGet("gioi-thieu")]
         public IActionResult About()

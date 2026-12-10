@@ -18,8 +18,7 @@ namespace Shared.Configurations.Marketing
 
             builder.HasKey(x => x.Id);
 
-            builder.Property(x => x.UserId)
-                .IsRequired();
+            builder.Property(x => x.UserId);
 
             builder.Property(x => x.DiscountAmount)
                 .HasPrecision(18, 2)

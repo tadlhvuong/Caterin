@@ -64,7 +64,7 @@
             }
         },
 
-        add: function (variantId, quantity = 1) {
+        add: async function (variantId, quantity = 1) {
             variantId = Number(variantId);
             quantity = Number(quantity);
 
@@ -74,10 +74,44 @@
                 !Number.isSafeInteger(quantity) ||
                 quantity <= 0
             ) {
-                return false;
+                throw new Error('Thông tin sản phẩm không hợp lệ.');
             }
 
+            // Member: lưu vào database thông qua API.
+            if (window.Caterin.Auth.isAuthenticated) {
+                const response = await fetch('/cart/add', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        variantId,
+                        quantity
+                    })
+                });
+
+                const result = await response.json().catch(() => null);
+
+                if (!response.ok) {
+                    throw new Error(
+                        result?.message ||
+                        'Không thể thêm sản phẩm vào giỏ hàng.'
+                    );
+                }
+
+                if (Number.isSafeInteger(Number(result?.totalQuantity))) {
+                    this.updateCount(result.totalQuantity);
+                } else {
+                    await this.syncMemberUI();
+                }
+
+                return result;
+            }
+
+            // Guest: lưu vào LocalStorage.
             const items = this.getItems();
+
             const existing = items.find(
                 x => x.variantId === variantId
             );
@@ -86,12 +120,16 @@
                 existing.quantity += quantity;
             } else {
                 items.push({
-                    variantId: variantId,
-                    quantity: quantity
+                    variantId,
+                    quantity
                 });
             }
 
-            return this.save(items);
+            if (!this.save(items)) {
+                throw new Error('Không thể lưu sản phẩm vào giỏ hàng.');
+            }
+
+            return true;
         },
 
         updateQuantity: function (variantId, quantity) {

@@ -1,14 +1,18 @@
-﻿@using Website.Models.Order
-@model OrderDetailsViewModel
+﻿@using Shared.DTOs.Order
+@using Shared.Enums
+@model OrderDetailsDto
 
 @{
 
 
 
     ViewData["Title"] = "Đặt hàng thành công | Caterin";
+    var isCod = string.Equals(
+        Model.PaymentMethod,
+        "COD",
+        StringComparison.OrdinalIgnoreCase);
 
-    var isCod = string.Equals(Model.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase);
-    var paymentIsPaid = string.Equals(Model.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase);
+    var paymentIsPaid = Model.PaymentStatus == PaymentStatus.Paid;
 }
 
 <div class="min-h-screen bg-[#f8faf8] text-slate-700">

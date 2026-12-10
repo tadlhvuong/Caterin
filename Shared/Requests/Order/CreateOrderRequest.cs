@@ -9,7 +9,10 @@ namespace Shared.Requests.Order
     public class CreateOrderRequest
     {
         public string? UserId { get; set; }
-
+        public int? ShippingMethodId { get; set; }
+        public int PaymentMethodId { get; set; }
+        public string? CouponCode { get; set; }
+        public string? Note { get; set; }
         public List<CreateOrderItemRequest> Items { get; set; } = [];
 
         public CreateOrderAddressRequest ShippingAddress { get; set; } = new();
@@ -32,8 +35,6 @@ namespace Shared.Requests.Order
         public string Address { get; set; } = string.Empty;
 
         public string? Ward { get; set; }
-
-        public string? District { get; set; }
 
         public string? Province { get; set; }
     }

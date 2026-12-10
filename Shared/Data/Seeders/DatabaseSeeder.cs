@@ -48,6 +48,8 @@ namespace Shared.Data.Seeders
             await SeedChatInbox.SeedAsync(dbContext);
 
             await SeedFlashSaleTimeSlot.SeedAsync(dbContext);
+            await SeedShipping.SeedAsync(dbContext);
+            await SeedPaymentMethod.SeedAsync(dbContext);
         }
     }
 }

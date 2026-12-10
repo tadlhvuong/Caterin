@@ -9,7 +9,7 @@ using WishlistEntity = Shared.Data.Entities.Wishlist.Wishlist;
 
 namespace Shared.Configurations.Wishlist
 {
-    public class WishlistConfiguration : IEntityTypeConfiguration<WishlistEntity>
+    public class ShippingMethodConfiguration : IEntityTypeConfiguration<WishlistEntity>
     {
         public void Configure(EntityTypeBuilder<WishlistEntity> builder)
         {

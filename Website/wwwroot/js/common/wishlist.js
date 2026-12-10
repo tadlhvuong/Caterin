@@ -141,13 +141,77 @@
                 return null;
             }
 
-            const exists = await this.contains(id);
+            // Guest: chỉ thao tác LocalStorage.
+            if (!window.Caterin.Auth?.isAuthenticated) {
+                const exists = this.getItems().some(item => item.id === id);
 
-            if (exists) {
-                return this.remove(id) ? false : null;
+                if (exists) {
+                    return this.remove(id) ? false : null;
+                }
+
+                return this.add(product) ? true : null;
             }
 
-            return this.add(product) ? true : null;
+            // Member: kiểm tra trạng thái từ Server.
+            try {
+                const isWishlisted = await this.contains(id);
+
+                const response = await fetch(
+                    isWishlisted
+                        ? `/wishlist/remove/${id}`
+                        : `/wishlist/add/${id}`,
+                    {
+                        method: isWishlisted ? 'DELETE' : 'POST',
+                        headers: {
+                            'Accept': 'application/json'
+                        },
+                        cache: 'no-store'
+                    }
+                );
+
+                const result = await response.json().catch(() => null);
+
+                if (!response.ok) {
+                    throw new Error(
+                        result?.message ||
+                        `Không thể cập nhật Wishlist. HTTP ${response.status}.`
+                    );
+                }
+
+                const newState = !isWishlisted;
+                const totalItems = Number(result?.totalItems);
+
+                this.setProductState(
+                    id,
+                    newState,
+                    Number.isSafeInteger(totalItems) && totalItems >= 0
+                        ? totalItems
+                        : undefined
+                );
+
+                // Nếu API không trả tổng số lượng thì đồng bộ lại từ Server.
+                if (!Number.isSafeInteger(totalItems) || totalItems < 0) {
+                    await this.syncMemberUI();
+                }
+
+                window.dispatchEvent(
+                    new CustomEvent('caterin:wishlist-member-updated', {
+                        detail: {
+                            productId: id,
+                            isWishlisted: newState,
+                            totalItems: Number.isSafeInteger(totalItems)
+                                ? totalItems
+                                : undefined
+                        }
+                    })
+                );
+
+                return newState;
+
+            } catch (error) {
+                console.error('Wishlist toggle error:', error);
+                throw error;
+            }
         },
 
         contains: async function (productId) {

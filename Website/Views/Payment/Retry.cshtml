@@ -1,134 +1,315 @@
-﻿@model Website.Models.Payment.RetryPaymentViewModel
+﻿@model Shared.DTOs.Payment.RetryPaymentViewModel
 
 @{
-    ViewData["Title"] = "Thanh toán lại";
+    ViewData["Title"] = "Thanh toán đơn hàng | Caterin";
+
+    var isVnPay = string.Equals(
+        Model.PaymentMethod,
+        "VNPAY",
+        StringComparison.OrdinalIgnoreCase);
+
+    var isBankTransfer = string.Equals(
+        Model.PaymentMethod,
+        "BANK_TRANSFER",
+        StringComparison.OrdinalIgnoreCase);
+
+    var transfer = Model.TransferInfo;
+
+    var qrUrl = transfer == null
+        ? string.Empty
+        : $"https://img.vietqr.io/image/{transfer.BankCode}-{transfer.AccountNumber}-compact2.png" +
+          $"?amount={transfer.Amount:0}" +
+          $"&addInfo={Uri.EscapeDataString(transfer.TransferContent)}" +
+          $"&accountName={Uri.EscapeDataString(transfer.AccountName)}";
 }
 
-<section class="min-h-screen bg-gray-50 py-10">
+<section class="min-h-screen bg-[#F7FAF6] py-8 sm:py-12">
     <div class="mx-auto max-w-3xl px-4 sm:px-6">
 
+        <!-- Header -->
         <div class="mb-8">
             <a asp-controller="Order"
                asp-action="Details"
                asp-route-orderCode="@Model.OrderCode"
                class="inline-flex items-center gap-2 text-sm font-medium text-gray-500 transition hover:text-[#1F9345]">
-                <i class="ph ph-arrow-left"></i>
+                <i class="ph ph-arrow-left text-lg"></i>
                 Quay lại đơn hàng
             </a>
 
-            <h1 class="mt-5 text-2xl font-bold text-gray-900">
-                Thanh toán đơn hàng
-            </h1>
+            <div class="mt-6 flex items-start gap-4">
+                <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#EAF6E9] text-[#1F9345]">
+                    <i class="ph ph-wallet text-3xl"></i>
+                </div>
 
-            <p class="mt-2 text-sm text-gray-500">
-                Hoàn tất thanh toán để đơn hàng được tiếp tục xử lý.
-            </p>
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-900 sm:text-3xl">
+                        Thanh toán đơn hàng
+                    </h1>
+                    <p class="mt-2 text-sm leading-6 text-gray-500">
+                        Thông tin thanh toán cho đơn hàng của bạn.
+                    </p>
+                </div>
+            </div>
         </div>
 
         <div class="space-y-6">
 
-            @* ORDER SUMMARY *@
-            <div class="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-                <div class="flex items-center justify-between gap-3">
+            <!-- Order summary -->
+            <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
+                <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <p class="text-sm text-gray-500">
-                            Mã đơn hàng
-                        </p>
-                        <p class="mt-1 font-semibold text-gray-900">
+                        <p class="text-sm text-gray-500">Mã đơn hàng</p>
+                        <p class="mt-1 font-bold text-gray-900">
                             @Model.OrderCode
                         </p>
                     </div>
 
-                    <span class="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
+                    <span class="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
                         @Model.PaymentStatusLabel
                     </span>
                 </div>
 
                 <div class="my-5 border-t border-dashed border-gray-200"></div>
 
-                <div class="flex items-center justify-between text-sm">
-                    <span class="text-gray-500">Ngày đặt hàng</span>
-                    <span class="font-medium text-gray-800">
-                        @Model.OrderCreatedAt.ToString("dd/MM/yyyy HH:mm")
-                    </span>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <p class="text-sm text-gray-500">Ngày đặt hàng</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-800">
+                            @Model.OrderCreatedAt.ToString("dd/MM/yyyy HH:mm")
+                        </p>
+                    </div>
+
+                    <div>
+                        <p class="text-sm text-gray-500">Phương thức thanh toán</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-800">
+                            @Model.PaymentMethodLabel
+                        </p>
+                    </div>
                 </div>
 
-                <div class="mt-3 flex items-center justify-between text-sm">
-                    <span class="text-gray-500">Phương thức hiện tại</span>
-                    <span class="font-medium text-gray-800">
-                        @Model.PaymentMethodLabel
-                    </span>
-                </div>
-
-                <div class="my-5 border-t border-gray-100"></div>
-
-                <div class="flex items-center justify-between">
-                    <span class="font-semibold text-gray-900">
+                <div class="mt-5 rounded-xl bg-[#F0F8EF] p-5">
+                    <p class="text-sm font-medium text-gray-600">
                         Tổng thanh toán
-                    </span>
-                    <span class="text-2xl font-bold text-[#1F9345]">
-                        @Model.TotalAmount.ToString("N0")đ
-                    </span>
+                    </p>
+                    <p class="mt-1 text-3xl font-bold text-[#1F9345]">
+                        @Model.TotalAmount.ToString("N0") ₫
+                    </p>
                 </div>
             </div>
 
-            @* PAYMENT METHOD *@
-            <div class="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-                <h2 class="text-lg font-bold text-gray-900">
-                    Phương thức thanh toán
-                </h2>
+            @if (isVnPay)
+            {
+                <!-- VNPay -->
+                <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
+                    <div class="flex items-center gap-3">
+                        <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                            <i class="ph ph-credit-card text-2xl"></i>
+                        </div>
 
-                <p class="mt-1 text-sm text-gray-500">
-                    Chọn phương thức để tiếp tục thanh toán.
-                </p>
-
-                <form id="retryPaymentForm"
-                      asp-controller="Payment"
-                      asp-action="Retry"
-                      asp-route-orderCode="@Model.OrderCode"
-                      method="post"
-                      class="mt-6">
-
-                    @Html.AntiForgeryToken()
-
-                    <div class="space-y-3">
-                        @foreach (var method in Model.PaymentMethods)
-                        {
-                            <label class="flex cursor-pointer items-center gap-4 rounded-xl border border-gray-200 p-4 transition hover:border-[#8CC63F] has-[:checked]:border-[#1F9345] has-[:checked]:bg-green-50/50">
-
-                                <input type="radio"
-                                       name="SelectedPaymentMethod"
-                                       value="@method.Code"
-                                       checked="@(Model.SelectedPaymentMethod == method.Code)"
-                                       required
-                                       class="h-4 w-4 accent-[#1F9345]" />
-
-                                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-50 text-2xl text-[#1F9345]">
-                                    <i class="@method.Icon"></i>
-                                </span>
-
-                                <span class="min-w-0 flex-1">
-                                    <span class="block font-semibold text-gray-900">
-                                        @method.Name
-                                    </span>
-                                    <span class="mt-1 block text-sm text-gray-500">
-                                        @method.Description
-                                    </span>
-                                </span>
-                            </label>
-                        }
+                        <div>
+                            <h2 class="font-bold text-gray-900">
+                                Thanh toán qua VNPay
+                            </h2>
+                            <p class="mt-1 text-sm text-gray-500">
+                                Bạn sẽ được chuyển đến cổng thanh toán VNPay.
+                            </p>
+                        </div>
                     </div>
 
-                    <button type="submit"
-                            class="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#1F9345] px-5 py-3.5 font-semibold text-white transition hover:bg-[#187a39] disabled:cursor-not-allowed disabled:opacity-60">
-                        <i class="ph ph-lock-key text-lg"></i>
-                        Tiếp tục thanh toán
-                    </button>
+                    <form id="retryPaymentForm"
+                          asp-controller="Payment"
+                          asp-action="RetryPost"
+                          asp-route-orderCode="@Model.OrderCode"
+                          method="post"
+                          class="mt-6">
+                        @Html.AntiForgeryToken()
 
-                    <p class="mt-4 text-center text-xs text-gray-400">
-                        Thông tin thanh toán được xử lý an toàn.
-                    </p>
-                </form>
+                        <button type="submit"
+                                class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1F9345] px-5 py-3.5 font-semibold text-white transition hover:bg-[#187638] disabled:cursor-not-allowed disabled:opacity-60">
+                            <i class="ph ph-lock-key text-lg"></i>
+                            Thanh toán ngay
+                        </button>
+                    </form>
+                </div>
+            }
+            else if (isBankTransfer && transfer != null)
+            {
+                <!-- Bank transfer -->
+                <div class="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+
+                    <div class="bg-[#1F9345] px-5 py-5 text-white sm:px-7">
+                        <div class="flex items-center gap-3">
+                            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15">
+                                <i class="ph ph-bank text-2xl"></i>
+                            </div>
+
+                            <div>
+                                <h2 class="text-lg font-bold">
+                                    Thanh toán chuyển khoản
+                                </h2>
+                                <p class="mt-1 text-sm text-white/80">
+                                    Quét mã QR hoặc chuyển khoản theo thông tin bên dưới.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-5 sm:p-7">
+
+                        <!-- QR -->
+                        <div class="text-center">
+                            <p class="text-sm font-medium text-gray-600">
+                                Quét mã QR để thanh toán
+                            </p>
+
+                            <div class="mx-auto mt-4 flex max-w-[280px] justify-center rounded-2xl border border-gray-100 bg-white p-3">
+                                <img src="@qrUrl"
+                                     alt="Mã QR thanh toán"
+                                     class="h-auto w-full"
+                                     loading="lazy" />
+                            </div>
+
+                            <p class="mt-3 text-xs text-gray-500">
+                                Vui lòng giữ nguyên nội dung chuyển khoản.
+                            </p>
+                        </div>
+
+                        <div class="my-6 border-t border-dashed border-gray-200"></div>
+
+                        <!-- Bank information -->
+                        <div class="space-y-4">
+                            <div>
+                                <p class="text-xs text-gray-500">Ngân hàng</p>
+                                <p class="mt-1 font-semibold text-gray-900">
+                                    @transfer.BankName
+                                </p>
+                            </div>
+
+                            <div>
+                                <p class="text-xs text-gray-500">Số tài khoản</p>
+                                <div class="mt-1 flex items-center justify-between gap-3">
+                                    <p id="bankAccountNumber"
+                                       class="break-all text-lg font-bold tracking-wide text-gray-900">
+                                        @transfer.AccountNumber
+                                    </p>
+
+                                    <button type="button"
+                                            onclick="copyTransferValue('bankAccountNumber', this)"
+                                            class="shrink-0 rounded-lg bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-200">
+                                        <i class="ph ph-copy"></i>
+                                        Sao chép
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <p class="text-xs text-gray-500">Chủ tài khoản</p>
+                                <p class="mt-1 font-semibold uppercase text-gray-900">
+                                    @transfer.AccountName
+                                </p>
+                            </div>
+
+                            <div>
+                                <p class="text-xs text-gray-500">Số tiền chuyển khoản</p>
+                                <div class="mt-1 flex items-center justify-between gap-3">
+                                    <p id="transferAmount"
+                                       class="text-xl font-bold text-[#1F9345]">
+                                        @transfer.Amount.ToString("N0") ₫
+                                    </p>
+
+                                    <button type="button"
+                                            onclick="copyTransferText('@transfer.Amount.ToString("0")', this)"
+                                            class="shrink-0 rounded-lg bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-200">
+                                        <i class="ph ph-copy"></i>
+                                        Sao chép
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <p class="text-xs text-gray-500">Nội dung chuyển khoản</p>
+                                <div class="mt-1 flex items-center justify-between gap-3 rounded-xl bg-[#F0F8EF] p-3">
+                                    <p id="transferContent"
+                                       class="break-all font-bold text-[#1F9345]">
+                                        @transfer.TransferContent
+                                    </p>
+
+                                    <button type="button"
+                                            onclick="copyTransferValue('transferContent', this)"
+                                            class="shrink-0 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#1F9345] shadow-sm transition hover:bg-gray-50">
+                                        <i class="ph ph-copy"></i>
+                                        Sao chép
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Notice -->
+                        <div class="mt-6 rounded-xl border border-amber-100 bg-amber-50 p-4">
+                            <div class="flex gap-3">
+                                <i class="ph ph-info mt-0.5 text-xl text-amber-600"></i>
+                                <div>
+                                    <p class="text-sm font-semibold text-amber-800">
+                                        Lưu ý khi chuyển khoản
+                                    </p>
+                                    <ul class="mt-2 list-inside list-disc space-y-1 text-xs leading-5 text-amber-700">
+                                        <li>Chuyển đúng số tiền của đơn hàng.</li>
+                                        <li>Giữ nguyên nội dung chuyển khoản.</li>
+                                        <li>Đơn hàng sẽ được cập nhật sau khi hệ thống xác nhận thanh toán.</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+            else if (isBankTransfer)
+            {
+                <div class="rounded-2xl border border-amber-100 bg-amber-50 p-5">
+                    <div class="flex gap-3">
+                        <i class="ph ph-warning-circle text-2xl text-amber-600"></i>
+                        <div>
+                            <p class="font-semibold text-amber-800">
+                                Chưa có thông tin tài khoản nhận tiền
+                            </p>
+                            <p class="mt-1 text-sm text-amber-700">
+                                Vui lòng liên hệ bộ phận hỗ trợ để được hướng dẫn thanh toán.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
+                    <div class="flex gap-3">
+                        <i class="ph ph-info text-2xl text-gray-400"></i>
+                        <div>
+                            <p class="font-semibold text-gray-800">
+                                Không hỗ trợ thanh toán lại trực tuyến
+                            </p>
+                            <p class="mt-1 text-sm text-gray-500">
+                                Phương thức thanh toán hiện tại không cần hoặc không hỗ trợ thao tác thanh toán lại tại đây.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <!-- Footer -->
+            <div class="flex flex-col gap-3 text-center sm:flex-row sm:justify-center">
+                <a asp-controller="Order"
+                   asp-action="Track"
+                   asp-route-orderCode="@Model.OrderCode"
+                   class="rounded-xl border border-gray-200 bg-white px-5 py-3 text-sm font-semibold text-gray-600 transition hover:border-[#1F9345] hover:text-[#1F9345]">
+                    Theo dõi đơn hàng
+                </a>
+
+                <a asp-controller="Home"
+                   asp-action="Index"
+                   class="rounded-xl bg-[#1F9345] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#187638]">
+                    Tiếp tục mua sắm
+                </a>
             </div>
 
         </div>
@@ -136,6 +317,30 @@
 </section>
 
 @section Scripts {
-    <script src="~/js/payment/retry-payment.js"
-            asp-append-version="true"></script>
+    <script src="~/js/payment/retry-payment.js" asp-append-version="true"></script>
+
+    <script>
+        function copyTransferValue(elementId, button) {
+            const element = document.getElementById(elementId);
+
+            if (!element) return;
+
+            copyTransferText(element.innerText.trim(), button);
+        }
+
+        async function copyTransferText(value, button) {
+            try {
+                await navigator.clipboard.writeText(value);
+
+                const oldHtml = button.innerHTML;
+                button.innerHTML = '<i class="ph ph-check"></i> Đã sao chép';
+
+                setTimeout(() => {
+                    button.innerHTML = oldHtml;
+                }, 1800);
+            } catch {
+                alert('Không thể sao chép. Vui lòng sao chép thủ công.');
+            }
+        }
+    </script>
 }

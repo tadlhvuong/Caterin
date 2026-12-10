@@ -11,7 +11,11 @@ using Shared.Data.Entities.Marketing;
 using Shared.Data.Entities.Media;
 using Shared.Data.Entities.Notification;
 using Shared.Data.Entities.Order;
+using Shared.Data.Entities.Payment;
 using Shared.Data.Entities.Product;
+using Shared.Data.Entities.ReturnRequest;
+using Shared.Data.Entities.Review;
+using Shared.Data.Entities.Shipping;
 using Shared.Data.Entities.Wishlist;
 using Attribute = Shared.Data.Entities.Product.Attribute;
 
@@ -50,6 +54,11 @@ namespace Shared.Data.Context
         public virtual DbSet<ProductMedia> ProductMedias { get; set; }
         public virtual DbSet<ProductTag> ProductTags { get; set; }
         public virtual DbSet<ProductTagMapping> ProductTagMappings { get; set; }
+
+        public virtual DbSet<ProductReview> ProductReviews { get; set; }
+        public virtual DbSet<ProductReviewImage> ProductReviewImages { get; set; }
+        public DbSet<ProductRating> ProductRatings { get; set; }
+        public DbSet<ProductComment> ProductComments { get; set; }
 
         public virtual DbSet<Order> Orders { get; set; }
         public virtual DbSet<OrderItem> OrderItems { get; set; }
@@ -102,6 +111,16 @@ namespace Shared.Data.Context
 
         public DbSet<Wishlist> Wishlists { get; set; }
         public DbSet<WishlistItem> WishlistItems { get; set; }
+
+        public virtual DbSet<ShippingMethod> ShippingMethods { get; set; }
+
+        public DbSet<Payment> Payments { get; set; }
+        public DbSet<PaymentHistory> PaymentHistories { get; set; }
+        public DbSet<PaymentMethod> PaymentMethods { get; set; }
+        public DbSet<PaymentTransaction> PaymentTransactions { get; set; }
+
+        public DbSet<ReturnRequest> ReturnRequests { get; set; }
+        public DbSet<ReturnRequestItem> ReturnRequestItems { get; set; }
 
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {

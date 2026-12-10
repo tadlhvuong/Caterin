@@ -6,12 +6,16 @@ using System.Threading.Tasks;
 
 namespace Shared.Requests.Order
 {
+    //public class UpdateOrderRequest
+    //{
+    //    public decimal ShippingFee { get; set; }
+
+    //    public decimal DiscountAmount { get; set; }
+
+    //    public UpdateOrderAddressRequest? ShippingAddress { get; set; }
+    //}
     public class UpdateOrderRequest
     {
-        public decimal ShippingFee { get; set; }
-
-        public decimal DiscountAmount { get; set; }
-
         public UpdateOrderAddressRequest? ShippingAddress { get; set; }
     }
 

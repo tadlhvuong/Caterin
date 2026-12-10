@@ -19,7 +19,6 @@ namespace Shared.Configurations.Marketing
             builder.HasKey(x => x.Id);
 
             builder.Property(x => x.UserId)
-                .IsRequired()
                 .HasMaxLength(450);
 
             builder.Property(x => x.DiscountAmount)

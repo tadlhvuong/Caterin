@@ -1,13 +1,12 @@
 ﻿@using Shared.Responses.Banner
 @using Shared.Responses.Marketing
-@model IReadOnlyList<BannerResponse>
 
 @{
     ViewData["Title"] = "Trang chủ";
 }
 
 @* Banner *@
-<partial name="_BannerHome" model="Model" />
+<partial name="_BannerHome" />
 
 @* End banner *@
 
@@ -16,7 +15,8 @@
 @* End promotional *@
 
 @* Coupon *@
-@await Html.PartialAsync("_FeaturedCoupons", ViewBag.FeaturedCoupons as List<CouponListResponse>)
+<partial name="_FeaturedCoupons" />
+@* @await Html.PartialAsync("_FeaturedCoupons", ViewBag.FeaturedCoupons as List<CouponListResponse>) *@
 @* End coupon *@
 
 @* Flash-sales *@

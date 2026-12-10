@@ -1,0 +1,195 @@
+﻿@using Shared.DTOs.Payment
+@model PaymentTransferViewModel
+
+@{
+    ViewData["Title"] = "Thanh toán chuyển khoản | Caterin";
+
+    var qrUrl =
+        $"https://img.vietqr.io/image/{Model.BankCode}-{Model.AccountNumber}-compact2.png" +
+        $"?amount={Model.Amount:0}" +
+        $"&addInfo={Uri.EscapeDataString(Model.TransferContent)}" +
+        $"&accountName={Uri.EscapeDataString(Model.AccountName)}";
+}
+
+<div class="min-h-screen bg-[#F7FAF6] px-4 py-8 sm:py-12">
+    <div class="mx-auto max-w-3xl">
+
+        <div class="mb-8 text-center">
+            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#eaf7e9]">
+                <svg class="h-8 w-8 text-[#1F9345]" fill="none"
+                     stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                          stroke-width="2"
+                          d="M5 13l4 4L19 7" />
+                </svg>
+            </div>
+
+            <h1 class="text-2xl font-bold text-gray-900 sm:text-3xl">
+                Đơn hàng đã được tạo!
+            </h1>
+
+            <p class="mt-2 text-sm text-gray-500">
+                Vui lòng chuyển khoản theo thông tin bên dưới để hoàn tất thanh toán.
+            </p>
+        </div>
+
+        <div class="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+
+            <!-- Order information -->
+            <div class="border-b border-gray-100 px-5 py-5 sm:px-7">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <p class="text-xs text-gray-500">Mã đơn hàng</p>
+                        <p class="mt-1 text-lg font-bold text-gray-900">
+                            @Model.OrderCode
+                        </p>
+                    </div>
+
+                    <span class="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
+                        Chờ thanh toán
+                    </span>
+                </div>
+            </div>
+
+            <!-- Amount -->
+            <div class="bg-[#f5fbf3] px-5 py-6 text-center sm:px-7">
+                <p class="text-sm text-gray-500">Số tiền cần thanh toán</p>
+
+                <p class="mt-2 text-3xl font-extrabold text-[#1F9345]">
+                    @Model.Amount.ToString("N0") ₫
+                </p>
+            </div>
+
+            <!-- Bank information -->
+            <div class="px-5 py-6 sm:px-7">
+                <h2 class="mb-5 text-base font-bold text-gray-900">
+                    Thông tin chuyển khoản
+                </h2>
+                <!-- VietQR -->
+                <div class="mb-6 rounded-2xl border border-[#dcefdc] bg-[#f7fcf5] p-5 text-center">
+                    <h3 class="text-base font-bold text-gray-900">
+                        Quét mã QR để thanh toán
+                    </h3>
+
+                    <p class="mt-1 text-sm text-gray-500">
+                        Mở ứng dụng ngân hàng và quét mã bên dưới
+                    </p>
+
+                    <div class="mx-auto mt-4 flex w-fit items-center justify-center rounded-2xl border border-gray-100 bg-white p-3 shadow-sm">
+                        <img src="@qrUrl"
+                             alt="QR thanh toán đơn hàng @Model.OrderCode"
+                             class="h-56 w-56 object-contain"
+                             loading="eager" />
+                    </div>
+
+                    <p class="mt-3 text-sm font-semibold text-[#1F9345]">
+                        @Model.Amount.ToString("N0") ₫
+                    </p>
+
+                    <p class="mt-1 text-xs text-gray-500">
+                        Nội dung: @Model.TransferContent
+                    </p>
+                </div>
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-sm text-gray-500">Ngân hàng</span>
+                        <span class="text-right text-sm font-semibold text-gray-900">
+                            @Model.BankName
+                        </span>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-sm text-gray-500">Số tài khoản</span>
+                        <div class="flex items-center gap-2">
+                            <span id="accountNumber"
+                                  class="font-semibold text-gray-900">
+                                @Model.AccountNumber
+                            </span>
+                            <button type="button"
+                                    onclick="copyTransferValue('accountNumber', this)"
+                                    class="rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-semibold text-[#1F9345] hover:bg-[#eaf7e9]">
+                                Sao chép
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-sm text-gray-500">Chủ tài khoản</span>
+                        <span class="text-right text-sm font-semibold uppercase text-gray-900">
+                            @Model.AccountName
+                        </span>
+                    </div>
+
+                    <div class="border-t border-dashed border-gray-200 pt-4">
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <p class="text-sm text-gray-500">Nội dung chuyển khoản</p>
+                                <p id="transferContent"
+                                   class="mt-1 font-bold text-[#1F9345]">
+                                    @Model.TransferContent
+                                </p>
+                            </div>
+
+                            <button type="button"
+                                    onclick="copyTransferValue('transferContent', this)"
+                                    class="shrink-0 rounded-lg bg-[#eaf7e9] px-3 py-2 text-xs font-semibold text-[#1F9345] hover:bg-[#d9f0d7]">
+                                Sao chép
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Instructions -->
+            <div class="border-t border-gray-100 bg-gray-50 px-5 py-5 sm:px-7">
+                <h3 class="text-sm font-bold text-gray-900">
+                    Lưu ý khi chuyển khoản
+                </h3>
+
+                <ul class="mt-3 space-y-2 text-sm leading-6 text-gray-600">
+                    <li>• Chuyển khoản chính xác số tiền đơn hàng.</li>
+                    <li>• Ghi đúng nội dung chuyển khoản để hệ thống nhận diện đơn hàng.</li>
+                    <li>• Đơn hàng sẽ được xử lý sau khi Caterin xác nhận thanh toán.</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+            <a asp-controller="Order"
+               asp-action="Track"
+               asp-route-orderCode="@Model.OrderCode"
+               class="rounded-xl bg-[#1F9345] px-6 py-3 text-center text-sm font-semibold text-white transition hover:bg-[#187b39]">
+                Theo dõi đơn hàng
+            </a>
+
+            <a asp-controller="Home"
+               asp-action="Index"
+               class="rounded-xl border border-gray-200 bg-white px-6 py-3 text-center text-sm font-semibold text-gray-700 transition hover:bg-gray-50">
+                Tiếp tục mua sắm
+            </a>
+        </div>
+
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function copyTransferValue(id, button) {
+            const element = document.getElementById(id);
+            if (!element) return;
+
+            const value = element.innerText.trim();
+
+            navigator.clipboard.writeText(value).then(() => {
+                const oldText = button.innerText;
+                button.innerText = 'Đã sao chép';
+
+                setTimeout(() => {
+                    button.innerText = oldText;
+                }, 1500);
+            }).catch(() => {
+                alert('Không thể sao chép. Vui lòng sao chép thủ công.');
+            });
+        }
+    </script>
+}

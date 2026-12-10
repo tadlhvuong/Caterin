@@ -2,6 +2,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Shared.Data.Entities.Order;
+using Shared.Data.Entities.Payment;
+using System.Reflection.Emit;
 using OrderEntity = Shared.Data.Entities.Order.Order;
 
 namespace Shared.Configurations.Order
@@ -16,13 +18,13 @@ namespace Shared.Configurations.Order
 
             builder.Property(x => x.Id).ValueGeneratedOnAdd();
 
-            builder.Property(x => x.UserId).IsRequired().HasMaxLength(450);
-
+            builder.Property(x => x.UserId).HasMaxLength(450);
             builder.Property(x => x.OrderCode).IsRequired().HasMaxLength(50);
 
             builder.HasIndex(x => x.OrderCode).IsUnique();
 
             builder.Property(x => x.Status).IsRequired().HasConversion<int>();
+
 
             builder.Property(x => x.SubTotal).HasPrecision(18, 2).IsRequired();
 
@@ -39,7 +41,10 @@ namespace Shared.Configurations.Order
             builder.Property(x => x.UpdatedAt).HasColumnType("timestamp with time zone").IsRequired();
 
             builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
-
+            builder.HasOne(x => x.ShippingMethod)
+        .WithMany()
+        .HasForeignKey(x => x.ShippingMethodId)
+        .OnDelete(DeleteBehavior.SetNull);
             builder.HasOne(x => x.Address).WithOne(x => x.Order)
                 .HasForeignKey<OrderAddress>(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
             builder.HasOne(x => x.Coupon)
@@ -60,6 +65,8 @@ namespace Shared.Configurations.Order
             builder.HasIndex(x => x.Status);
 
             builder.HasIndex(x => x.CreatedAt);
+
+            //builder.HasQueryFilter(x => !x.IsDeleted);
         }
     }
 }

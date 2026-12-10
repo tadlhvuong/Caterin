@@ -1,313 +1,456 @@
-﻿@{
+﻿@using Shared.DTOs
+@using System.Globalization
+@using Shared.DTOs.Order
+@using Shared.Enums
+@model OrderDetailsDto
+
+@{
     Layout = null;
+
+    var viCulture = CultureInfo.GetCultureInfo("vi-VN");
+
+    string Money(decimal value) => value.ToString("N0", viCulture) + "đ";
+
+    string StatusText(OrderStatus status) => status.ToString();
+
+    string StatusClass(OrderStatus status)
+    {
+        var value = status.ToString().ToLowerInvariant();
+
+        if (value.Contains("cancel"))
+            return "bg-red-50 text-red-700 ring-1 ring-red-200";
+
+        if (value.Contains("complete") || value.Contains("delivered"))
+            return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
+
+        if (value.Contains("ship"))
+            return "bg-blue-50 text-blue-700 ring-1 ring-blue-200";
+
+        if (value.Contains("process"))
+            return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
+
+        return "bg-slate-100 text-slate-700 ring-1 ring-slate-200";
+    }
+
+    var histories = Model.Histories
+        .OrderBy(h => h.CreatedAt)
+        .ToList();
+
+    var address = Model.ShippingAddress;
+    var canPay = Model.Status == OrderStatus.Pending &&
+                 Model.PaymentStatus == PaymentStatus.Pending &&
+                 (Model.PaymentMethodCode?.Trim().ToUpperInvariant() == "VNPAY" ||
+                  Model.PaymentMethodCode?.Trim().ToUpperInvariant() == "BANK_TRANSFER");
 }
 
 <div class="space-y-5 sm:space-y-6">
 
-    <!-- Order header -->
-    <div class="rounded-2xl border border-gray-100 bg-white p-5 sm:p-7">
+    <!-- Back + Order header -->
+    <section class="overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
+        <div class="h-1.5 bg-gradient-to-r from-[#1F9345] via-[#8CC63F] to-emerald-200"></div>
 
-        <a asp-action="Orders"
-           class="mb-5 inline-flex items-center gap-2 text-sm font-medium text-gray-500 transition-colors hover:text-[#1F9345]">
-            <i class="ph ph-arrow-left text-base"></i>
-            Quay lại đơn hàng
-        </a>
+        <div class="p-5 sm:p-7">
+            <a href="@Url.Action("Orders")"
+               data-profile-back
+               class="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-gray-500 transition hover:text-[#1F9345]">
+                <i class="ph ph-arrow-left text-base"></i>
+                Quay lại đơn hàng
+            </a>
 
-        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="min-w-0">
+                    <p class="text-xs font-bold uppercase tracking-[0.15em] text-[#1F9345]">
+                        Chi tiết đơn hàng
+                    </p>
 
-            <div class="min-w-0">
-                <p class="text-xs font-medium uppercase tracking-wider text-gray-400">
-                    Chi tiết đơn hàng
-                </p>
+                    <h2 class="mt-2 break-all text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+                        #@Model.OrderCode
+                    </h2>
 
-                <h2 class="mt-2 text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
-                    #CT240700012
-                </h2>
+                    <p class="mt-3 flex items-center gap-2 text-sm text-gray-500">
+                        <i class="ph ph-calendar-blank text-lg text-[#1F9345]"></i>
+                        Đặt ngày @Model.CreatedAt.ToString("dd/MM/yyyy HH:mm")
+                    </p>
+                </div>
 
-                <p class="mt-2 flex items-center gap-1.5 text-sm text-gray-500">
-                    <i class="ph ph-calendar-blank"></i>
-                    Đặt ngày 09/07/2026
-                </p>
+                <span class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold @StatusClass(Model.Status)">
+                    <span class="size-2 rounded-full bg-current"></span>
+                    @StatusText(Model.Status)
+                </span>
             </div>
-
-            <span class="inline-flex items-center gap-2 rounded-full bg-green-50 px-4 py-2 text-xs font-semibold text-green-700">
-                <span class="size-1.5 rounded-full bg-green-500"></span>
-                Đã giao
-            </span>
-
         </div>
-    </div>
+    </section>
 
     <!-- Shipping information -->
-    <section class="rounded-2xl border border-gray-100 bg-white p-5 sm:p-7">
-
-        <div class="mb-6 flex items-center gap-3">
-            <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F1F8EF] text-[#1F9345]">
-                <i class="ph ph-map-pin text-xl"></i>
+    <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+        <div class="mb-6 flex items-center gap-3 border-b border-gray-100 pb-5">
+            <div class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#1F9345]">
+                <i class="ph ph-map-pin text-2xl"></i>
             </div>
 
             <div>
-                <h3 class="text-base font-semibold text-gray-900">
-                    Thông tin giao hàng
-                </h3>
-                <p class="mt-0.5 text-xs text-gray-500">
-                    Thông tin người nhận và phương thức thanh toán
-                </p>
+                <h3 class="text-base font-bold text-gray-900">Thông tin giao hàng</h3>
+                <p class="mt-1 text-xs text-gray-500">Người nhận và địa chỉ giao hàng</p>
             </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-
-            <div>
-                <p class="mb-1.5 text-xs text-gray-400">
-                    Người nhận
-                </p>
-                <p class="text-sm font-semibold text-gray-800">
-                    Nguyễn Văn A
-                </p>
-            </div>
-
-            <div>
-                <p class="mb-1.5 text-xs text-gray-400">
-                    Điện thoại
-                </p>
-                <p class="text-sm font-semibold text-gray-800">
-                    0988888888
-                </p>
-            </div>
-
-            <div>
-                <p class="mb-1.5 text-xs text-gray-400">
-                    Thanh toán
-                </p>
-                <p class="text-sm font-semibold text-gray-800">
-                    COD
-                </p>
-            </div>
-
-            <div class="border-t border-gray-100 pt-5 sm:col-span-2 lg:col-span-3">
-                <p class="mb-1.5 text-xs text-gray-400">
-                    Địa chỉ giao hàng
-                </p>
-
-                <p class="flex items-start gap-2 text-sm font-medium leading-6 text-gray-800">
-                    <i class="ph ph-map-pin mt-0.5 shrink-0 text-base text-[#1F9345]"></i>
-                    123 Nguyễn Huệ, Quận 1, TP.HCM
-                </p>
-            </div>
-
-        </div>
-    </section>
-
-    <!-- Order progress -->
-    <section class="rounded-2xl border border-gray-100 bg-white p-5 sm:p-7">
-
-        <div class="mb-7 flex items-center gap-3">
-            <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F1F8EF] text-[#1F9345]">
-                <i class="ph ph-package text-xl"></i>
-            </div>
-
-            <div>
-                <h3 class="text-base font-semibold text-gray-900">
-                    Trạng thái đơn hàng
-                </h3>
-                <p class="mt-0.5 text-xs text-gray-500">
-                    Theo dõi tiến trình xử lý đơn hàng
-                </p>
-            </div>
-        </div>
-
-        <div class="relative px-1 sm:px-3">
-
-            <!-- Progress line -->
-            <div class="absolute left-[12.5%] right-[12.5%] top-5 h-[3px] rounded-full bg-gray-100">
-                <div class="h-full w-full rounded-full bg-[#1F9345]"></div>
-            </div>
-
-            <!-- Steps -->
-            <div class="relative grid grid-cols-4">
-
-                <div class="flex flex-col items-center text-center">
-                    <div class="z-10 flex size-10 items-center justify-center rounded-full bg-[#1F9345] text-white shadow-sm shadow-[#1F9345]/20">
-                        <i class="ph-fill ph-check-circle text-xl"></i>
-                    </div>
-
-                    <span class="mt-3 text-[11px] font-semibold text-[#1F9345] sm:text-sm">
-                        Đặt hàng
-                    </span>
+        @if (address != null)
+        {
+            <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="rounded-xl bg-gray-50 p-4">
+                    <p class="mb-2 text-xs font-medium text-gray-400">Người nhận</p>
+                    <p class="text-sm font-bold text-gray-900">@address.FullName</p>
                 </div>
 
-                <div class="flex flex-col items-center text-center">
-                    <div class="z-10 flex size-10 items-center justify-center rounded-full bg-[#1F9345] text-white shadow-sm shadow-[#1F9345]/20">
-                        <i class="ph-fill ph-package text-xl"></i>
-                    </div>
-
-                    <span class="mt-3 text-[11px] font-semibold text-[#1F9345] sm:text-sm">
-                        Xác nhận
-                    </span>
-                </div>
-
-                <div class="flex flex-col items-center text-center">
-                    <div class="z-10 flex size-10 items-center justify-center rounded-full bg-[#1F9345] text-white shadow-sm shadow-[#1F9345]/20">
-                        <i class="ph-fill ph-truck text-xl"></i>
-                    </div>
-
-                    <span class="mt-3 text-[11px] font-semibold text-[#1F9345] sm:text-sm">
-                        Đang giao
-                    </span>
-                </div>
-
-                <div class="flex flex-col items-center text-center">
-                    <div class="z-10 flex size-10 items-center justify-center rounded-full bg-[#1F9345] text-white shadow-sm shadow-[#1F9345]/20">
-                        <i class="ph-fill ph-house text-xl"></i>
-                    </div>
-
-                    <span class="mt-3 text-[11px] font-semibold text-[#1F9345] sm:text-sm">
-                        Đã giao
-                    </span>
-                </div>
-
-            </div>
-        </div>
-    </section>
-
-    <!-- Products -->
-    <section class="rounded-2xl border border-gray-100 bg-white p-5 sm:p-7">
-
-        <div class="mb-6 flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-                <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F1F8EF] text-[#1F9345]">
-                    <i class="ph ph-shopping-bag text-xl"></i>
+                <div class="rounded-xl bg-gray-50 p-4">
+                    <p class="mb-2 text-xs font-medium text-gray-400">Điện thoại</p>
+                    <p class="text-sm font-bold text-gray-900">@address.Phone</p>
                 </div>
 
                 <div>
-                    <h3 class="text-base font-semibold text-gray-900">
-                        Sản phẩm
-                    </h3>
-                    <p class="mt-0.5 text-xs text-gray-500">
-                        Sản phẩm trong đơn hàng
+                    <p class="mb-2 text-xs font-medium text-gray-400">
+                        Phương thức thanh toán
+                    </p>
+
+                    <p id="currentPaymentMethod"
+                       class="text-sm font-bold text-gray-900">
+                        @(Model.PaymentMethodName ?? Model.PaymentMethod ?? "Chưa xác định")
+                    </p>
+                </div>
+
+                <div class="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 sm:col-span-2 lg:col-span-3">
+                    <p class="mb-2 text-xs font-semibold text-emerald-700">Địa chỉ giao hàng</p>
+                    <p class="flex items-start gap-2 text-sm font-medium leading-6 text-gray-800">
+                        <i class="ph ph-map-pin mt-0.5 shrink-0 text-lg text-[#1F9345]"></i>
+                        <span>
+                            @address.Address
+                            @if (!string.IsNullOrWhiteSpace(address.Ward))
+                            {
+                                <span>, @address.Ward</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(address.District))
+                            {
+                                <span>, @address.District</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(address.Province))
+                            {
+                                <span>, @address.Province</span>
+                            }
+                        </span>
                     </p>
                 </div>
             </div>
+        }
+        else
+        {
+            <p class="rounded-xl bg-gray-50 p-4 text-sm text-gray-500">
+                Không có thông tin địa chỉ giao hàng.
+            </p>
+        }
+    </section>
 
-            <span class="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-500">
-                1 sản phẩm
+    <!-- Order progress -->
+    <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+        <div class="mb-6 flex items-center gap-3 border-b border-gray-100 pb-5">
+            <div class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                <i class="ph ph-package text-2xl"></i>
+            </div>
+
+            <div>
+                <h3 class="text-base font-bold text-gray-900">Trạng thái đơn hàng</h3>
+                <p class="mt-1 text-xs text-gray-500">Lịch sử xử lý và cập nhật đơn hàng</p>
+            </div>
+        </div>
+
+        @if (histories.Count > 0)
+        {
+            <div class="relative space-y-6 pl-1">
+                <div class="absolute bottom-4 left-[15px] top-4 w-0.5 bg-gray-100"></div>
+
+                @for (var index = 0; index < histories.Count; index++)
+                {
+                    var history = histories[index];
+                    var isLatest = index == histories.Count - 1;
+
+                    <div class="relative flex gap-4">
+                        <div class="z-10 flex size-[30px] shrink-0 items-center justify-center rounded-full
+                                            @(isLatest
+                                                                     ? "bg-[#1F9345] text-white shadow-md shadow-emerald-200"
+                                                                     : "border-2 border-emerald-200 bg-white text-[#1F9345]")">
+                    <i class="ph @(isLatest ? "ph-check" : "ph-check-circle") text-base"></i>
+                </div>
+
+                        <div class="min-w-0 flex-1 rounded-xl @(isLatest ? "border border-emerald-100 bg-emerald-50/50 p-4" : "py-1")">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-sm font-bold @(isLatest ? "text-[#1F9345]" : "text-gray-800")">
+                                    @StatusText(history.Status)
+                            @if (isLatest)
+                                    {
+                                        <span class="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                                            Mới nhất
+                                        </span>
+                                    }
+                                </p>
+
+                                <span class="text-xs text-gray-400">
+                                    @history.CreatedAt.ToString("dd/MM/yyyy HH:mm")
+                                </span>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(history.Note))
+                            {
+                                <p class="mt-2 text-sm leading-6 text-gray-600">@history.Note</p>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="rounded-xl bg-gray-50 p-4 text-sm text-gray-500">
+                Chưa có lịch sử cập nhật đơn hàng.
+            </p>
+        }
+    </section>
+
+    <!-- Products -->
+    <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+        <div class="mb-5 flex items-center justify-between gap-3 border-b border-gray-100 pb-5">
+            <div class="flex items-center gap-3">
+                <div class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                    <i class="ph ph-shopping-bag text-2xl"></i>
+                </div>
+
+                <div>
+                    <h3 class="text-base font-bold text-gray-900">Sản phẩm</h3>
+                    <p class="mt-1 text-xs text-gray-500">Danh sách sản phẩm trong đơn hàng</p>
+                </div>
+            </div>
+
+            <span class="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-600">
+                @Model.Items.Count sản phẩm
             </span>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3 border-t border-gray-100 pt-5 sm:flex-nowrap sm:gap-4">
+        <div class="divide-y divide-gray-100">
+            @foreach (var item in Model.Items)
+            {
+                <div class="flex flex-wrap items-center gap-3 py-5 first:pt-0 last:pb-0 sm:flex-nowrap sm:gap-4">
+                    <div class="size-20 shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-50 sm:size-24">
+                        @if (!string.IsNullOrWhiteSpace(item.ProductImage))
+                        {
+                            <img src="@item.ProductImage"
+                                 class="size-full object-cover"
+                                 alt="@item.ProductName"
+                                 loading="lazy">
+                        }
+                        else
+                        {
+                            <div class="flex size-full items-center justify-center text-gray-300">
+                                <i class="ph ph-image text-3xl"></i>
+                            </div>
+                        }
+                    </div>
 
-            <div class="size-20 shrink-0 overflow-hidden rounded-xl border border-gray-100 bg-gray-50 sm:size-24">
-                <img src="/images/product/product-img1.png"
-                     class="size-full object-cover"
-                     alt="Nước rửa chén Gạo Caterin"
-                     loading="lazy">
-            </div>
+                    <div class="min-w-0 flex-1">
+                        <h4 class="text-sm font-bold leading-5 text-gray-900 sm:text-base">
+                            @item.ProductName
+                        </h4>
 
-            <div class="min-w-0 flex-1">
-                <h4 class="text-sm font-semibold leading-5 text-gray-900 sm:text-base">
-                    Nước rửa chén Gạo Caterin
-                </h4>
+                        <p class="mt-1.5 text-xs text-gray-500">@item.VariantName</p>
 
-                <p class="mt-1.5 text-xs text-gray-500">
-                    Dung tích: 950ml
-                </p>
+                        <p class="mt-2 text-xs text-gray-500">
+                            Đơn giá: <span class="font-semibold text-gray-700">@Money(item.UnitPrice)</span>
+                        </p>
+                    </div>
 
-                <p class="mt-1 text-xs text-gray-500">
-                    Đơn giá: 65.000đ
-                </p>
-            </div>
+                    <div class="flex w-full items-center justify-between border-t border-gray-100 pt-3 sm:w-auto sm:flex-col sm:items-end sm:border-0 sm:pt-0">
+                        <span class="text-xs text-gray-400 sm:mb-2">
+                            Số lượng: x@item.Quantity
+                        </span>
 
-            <div class="flex w-full items-center justify-between border-t border-gray-100 pt-3 sm:w-auto sm:flex-col sm:items-end sm:border-0 sm:pt-0">
-                <span class="text-xs text-gray-400 sm:mb-1">
-                    Số lượng: x2
-                </span>
-
-                <span class="text-sm font-bold text-gray-900">
-                    130.000đ
-                </span>
-            </div>
-
+                        <span class="text-sm font-extrabold text-gray-900">
+                            @Money(item.TotalPrice)
+                        </span>
+                    </div>
+                </div>
+            }
         </div>
     </section>
 
     <!-- Payment summary -->
-    <section class="rounded-2xl border border-gray-100 bg-white p-5 sm:p-7">
-
-        <div class="mb-6 flex items-center gap-3">
-            <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F1F8EF] text-[#1F9345]">
-                <i class="ph ph-receipt text-xl"></i>
+    <section class="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm">
+        <div class="flex items-center gap-3 border-b border-emerald-100 bg-emerald-50/70 p-5 sm:px-7">
+            <div class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#1F9345] shadow-sm">
+                <i class="ph ph-receipt text-2xl"></i>
             </div>
 
             <div>
-                <h3 class="text-base font-semibold text-gray-900">
-                    Thanh toán
-                </h3>
-                <p class="mt-0.5 text-xs text-gray-500">
-                    Chi tiết chi phí đơn hàng
-                </p>
+                <h3 class="text-base font-bold text-gray-900">Thanh toán</h3>
+                <p class="mt-1 text-xs text-gray-500">Chi tiết chi phí đơn hàng</p>
             </div>
         </div>
 
-        <div class="max-w-xl space-y-4">
-
-            <div class="flex items-center justify-between gap-4 text-sm">
-                <span class="text-gray-500">Tạm tính</span>
-                <span class="font-medium text-gray-800">219.000đ</span>
-            </div>
-
-            <div class="flex items-center justify-between gap-4 text-sm">
-                <span class="text-gray-500">Phí vận chuyển</span>
-                <span class="font-medium text-gray-800">25.000đ</span>
-            </div>
-
-            <div class="flex items-center justify-between gap-4 text-sm">
-                <span class="text-gray-500">Voucher</span>
-                <span class="font-medium text-red-600">-20.000đ</span>
-            </div>
-
-        </div>
-
-        <div class="mt-6 border-t border-dashed border-gray-200 pt-5">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <p class="text-sm font-semibold text-gray-900">
-                        Tổng thanh toán
-                    </p>
-                    <p class="mt-1 text-xs text-gray-400">
-                        Đã bao gồm phí vận chuyển và ưu đãi
-                    </p>
+        <div class="p-5 sm:p-7">
+            <div class="max-w-xl space-y-4">
+                <div class="flex items-center justify-between gap-4 text-sm">
+                    <span class="text-gray-500">Tạm tính</span>
+                    <span class="font-semibold text-gray-800">@Money(Model.SubTotal)</span>
                 </div>
 
-                <p class="text-xl font-bold tracking-tight text-[#1F9345] sm:text-2xl">
-                    224.000đ
-                </p>
-            </div>
-        </div>
+                <div class="flex items-center justify-between gap-4 text-sm">
+                    <span class="text-gray-500">Phí vận chuyển</span>
+                    <span class="font-semibold text-gray-800">@Money(Model.ShippingFee)</span>
+                </div>
 
+                <div class="flex items-center justify-between gap-4 text-sm">
+                    <span class="text-gray-500">Ưu đãi</span>
+                    <span class="font-semibold text-red-600">-@Money(Model.DiscountAmount)</span>
+                </div>
+            </div>
+
+            <div class="mt-6 rounded-xl border border-emerald-100 bg-emerald-50/70 p-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <p class="text-sm font-bold text-gray-900">Tổng thanh toán</p>
+                        <p class="mt-1 text-xs text-gray-500">
+                            Đã bao gồm phí vận chuyển và ưu đãi
+                        </p>
+                    </div>
+
+                    <p class="text-2xl font-extrabold tracking-tight text-[#1F9345] sm:text-3xl">
+                        @Money(Model.TotalAmount)
+                    </p>
+                </div>
+            </div>
+
+            <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-5">
+                <span class="text-sm font-medium text-gray-500">Trạng thái thanh toán</span>
+
+                <span class="rounded-full px-3 py-1.5 text-xs font-bold
+                    @(Model.PaymentStatus.ToString().Contains("Paid", StringComparison.OrdinalIgnoreCase)
+                                              ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                                              : "bg-amber-50 text-amber-700 ring-1 ring-amber-200")">
+                    @Model.PaymentStatus
+                </span>
+            </div>
+            @if (Model.Status == OrderStatus.Pending &&
+                        Model.PaymentStatus == PaymentStatus.Pending &&
+                        Model.AvailablePaymentMethods.Count > 0)
+            {
+                <div class="mt-5 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 sm:p-5">
+                    <div class="flex items-start gap-3">
+                        <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#1F9345] shadow-sm">
+                            <i class="ph ph-arrows-left-right text-xl"></i>
+                        </div>
+
+                        <div class="min-w-0 flex-1">
+                            <h4 class="text-sm font-bold text-gray-900">
+                                Đổi phương thức thanh toán
+                            </h4>
+
+                            <p class="mt-1 text-xs leading-5 text-gray-500">
+                                Bạn có thể đổi phương thức khi đơn hàng chưa được xác nhận và chưa thanh toán.
+                            </p>
+
+                            <form id="changePaymentMethodForm"
+                                  action="@Url.Action("ChangePaymentMethod")"
+                                  data-retry-url="@Url.Action("Retry", "Payment", new { orderCode = Model.OrderCode })"
+                                  method="post"
+                                  class="mt-4 space-y-3">
+
+                                @Html.AntiForgeryToken()
+
+                                <input type="hidden" name="orderId" value="@Model.Id" />
+
+                                <select name="paymentMethodId"
+                                        class="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 outline-none transition focus:border-[#1F9345] focus:ring-2 focus:ring-emerald-100">
+
+                                    @foreach (var method in Model.AvailablePaymentMethods)
+                                    {
+                                        <option value="@method.Id"
+                                                selected="@(method.Id == Model.PaymentMethodId)">
+                                            @method.Name
+                                        </option>
+                                    }
+                                </select>
+
+                                <button type="submit" id="changePaymentMethodButton" disabled
+                                        class="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#1F9345] px-4 text-sm font-bold text-white transition hover:bg-[#187A39]
+                                        disabled:cursor-not-allowed disabled:opacity-50">
+                                    <i class="ph ph-check-circle text-lg"></i>
+                                    Cập nhật phương thức
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            }
+            <div id="paymentActionContainer">
+               @*  @if (Model.Status == OrderStatus.Pending &&
+                                Model.PaymentStatus == PaymentStatus.Pending &&
+                                Model.PaymentMethodCode == "VNPAY")
+                {
+                    <a href="@Url.Action("Retry", "Payment", new { orderCode = Model.OrderCode })"
+                       class="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white transition hover:bg-blue-700">
+                        <i class="ph ph-credit-card text-lg"></i>
+                        Thanh toán ngay
+                    </a>
+                } *@
+
+                @if (canPay)
+                {
+                    <div class="mt-4 rounded-xl border border-blue-100 bg-blue-50/60 p-4 sm:p-5">
+                        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div class="flex items-start gap-3">
+                                <div class="flex size-10 shrink-0 items-center justify-center roun  ded-xl bg-white text-blue-600 shadow-sm">
+                                    <i class="ph ph-credit-card text-xl"></i>
+                                </div>
+
+                                <div>
+                                    <h4 class="text-sm font-bold text-gray-900">
+                                        Đơn hàng chưa được thanh toán
+                                    </h4>
+                                    <p class="mt-1 text-xs leading-5 text-gray-500">
+                                        Hoàn tất thanh toán để xác nhận giao dịch cho đơn hàng.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <a href="@Url.Action("Retry", "Payment", new { orderCode = Model.OrderCode })"
+                               class="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white transition hover:bg-blue-700">
+                                <i class="ph ph-lock-key text-lg"></i>
+                                Thanh toán ngay
+                            </a>
+                        </div>
+                    </div>
+                }
+            </div>    
+            @if (!string.IsNullOrWhiteSpace(Model.Note))
+            {
+                <div class="mt-5 border-t border-gray-100 pt-5">
+                    <p class="mb-2 text-xs font-semibold text-gray-400">Ghi chú đơn hàng</p>
+                    <p class="rounded-xl bg-gray-50 p-4 text-sm leading-6 text-gray-700">@Model.Note</p>
+                </div>
+            }
+        </div>
     </section>
 
     <!-- Actions -->
-    <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-
-        <a href="#"
-           class="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-5 text-sm font-medium text-gray-600 transition-colors hover:border-[#1F9345] hover:text-[#1F9345]">
-            <i class="ph ph-download-simple text-lg"></i>
-            Tải hóa đơn
+    <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
+        <a href="@Url.Action("Orders")"
+           data-profile-back
+           class="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-5 text-sm font-semibold text-gray-600 transition hover:border-[#1F9345] hover:bg-emerald-50 hover:text-[#1F9345]">
+            <i class="ph ph-arrow-left text-lg"></i>
+            Quay lại đơn hàng
         </a>
 
-        <div class="grid grid-cols-2 gap-3 sm:flex sm:items-center">
-
-            <button type="button"
-                    class="inline-flex h-11 items-center justify-center rounded-xl border border-gray-200 bg-white px-5 text-sm font-semibold text-gray-700 transition-colors hover:border-[#1F9345] hover:text-[#1F9345]">
-                Mua lại
-            </button>
-
-            <button type="button"
-                    class="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1F9345] px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#187A39]">
-                <i class="ph ph-headset text-lg"></i>
-                Liên hệ hỗ trợ
-            </button>
-        </div>
+        <a href="tel:0931424207"
+           class="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1F9345] px-5 text-sm font-bold text-white shadow-sm transition hover:bg-[#187A39]">
+            <i class="ph ph-headset text-lg"></i>
+            Liên hệ hỗ trợ
+        </a>
     </div>
+
 </div>

@@ -199,6 +199,8 @@
         </div>
     </div>
 
+    <partial name="~/Views/Shared/_ProductVariantModal.cshtml" />
+
     <!-- BROWSER NOTIFICATION PROMPT -->
     <div id="chatNotificationPrompt"
          class="fixed bottom-5 right-5 z-[9998] w-[calc(100%-40px)] max-w-[370px] rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_10px_40px_rgba(0,0,0,0.15)] [hidden]:!hidden"
@@ -395,7 +397,7 @@
                         </div>
                     </div>
 
-                    <div class="quick-replies-options flex flex-wrap gap-2">
+                    <div class="quick-replies-options flex flex-wrap justify-center gap-2">
                         <button type="button" data-message="Tư vấn sản phẩm"
                                 class="rounded-full border border-emerald-200 px-3 py-2 text-xs text-[#249e63] transition hover:bg-emerald-50">
                             🧴 Tư vấn sản phẩm
@@ -564,6 +566,9 @@
     <script src="~/js/common/wishlist.js" asp-append-version="true"></script>
 
     <script src="~/js/common/product-actions.js" asp-append-version="true"></script>
+
+    <script src="~/js/common/product-variant.js" asp-append-version="true"></script>
+
 
     <script src="~/js/core/chat.js"></script>
     <script src="~/js/core/site.js"></script>

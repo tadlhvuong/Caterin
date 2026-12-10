@@ -11,9 +11,8 @@ namespace Shared.Data.Entities.Marketing
 
         public int CouponId { get; set; }
 
-        [Required]
         [MaxLength(450)]
-        public string UserId { get; set; } = null!;
+        public string? UserId { get; set; } = null!;
 
         public int OrderId { get; set; }
 
@@ -25,7 +24,7 @@ namespace Shared.Data.Entities.Marketing
 
         public Coupon Coupon { get; set; } = null!;
 
-        public AppUser User { get; set; } = null!;
+        public AppUser? User { get; set; } = null!;
 
         public OrderEntity Order { get; set; } = null!;
     }

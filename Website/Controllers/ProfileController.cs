@@ -10,9 +10,11 @@ using Shared.DTOs;
 using Shared.DTOs.Profile;
 using Shared.Enums;
 using Shared.Interfaces.AuthServices;
+using Shared.Interfaces.Core;
 using Shared.Interfaces.IdentityServices;
 using Shared.Interfaces.Log;
 using Shared.Requests;
+using System.Security.Claims;
 namespace Website.Controllers
 {
     [Authorize]
@@ -25,11 +27,12 @@ namespace Website.Controllers
         private readonly SignInManager<AppUser> _signInManager;
         private readonly IAuthenticationSchemeProvider _schemeProvider;
         private readonly IAuthService _authService;
+        private readonly IOrderService _orderService;
 
         private readonly ILogSafetyService _logSafetyService;
         private readonly ILogger<ProfileController> _logger;
         public ProfileController(AppDbContext dbContext, UserManager<AppUser> userManager, ICurrentUserService currentUser,
-            SignInManager<AppUser> signInManager, IAuthService authService,
+            SignInManager<AppUser> signInManager, IAuthService authService, IOrderService orderService,
 IAuthenticationSchemeProvider schemeProvider, ILogSafetyService logSafetyService, ILogger<ProfileController> logger)
         {
             _dbContext = dbContext;
@@ -38,6 +41,8 @@ IAuthenticationSchemeProvider schemeProvider, ILogSafetyService logSafetyService
             _signInManager = signInManager;
             _schemeProvider = schemeProvider;
             _authService = authService;
+            _orderService = orderService;
+
             _logSafetyService = logSafetyService;
             _logger = logger;
         }
@@ -262,18 +267,112 @@ IAuthenticationSchemeProvider schemeProvider, ILogSafetyService logSafetyService
 
             return Redirect(loginUrl);
         }
+
+        [Authorize]
         [HttpGet("orders")]
-        public IActionResult Orders()
+        public async Task<IActionResult> Orders(
+            string? search,
+            OrderStatus? status,
+            int page = 1,
+            CancellationToken cancellationToken = default)
         {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(userId))
+                return Unauthorized();
+
+            page = Math.Max(1, page);
+
+            var model = await _orderService.GetClientOrdersAsync(
+                userId,
+                search,
+                status,
+                page,
+                3,
+                cancellationToken);
+
             if (IsAjaxRequest)
-                return PartialView("_Orders");
+                return PartialView("_Orders", model);
 
             return RedirectToAction(nameof(Index), new { tab = "orders" });
         }
+
+        [Authorize]
         [HttpGet("order-details")]
-        public IActionResult OrderDetails()
+        public async Task<IActionResult> OrderDetails(
+    int id,
+    CancellationToken cancellationToken)
         {
-            return View();
+            if (id <= 0)
+                return NotFound();
+
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(userId))
+                return Unauthorized();
+
+            var model = await _orderService.GetMyOrderDetailsAsync(
+                id,
+                userId,
+                cancellationToken);
+
+            if (model == null)
+                return NotFound();
+
+            if (IsAjaxRequest)
+                return PartialView("_OrderDetails", model);
+
+            return RedirectToAction(nameof(Index), new { tab = "orders" });
+        }
+
+        [Authorize]
+        [HttpPost("change-payment-method")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ChangePaymentMethod(
+    int orderId,
+    int paymentMethodId,
+    CancellationToken cancellationToken)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(userId))
+                return Unauthorized();
+
+            if (orderId <= 0 || paymentMethodId <= 0)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Thông tin không hợp lệ."
+                });
+            }
+
+            var result = await _orderService.ChangePaymentMethodAsync(
+                orderId,
+                userId,
+                paymentMethodId,
+                cancellationToken);
+
+            if (result == null)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Không thể đổi phương thức thanh toán. Vui lòng kiểm tra trạng thái đơn hàng."
+                });
+            }
+
+            return Ok(new
+            {
+                success = true,
+                message = "Đổi phương thức thanh toán thành công.",
+                paymentMethod = new
+                {
+                    id = result.Id,
+                    name = result.Name,
+                    code = result.Code
+                }
+            });
         }
 
         [HttpGet("connections")]

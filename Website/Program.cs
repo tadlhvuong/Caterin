@@ -19,12 +19,15 @@ using Shared.Interfaces.Banner;
 using Shared.Interfaces.Caches;
 using Shared.Interfaces.Cart;
 using Shared.Interfaces.Chat;
+using Shared.Interfaces.Checkout;
 using Shared.Interfaces.Core;
 using Shared.Interfaces.IdentityServices;
 using Shared.Interfaces.Log;
 using Shared.Interfaces.Marketing;
 using Shared.Interfaces.Media;
 using Shared.Interfaces.Notification;
+using Shared.Interfaces.Order;
+using Shared.Interfaces.Payment;
 using Shared.Interfaces.User;
 using Shared.Interfaces.Wishlist;
 using Shared.Middlewares;
@@ -35,6 +38,7 @@ using Shared.Services.Banner;
 using Shared.Services.Caches;
 using Shared.Services.Cart;
 using Shared.Services.Chat;
+using Shared.Services.Checkout;
 using Shared.Services.Customer;
 using Shared.Services.Email;
 using Shared.Services.Log;
@@ -42,6 +46,7 @@ using Shared.Services.Marketing;
 using Shared.Services.Media;
 using Shared.Services.Notification;
 using Shared.Services.Order;
+using Shared.Services.Payment;
 using Shared.Services.Product;
 using Shared.Services.User;
 using Shared.Services.Wishlist;
@@ -223,6 +228,11 @@ services.AddScoped<IFlashSaleService, FlashSaleService>();
 
 services.AddScoped<ICartService, CartService>();
 services.AddScoped<IWishlistService, WishlistService>();
+
+services.AddScoped<ICheckoutPricingService, CheckoutPricingService>();
+services.AddScoped<IReturnRequestService, ReturnRequestService>();
+services.AddScoped<IPaymentService, PaymentService>();
+services.AddScoped<IVnPayService, VnPayService>();
 
 var useRedis = builder.Configuration.GetValue<bool>("Cache:UseRedis");
 if (useRedis)

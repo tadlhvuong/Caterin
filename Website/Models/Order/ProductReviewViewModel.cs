@@ -14,6 +14,8 @@ namespace Website.Models.Order
 
     public class ProductReviewItemViewModel
     {
+        public int OrderItemId { get; set; }
+
         public int ItemIndex { get; set; }
 
         public string ProductName { get; set; } = string.Empty;

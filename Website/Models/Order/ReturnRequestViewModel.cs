@@ -29,6 +29,7 @@ public class ReturnRequestViewModel
 
 public class ReturnRequestItemViewModel
 {
+    public int OrderItemId { get; set; }
     public string ProductName { get; set; } = string.Empty;
 
     public string? VariantName { get; set; }

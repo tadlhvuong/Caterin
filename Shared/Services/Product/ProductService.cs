@@ -2315,7 +2315,172 @@ namespace Shared.Services.Product
 
 
         #region HOMEPage 
+        public async Task<List<FeaturedProductResult>> GetProductsDemoAsync(
+    string? keyword = null,
+    string? categorySlug = null,
+    decimal? minPrice = null,
+    decimal? maxPrice = null,
+    string? sortBy = "featured",
+    int skip = 0,
+    int take = 12,
+    CancellationToken cancellationToken = default)
+        {
+            take = Math.Clamp(take, 1, 100);
+            skip = Math.Max(0, skip);
 
+            keyword = keyword?.Trim();
+            categorySlug = categorySlug?.Trim();
+            sortBy = string.IsNullOrWhiteSpace(sortBy)
+                ? "featured"
+                : sortBy.Trim().ToLowerInvariant();
+
+            var warehouseId = WarehouseConstants.MainWarehouseId;
+
+            var query = _dbContext.Products
+                .AsNoTracking()
+                .Where(x =>
+                    !x.IsDeleted &&
+                    x.Status == ProductStatus.Active &&
+                    !x.Category.IsDeleted &&
+                    x.Category.IsActive &&
+                    x.Variants.Any(v => v.IsActive));
+
+            // Tìm kiếm
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                query = query.Where(x =>
+                    x.Name.Contains(keyword) ||
+                    x.Category.Name.Contains(keyword));
+            }
+
+            // Lọc danh mục
+            if (!string.IsNullOrWhiteSpace(categorySlug))
+            {
+                query = query.Where(x =>
+                    x.Category.Slug == categorySlug);
+            }
+
+            // Lọc giá
+            if (minPrice.HasValue)
+            {
+                query = query.Where(x =>
+                    x.Variants
+                        .Where(v => v.IsActive)
+                        .Any(v => v.Price >= minPrice.Value));
+            }
+
+            if (maxPrice.HasValue)
+            {
+                query = query.Where(x =>
+                    x.Variants
+                        .Where(v => v.IsActive)
+                        .Any(v => v.Price <= maxPrice.Value));
+            }
+
+            // Sắp xếp
+            query = sortBy switch
+            {
+                "latest" => query
+                    .OrderByDescending(x => x.CreatedAt),
+
+                "price-asc" => query
+                    .OrderBy(x => x.Variants
+                        .Where(v => v.IsActive)
+                        .Min(v => v.Price)),
+
+                "price-desc" => query
+                    .OrderByDescending(x => x.Variants
+                        .Where(v => v.IsActive)
+                        .Min(v => v.Price)),
+
+                _ => query
+                    .OrderByDescending(x => x.IsFeatured)
+                    .ThenBy(x => x.DisplayOrder)
+                    .ThenByDescending(x => x.CreatedAt)
+            };
+
+            var products = await query
+                .Skip(skip)
+                .Take(take)
+                .Select(x => new FeaturedProductResult
+                {
+                    Id = x.Id,
+                    Name = x.Name,
+                    Slug = x.Slug,
+                    ShortDescription = x.ShortDescription,
+
+                    CategoryName = x.Category.Name,
+
+                    ImageUrl = x.ProductMedias
+                        .Where(m => m.IsPrimary)
+                        .Select(m =>
+                            m.MediaFile.StoragePath == null
+                                ? null
+                                : m.MediaFile.StoragePath.StartsWith("/uploads/")
+                                    ? m.MediaFile.StoragePath
+                                    : "/uploads/" + m.MediaFile.StoragePath)
+                        .FirstOrDefault(),
+
+                    MinPrice = x.Variants
+                        .Where(v => v.IsActive)
+                        .Select(v => (decimal?)v.Price)
+                        .Min() ?? 0,
+
+                    MaxPrice = x.Variants
+                        .Where(v => v.IsActive)
+                        .Select(v => (decimal?)v.Price)
+                        .Max() ?? 0,
+
+                    HasVariants = x.Variants.Count(v => v.IsActive) > 1,
+
+                    Variants = x.Variants
+                        .Where(v => v.IsActive)
+                        .OrderByDescending(v => v.IsDefault)
+                        .ThenBy(v => v.DisplayOrder)
+                        .Select(v => new FeaturedProductVariantResult
+                        {
+                            Id = v.Id,
+                            Name = v.Name,
+                            Sku = v.Sku,
+                            Price = v.Price,
+                            CompareAtPrice = v.CompareAtPrice,
+                            IsDefault = v.IsDefault,
+                            DisplayOrder = v.DisplayOrder,
+
+                            // Ảnh riêng của phân loại
+                            ImageUrl = _dbContext.ProductVariantMedias
+                                .Where(m => m.ProductVariantId == v.Id)
+                                .OrderBy(m => m.DisplayOrder)
+                                .Select(m =>
+                                    m.MediaFile.StoragePath == null
+                                        ? null
+                                        : m.MediaFile.StoragePath.StartsWith("/uploads/")
+                                            ? m.MediaFile.StoragePath
+                                            : "/uploads/" + m.MediaFile.StoragePath)
+                                .FirstOrDefault(),
+
+                            Quantity = v.InventoryStocks
+                                .Where(s => s.WarehouseId == warehouseId)
+                                .Select(s => (int?)(
+                                    s.AvailableQuantity - s.ReservedQuantity))
+                                .Sum() ?? 0
+                        })
+                        .ToList()
+                })
+                .ToListAsync(cancellationToken);
+
+            foreach (var product in products)
+            {
+                foreach (var variant in product.Variants)
+                {
+                    variant.Quantity = Math.Max(0, variant.Quantity);
+                }
+
+                product.InStock = product.Variants.Any(v => v.Quantity > 0);
+            }
+
+            return products;
+        }
         public async Task<List<FeaturedProductResult>> GetFeaturedProductsAsync(
     int take = 4,
     CancellationToken cancellationToken = default)

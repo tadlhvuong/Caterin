@@ -9,7 +9,7 @@ namespace Shared.Data.Entities.Marketing
         public int Id { get; set; }
 
         public int PromotionId { get; set; }
-        public string UserId { get; set; } = null!;
+        public string? UserId { get; set; } = null!;
         public int OrderId { get; set; }
 
         public decimal DiscountAmount { get; set; }
@@ -21,7 +21,7 @@ namespace Shared.Data.Entities.Marketing
         public DateTime? CancelledAt { get; set; }
 
         public Promotion Promotion { get; set; } = null!;
-        public AppUser User { get; set; } = null!;
+        public AppUser? User { get; set; } = null!;
         public OrderEntity Order { get; set; } = null!;
     }
 }

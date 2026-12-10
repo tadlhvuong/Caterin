@@ -1,6 +1,8 @@
 ﻿@using Shared.Enums.Marketing
 @using Shared.Responses.Marketing
-@model List<CouponListResponse>
+@using Website.Models.Home
+
+@model HomeViewModel
 @{
     Layout = null;
 }
@@ -27,11 +29,11 @@
 
 
         <!-- Voucher list -->
-        @if (Model != null && Model.Count > 0)
+        @if (Model != null && Model.FeaturedCoupons.Count > 0)
         {
             <div id="couponSwiper" class="swiper overflow-visible">
                 <div class="swiper-wrapper">
-                    @foreach (var coupon in Model)
+                    @foreach (var coupon in Model.FeaturedCoupons)
                     {
                         var discountText = coupon.DiscountType switch
                         {

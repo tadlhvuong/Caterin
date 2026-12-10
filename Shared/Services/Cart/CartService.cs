@@ -40,13 +40,13 @@ IActivityLogger activityLogger)
         private static void ValidateUserId(string userId)
         {
             if (string.IsNullOrWhiteSpace(userId))
-                throw new ArgumentException("UserId không hợp lệ.", nameof(userId));
+                throw new ArgumentException("Thêm giỏ hàng thất bại.");
         }
 
         private static void ValidateVariantId(int variantId)
         {
             if (variantId <= 0)
-                throw new ArgumentException("VariantId không hợp lệ.", nameof(variantId));
+                throw new ArgumentException("Thêm giỏ hàng thất bại.");
         }
 
         private static void ValidateQuantity(int quantity)

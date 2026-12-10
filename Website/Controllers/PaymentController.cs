@@ -1,171 +1,95 @@
 ﻿
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Shared.Interfaces.Payment;
 using System.Collections.Concurrent;
+using System.Security.Claims;
 using Website.Models.Order;
 using Website.Models.Payment;
 
 namespace Website.Controllers
 {
+
     [Route("payment")]
     public class PaymentController : Controller
     {
-        /// <summary>
-        /// Trang thông báo kết quả thanh toán.
-        /// Chưa xác minh giao dịch ở giai đoạn này.
-        /// </summary>
+        private readonly IPaymentService _paymentService;
 
-        [AllowAnonymous]
-        [HttpGet("result")]
-        public IActionResult Result(string? status, string? orderCode)
+        public PaymentController(IPaymentService paymentService)
         {
-            // Giữ tương thích với trang kết quả mock cũ.
+            _paymentService = paymentService;
+        }
+
+        // Hiển thị thông tin chuyển khoản
+        [AllowAnonymous]
+        [HttpGet("transfer")]
+        public async Task<IActionResult> Transfer(
+            string? orderCode,
+            CancellationToken cancellationToken)
+        {
             if (string.IsNullOrWhiteSpace(orderCode))
-            {
-                var defaultModel = status?.ToLowerInvariant() switch
-                {
-                    "success" => GetMockPaymentSuccess(),
-                    "failed" => GetMockPaymentFailed(),
-                    "pending" => GetMockPaymentPending(),
-                    _ => GetMockPaymentPending()
-                };
-
-                return View(defaultModel);
-            }
-
-            var order = OrderController.GetMockMyOrders()
-                .Orders
-                .FirstOrDefault(x =>
-                    x.OrderCode.Equals(
-                        orderCode,
-                        StringComparison.OrdinalIgnoreCase));
-
-            if (order == null)
                 return NotFound();
 
-            var model = status?.ToLowerInvariant() switch
-            {
-                "success" => GetMockPaymentSuccess(),
-                "failed" => GetMockPaymentFailed(),
-                "pending" => GetMockPaymentPending(),
-                _ => GetMockPaymentPending()
-            };
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-            model.OrderCode = order.OrderCode;
-            model.Amount = order.TotalAmount;
-            model.PaymentMethod = order.PaymentMethod;
-            model.ReturnUrl = Url.Action(
-                "Details",
-                "Order",
-                new { orderCode = order.OrderCode }) ?? "/";
+            var model = await _paymentService.GetTransferInfoAsync(
+                orderCode.Trim(),
+                userId,
+                cancellationToken);
+
+            if (model == null)
+                return NotFound();
 
             return View(model);
         }
 
-        private static PaymentResultViewModel GetMockPaymentSuccess()
+        // Kết quả thanh toán
+        [AllowAnonymous]
+        [HttpGet("result")]
+        public async Task<IActionResult> Result(
+            string? orderCode,
+            CancellationToken cancellationToken)
         {
-            return new PaymentResultViewModel
-            {
-                OrderCode = "CTN-20261111-0001",
-                TransactionCode = "TXN202611110001",
-                Result = "Success",
-                Title = "Thanh toán thành công!",
-                Message = "Giao dịch của bạn đã được xác nhận. Caterin sẽ sớm chuẩn bị và giao đơn hàng đến bạn.",
-                PaymentMethod = "VNPay",
-                Amount = 258000m,
-                PaidAt = new DateTime(2026, 11, 11, 14, 45, 30),
-                ReturnUrl = "/order/details/CTN-20261111-0001"
-            };
-        }
+            if (string.IsNullOrWhiteSpace(orderCode))
+                return NotFound();
 
-        private static PaymentResultViewModel GetMockPaymentFailed()
-        {
-            return new PaymentResultViewModel
-            {
-                OrderCode = "CTN-20261111-0001",
-                TransactionCode = "TXN202611110002",
-                Result = "Failed",
-                Title = "Thanh toán không thành công",
-                Message = "Giao dịch chưa được hoàn tất. Vui lòng thử lại hoặc chọn phương thức thanh toán khác.",
-                PaymentMethod = "VNPay",
-                Amount = 258000m,
-                PaidAt = null,
-                ReturnUrl = "/order/details/CTN-20261111-0001"
-            };
-        }
-
-        private static PaymentResultViewModel GetMockPaymentPending()
-        {
-            return new PaymentResultViewModel
-            {
-                OrderCode = "CTN-20261111-0001",
-                TransactionCode = "TXN202611110003",
-                Result = "Pending",
-                Title = "Giao dịch đang được xử lý",
-                Message = "Chúng tôi đang chờ xác nhận từ ngân hàng hoặc cổng thanh toán. Vui lòng không thực hiện thanh toán lại cho đến khi trạng thái giao dịch được cập nhật.",
-                PaymentMethod = "VNPay",
-                Amount = 258000m,
-                PaidAt = null,
-                ReturnUrl = "/order/details/CTN-20261111-0001"
-            };
-        }
-
-        // =========================
-        // RETRY PAYMENT
-        // =========================
-
-        [Authorize]
-        [HttpGet("retry/{orderCode}")]
-        public IActionResult Retry(string orderCode)
-        {
-            var model = BuildRetryPaymentViewModel(orderCode);
+            var model = await _paymentService.GetResultAsync(
+                orderCode.Trim(),
+                cancellationToken);
 
             if (model == null)
                 return NotFound();
-            if (model.PaymentMethod != "VNPay")
+
+            return View(model);
+        }
+
+        // Hiển thị trang thanh toán lại
+
+        [Authorize]
+        [HttpGet("retry/{orderCode}")]
+        public async Task<IActionResult> Retry(
+            string orderCode,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(orderCode))
+                return NotFound();
+
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(userId))
+                return Unauthorized();
+
+            var model = await _paymentService.GetRetryInfoAsync(
+                orderCode.Trim(),
+                userId,
+                cancellationToken);
+
+            if (model == null)
             {
                 TempData["ErrorMessage"] =
-                    "Đơn hàng này không sử dụng phương thức thanh toán trực tuyến.";
+                    "Đơn hàng không tồn tại hoặc không thể thanh toán lại.";
 
-                return RedirectToAction(
-                    "Details",
-                    "Order",
-                    new { orderCode });
-            }
-            if (model.PaymentStatus == "Paid")
-            {
-                return RedirectToAction(
-                    "Details",
-                    "Order",
-                    new { orderCode });
-            }
-
-            if (model.OrderStatus == "Cancelled")
-            {
-                TempData["ErrorMessage"] =
-                    "Đơn hàng đã bị hủy, không thể thanh toán.";
-
-                return RedirectToAction(
-                    "Details",
-                    "Order",
-                    new { orderCode });
-            }
-
-            if (model.PaymentStatus == "Pending")
-            {
-                TempData["InfoMessage"] =
-                    "Giao dịch thanh toán đang được xử lý. Vui lòng kiểm tra lại sau.";
-
-                return RedirectToAction(
-                    "Details",
-                    "Order",
-                    new { orderCode });
-            }
-
-            if (model.PaymentStatus != "Unpaid" &&
-                model.PaymentStatus != "Failed")
-            {
-                return BadRequest();
+                return RedirectToAction("Index", "Order");
             }
 
             return View(model);
@@ -174,159 +98,44 @@ namespace Website.Controllers
         [Authorize]
         [HttpPost("retry/{orderCode}")]
         [ValidateAntiForgeryToken]
-        public IActionResult Retry(
-            string orderCode,
-            RetryPaymentViewModel model)
+        public async Task<IActionResult> RetryPost(
+    string orderCode,
+    CancellationToken cancellationToken)
         {
-            var currentModel = BuildRetryPaymentViewModel(orderCode);
-
-            if (currentModel == null)
-                return NotFound();
-            if (currentModel.PaymentMethod != "VNPay")
+            if (string.IsNullOrWhiteSpace(orderCode))
             {
                 return BadRequest(new
                 {
                     success = false,
-                    message = "Đơn hàng này không sử dụng phương thức thanh toán trực tuyến."
+                    message = "Mã đơn hàng không hợp lệ."
                 });
             }
-            if (currentModel.OrderStatus == "Cancelled")
+
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(userId))
+                return Unauthorized();
+
+            var result = await _paymentService.RetryAsync(
+                orderCode.Trim(),
+                userId,
+                cancellationToken);
+
+            if (!result.Succeeded)
             {
                 return BadRequest(new
                 {
                     success = false,
-                    message = "Đơn hàng đã bị hủy, không thể thanh toán."
+                    message = result.Message
                 });
             }
 
-            if (currentModel.PaymentStatus == "Paid")
-            {
-                return Conflict(new
-                {
-                    success = false,
-                    message = "Đơn hàng này đã được thanh toán."
-                });
-            }
-
-            if (currentModel.PaymentStatus == "Pending")
-            {
-                return Conflict(new
-                {
-                    success = false,
-                    message = "Giao dịch đang được xử lý. Vui lòng không tạo thêm yêu cầu thanh toán."
-                });
-            }
-
-            if (currentModel.PaymentStatus != "Unpaid" &&
-                currentModel.PaymentStatus != "Failed")
-            {
-                return BadRequest(new
-                {
-                    success = false,
-                    message = "Trạng thái thanh toán không hợp lệ."
-                });
-            }
-
-            if (model.SelectedPaymentMethod != "VNPay")
-            {
-                return BadRequest(new
-                {
-                    success = false,
-                    message = "Phương thức thanh toán không hợp lệ."
-                });
-            }
-
-            // Mock: tạo yêu cầu thanh toán.
-            // Chỉ chuyển sang Pending, chưa xác nhận giao dịch là Paid.
-            var added = OrderController.MockPaymentStates.TryAdd(
-                currentModel.OrderCode,
-                "Pending");
-
-            if (!added)
-            {
-                return Conflict(new
-                {
-                    success = false,
-                    message = "Yêu cầu thanh toán đang được xử lý. Vui lòng kiểm tra lại sau."
-                });
-            }
-
-            return Json(new
+            return Ok(new
             {
                 success = true,
-                message = "Yêu cầu thanh toán đã được tạo.",
-                redirectUrl = Url.Action(
-                    nameof(Result),
-                    "Payment",
-                    new
-                    {
-                        orderCode = currentModel.OrderCode,
-                        status = "pending"
-                    })
+                message = "Đang chuyển đến trang thanh toán.",
+                redirectUrl = result.Data
             });
-        }
-
-        // =========================
-        // BUILD VIEW MODEL
-        // =========================
-
-        private RetryPaymentViewModel? BuildRetryPaymentViewModel(
-    string orderCode)
-        {
-            var order = OrderController.GetMockMyOrders()
-                .Orders
-                .FirstOrDefault(x =>
-                    x.OrderCode.Equals(
-                        orderCode,
-                        StringComparison.OrdinalIgnoreCase));
-
-            if (order == null)
-                return null;
-
-            // Lấy trạng thái thanh toán mới nhất từ mock state.
-            var paymentStatus = OrderController.MockPaymentStates.TryGetValue(
-                order.OrderCode,
-                out var mockStatus)
-                    ? mockStatus
-                    : order.PaymentStatus;
-
-            var paymentStatusLabel = paymentStatus switch
-            {
-                "Unpaid" => "Chưa thanh toán",
-                "Pending" => "Đang xử lý",
-                "Paid" => "Đã thanh toán",
-                "Failed" => "Thanh toán thất bại",
-                _ => order.PaymentStatusLabel
-            };
-
-            var methods = new List<RetryPaymentMethodViewModel>
-    {
-        new()
-        {
-            Code = "VNPay",
-            Name = "VNPay",
-            Description = "Thanh toán trực tuyến qua VNPay.",
-            Icon = "ph ph-credit-card"
-        }
-    };
-
-            return new RetryPaymentViewModel
-            {
-                OrderCode = order.OrderCode,
-                OrderCreatedAt = order.CreatedAt,
-                OrderStatus = order.Status,
-                OrderStatusLabel = order.StatusLabel,
-                TotalAmount = order.TotalAmount,
-
-                PaymentStatus = paymentStatus,
-                PaymentStatusLabel = paymentStatusLabel,
-
-                PaymentMethod = order.PaymentMethod,
-                PaymentMethodLabel = order.PaymentMethodLabel,
-
-                SelectedPaymentMethod = "VNPay",
-                PaymentMethods = methods
-            };
         }
 
     }

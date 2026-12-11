@@ -28,6 +28,7 @@ using Shared.Interfaces.Media;
 using Shared.Interfaces.Notification;
 using Shared.Interfaces.Order;
 using Shared.Interfaces.Payment;
+using Shared.Interfaces.Shipping;
 using Shared.Interfaces.User;
 using Shared.Interfaces.Wishlist;
 using Shared.Middlewares;
@@ -48,6 +49,7 @@ using Shared.Services.Notification;
 using Shared.Services.Order;
 using Shared.Services.Payment;
 using Shared.Services.Product;
+using Shared.Services.Shipping;
 using Shared.Services.User;
 using Shared.Services.Wishlist;
 using Shared.UserValidation.Interface;
@@ -233,6 +235,8 @@ services.AddScoped<ICheckoutPricingService, CheckoutPricingService>();
 services.AddScoped<IReturnRequestService, ReturnRequestService>();
 services.AddScoped<IPaymentService, PaymentService>();
 services.AddScoped<IVnPayService, VnPayService>();
+
+services.AddScoped<IShippingAddressService, ShippingAddressService>();
 
 var useRedis = builder.Configuration.GetValue<bool>("Cache:UseRedis");
 if (useRedis)

@@ -1,10 +1,36 @@
-#chatHistoryLoader {
+﻿#chatHistoryLoader {
     display: block;
 }
+
+#chatWindowContainer {
+    pointer-events: none !important;
+}
+
+    #chatWindowContainer #chatWindow {
+        pointer-events: auto;
+    }
+
+    #chatWindowContainer.is-closed {
+        visibility: hidden;
+        pointer-events: none !important;
+    }
+
+    #chatWindowContainer.is-open {
+        visibility: visible;
+        pointer-events: none !important;
+    }
+
+        #chatWindowContainer.is-open #chatWindow {
+            pointer-events: auto;
+        }
+    #chatWindowContainer.hidden {
+        display: none !important;
+    }
 
 .chat-window {
     opacity: 0;
     visibility: hidden;
+    pointer-events: auto !important;
     transform: translateY(18px) scale(.96);
     transition: opacity .25s ease, transform .3s cubic-bezier(.2, .8, .2, 1), visibility .25s;
 }

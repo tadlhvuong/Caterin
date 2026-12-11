@@ -2,6 +2,7 @@
 using Shared.Data.Entities.Identity.Core;
 using Shared.Data.Entities.Marketing;
 using Shared.Data.Entities.Media;
+using Shared.Data.Entities.Shipping;
 using Shared.Enums;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
@@ -87,6 +88,7 @@ namespace Shared.Data.Entities.Identity
         public CartEntity? Cart { get; set; }
         public WishlistEntity? Wishlist { get; set; }
         public ICollection<PromotionUsage> PromotionUsages { get; set; } = [];
+        public ICollection<ShippingAddress> ShippingAddresses { get; set; } = [];
     }
 
 }

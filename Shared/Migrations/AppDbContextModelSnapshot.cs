@@ -4027,6 +4027,77 @@ namespace Shared.Migrations
                     b.ToTable("product_review_images", (string)null);
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Shipping.ShippingAddress", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AddressLine")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("AddressName")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Province")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ProvinceCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RecipientName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<string>("Ward")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("WardCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_customer_addresses_UserId_Default")
+                        .HasFilter("\"IsDefault\" = TRUE");
+
+                    b.ToTable("shipping_addresses", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Shipping.ShippingMethod", b =>
                 {
                     b.Property<int>("Id")
@@ -5201,6 +5272,17 @@ namespace Shared.Migrations
                     b.Navigation("ProductReview");
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Shipping.ShippingAddress", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Identity.AppUser", "User")
+                        .WithMany("ShippingAddresses")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Wishlist.Wishlist", b =>
                 {
                     b.HasOne("Shared.Data.Entities.Identity.AppUser", "User")
@@ -5301,6 +5383,8 @@ namespace Shared.Migrations
                     b.Navigation("PromotionUsages");
 
                     b.Navigation("RefreshTokens");
+
+                    b.Navigation("ShippingAddresses");
 
                     b.Navigation("SocialLinks");
 

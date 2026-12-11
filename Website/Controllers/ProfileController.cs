@@ -13,7 +13,9 @@ using Shared.Interfaces.AuthServices;
 using Shared.Interfaces.Core;
 using Shared.Interfaces.IdentityServices;
 using Shared.Interfaces.Log;
+using Shared.Interfaces.Shipping;
 using Shared.Requests;
+using Shared.Requests.Shipping;
 using System.Security.Claims;
 namespace Website.Controllers
 {
@@ -28,11 +30,12 @@ namespace Website.Controllers
         private readonly IAuthenticationSchemeProvider _schemeProvider;
         private readonly IAuthService _authService;
         private readonly IOrderService _orderService;
+        private readonly IShippingAddressService _shippingAddressService;
 
         private readonly ILogSafetyService _logSafetyService;
         private readonly ILogger<ProfileController> _logger;
         public ProfileController(AppDbContext dbContext, UserManager<AppUser> userManager, ICurrentUserService currentUser,
-            SignInManager<AppUser> signInManager, IAuthService authService, IOrderService orderService,
+            SignInManager<AppUser> signInManager, IAuthService authService, IOrderService orderService, IShippingAddressService shippingAddressService,
 IAuthenticationSchemeProvider schemeProvider, ILogSafetyService logSafetyService, ILogger<ProfileController> logger)
         {
             _dbContext = dbContext;
@@ -42,6 +45,7 @@ IAuthenticationSchemeProvider schemeProvider, ILogSafetyService logSafetyService
             _schemeProvider = schemeProvider;
             _authService = authService;
             _orderService = orderService;
+            _shippingAddressService = shippingAddressService;
 
             _logSafetyService = logSafetyService;
             _logger = logger;
@@ -153,13 +157,251 @@ IAuthenticationSchemeProvider schemeProvider, ILogSafetyService logSafetyService
         }
 
         [HttpGet("addresses")]
-        public IActionResult Address()
+        public async Task<IActionResult> Addresses(
+    CancellationToken cancellationToken)
         {
+            var user = await _userManager.GetUserAsync(User);
+
+            if (user == null)
+                return HandleUnauthenticatedRequest();
+
+            var result = await _shippingAddressService.GetAllAsync(
+                user.Id,
+                cancellationToken);
+
+            if (!result.Succeeded)
+                return BadRequest(result.Message);
+
+            return PartialView("_ShippingAddress", result.Data);
+        }
+
+        [HttpGet("get-shipping-address")]
+        public async Task<IActionResult> GetShippingAddress(
+        int id,
+        CancellationToken cancellationToken)
+        {
+            var userId = _currentUser.UserId;
+
+            if (string.IsNullOrWhiteSpace(userId))
+                return Unauthorized();
+
+            var result = await _shippingAddressService.GetByIdAsync(
+                id,
+                userId,
+                cancellationToken);
+
+            if (!result.Succeeded)
+                return NotFound(result);
+
+            return Json(result);
+        }
+
+        [HttpGet("addresses/create-form")]
+        public IActionResult CreateAddressForm()
+        {
+            return PartialView(
+                "_ShippingAddressForm",
+                new ShippingAddressFormViewModel());
+        }
+
+        [HttpGet("addresses/{id:int}/edit-form")]
+        public async Task<IActionResult> EditAddressForm(int id)
+        {
+            var user = await _userManager.GetUserAsync(User);
+
+            if (user == null)
+                return HandleUnauthenticatedRequest();
+
+            var result = await _shippingAddressService.GetByIdAsync(id, user.Id);
+
+            if (!result.Succeeded)
+                return NotFound();
+
+            var model = new ShippingAddressFormViewModel
+            {
+                Id = result.Data.Id,
+                AddressName = result.Data.AddressName,
+                RecipientName = result.Data.RecipientName,
+                Phone = result.Data.Phone,
+                ProvinceCode = result.Data.ProvinceCode,
+                WardCode = result.Data.WardCode,
+                Province = result.Data.Province,
+                Ward = result.Data.Ward,
+                AddressLine = result.Data.AddressLine,
+                IsDefault = result.Data.IsDefault
+            };
+
+            return PartialView("_ShippingAddressForm", model);
+        }
+
+        [HttpPost("addresses/create")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateAddress(
+     ShippingAddressCreateRequest model,
+     CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid)
+                return PartialView("_ShippingAddressForm", model);
+
+            var user = await _userManager.GetUserAsync(User);
+
+            if (user == null)
+                return HandleUnauthenticatedRequest();
+
+            var result = await _shippingAddressService.CreateAsync(
+                model,
+                user.Id,
+                cancellationToken);
+
+            if (!result.Succeeded)
+            {
+                ModelState.AddModelError(string.Empty, result.Message);
+                return PartialView("_ShippingAddressForm", model);
+            }
+
             if (IsAjaxRequest)
-                return PartialView("_Addresses");
+            {
+                var addresses = await _shippingAddressService.GetAllAsync(
+                    user.Id,
+                    cancellationToken);
+
+                return PartialView("_ShippingAddress", addresses.Data);
+            }
 
             return RedirectToAction(nameof(Index), new { tab = "addresses" });
         }
+
+        [HttpPost("addresses/{id:int}/update")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateAddress(
+    int id,
+    ShippingAddressUpdateRequest model,
+    CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid)
+                return PartialView("_ShippingAddressForm", model);
+
+            var user = await _userManager.GetUserAsync(User);
+
+            if (user == null)
+                return HandleUnauthenticatedRequest();
+
+            var result = await _shippingAddressService.UpdateAsync(
+                id,
+                model,
+                user.Id,
+                cancellationToken);
+
+            if (!result.Succeeded)
+            {
+                ModelState.AddModelError(string.Empty, result.Message);
+                return PartialView("_ShippingAddressForm", model);
+            }
+
+            if (IsAjaxRequest)
+            {
+                var addresses = await _shippingAddressService.GetAllAsync(
+                    user.Id,
+                    cancellationToken);
+
+                return PartialView("_ShippingAddress", addresses.Data);
+            }
+
+            return RedirectToAction(nameof(Index), new { tab = "addresses" });
+        }
+
+        [HttpPost("addresses/{id:int}/delete")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteAddress(
+    int id,
+    CancellationToken cancellationToken)
+        {
+            var user = await _userManager.GetUserAsync(User);
+
+            if (user == null)
+                return HandleUnauthenticatedRequest();
+
+            var result = await _shippingAddressService.DeleteAsync(
+                id,
+                user.Id,
+                cancellationToken);
+
+            if (!result.Succeeded)
+            {
+                TempData["ErrorMessage"] = result.Message;
+
+                if (IsAjaxRequest)
+                {
+                    var addresses = await _shippingAddressService.GetAllAsync(
+                        user.Id,
+                        cancellationToken);
+
+                    return PartialView("_ShippingAddress", addresses.Data);
+                }
+
+                return RedirectToAction(nameof(Index), new { tab = "addresses" });
+            }
+
+            if (IsAjaxRequest)
+            {
+                var addresses = await _shippingAddressService.GetAllAsync(
+                    user.Id,
+                    cancellationToken);
+
+                return PartialView("_ShippingAddress", addresses.Data);
+            }
+
+            TempData["SuccessMessage"] = result.Message;
+
+            return RedirectToAction(nameof(Index), new { tab = "addresses" });
+        }
+
+        [HttpPost("addresses/{id:int}/set-default")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetDefaultAddress(
+     int id,
+     CancellationToken cancellationToken)
+        {
+            var user = await _userManager.GetUserAsync(User);
+
+            if (user == null)
+                return HandleUnauthenticatedRequest();
+
+            var result = await _shippingAddressService.SetDefaultAsync(
+                id,
+                user.Id,
+                cancellationToken);
+
+            if (!result.Succeeded)
+            {
+                TempData["ErrorMessage"] = result.Message;
+
+                if (IsAjaxRequest)
+                {
+                    var addresses = await _shippingAddressService.GetAllAsync(
+                        user.Id,
+                        cancellationToken);
+
+                    return PartialView("_ShippingAddress", addresses.Data);
+                }
+
+                return RedirectToAction(nameof(Index), new { tab = "addresses" });
+            }
+
+            if (IsAjaxRequest)
+            {
+                var addresses = await _shippingAddressService.GetAllAsync(
+                    user.Id,
+                    cancellationToken);
+
+                return PartialView("_ShippingAddress", addresses.Data);
+            }
+
+            TempData["SuccessMessage"] = result.Message;
+
+            return RedirectToAction(nameof(Index), new { tab = "addresses" });
+        }
+
         [HttpGet("change-password")]
         public async Task<IActionResult> ChangePassword()
         {

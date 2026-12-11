@@ -451,6 +451,312 @@
                 button.innerHTML = oldButtonHtml;
             }
         }, true);
+
+
+        // =====================================================
+        // SHIPPING ADDRESS
+        // =====================================================
+
+        function getAddressToken() {
+            return content.querySelector(
+                'input[name="__RequestVerificationToken"]'
+            )?.value;
+        }
+
+        content.addEventListener('click', function (event) {
+            const button = event.target.closest('[data-address-name-option]');
+            if (!button) return;
+
+            const form = button.closest('form[data-address-form]');
+            const input = form?.querySelector('[name="AddressName"]');
+
+            if (!input) return;
+
+            input.value = button.dataset.addressNameOption;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+
+            form.querySelectorAll('[data-address-name-option]').forEach(item => {
+                item.classList.remove(
+                    'border-[#1F9345]',
+                    'bg-green-50',
+                    'text-[#1F9345]'
+                );
+            });
+
+            button.classList.add(
+                'border-[#1F9345]',
+                'bg-green-50',
+                'text-[#1F9345]'
+            );
+        });
+
+        async function submitAddressAction(button) {
+            if (button.disabled) return;
+
+            const url = button.dataset.url;
+            const token = getAddressToken();
+
+            if (!url) {
+                await showMessage(
+                    'error',
+                    'Không thể thực hiện',
+                    'Không tìm thấy đường dẫn xử lý.'
+                );
+                return;
+            }
+
+            if (!token) {
+                await showMessage(
+                    'error',
+                    'Không thể thực hiện',
+                    'Không tìm thấy mã xác thực. Vui lòng tải lại trang.'
+                );
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('__RequestVerificationToken', token);
+
+            const originalHtml = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = 'Đang xử lý...';
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+
+                const valid = await handleResponse(response);
+
+                if (!valid) return;
+
+                const html = await response.text();
+
+                if (!html.trim()) {
+                    throw new Error('Máy chủ không trả về nội dung hợp lệ.');
+                }
+
+                content.innerHTML = html;
+                delete content.dataset.currentTab;
+
+                initializeProfileForm(content);
+
+            } catch (error) {
+                console.error('Shipping address error:', error);
+
+                await showMessage(
+                    'error',
+                    'Không thể thực hiện thao tác',
+                    error.message || 'Vui lòng thử lại sau.'
+                );
+            } finally {
+                if (button.isConnected) {
+                    button.disabled = false;
+                    button.innerHTML = originalHtml;
+                }
+            }
+        }
+
+
+        // Đặt địa chỉ mặc định.
+        document.addEventListener('click', async function (e) {
+            const button = e.target.closest(
+                '#profile-content [data-address-default]'
+            );
+
+            if (!button) return;
+
+            e.preventDefault();
+
+            await submitAddressAction(button);
+        });
+        const addressModal = document.getElementById('shippingAddressModal');
+
+        function openAddressModal(title) {
+            const modal = document.getElementById('shippingAddressModal');
+
+            if (!modal) return;
+
+            document.getElementById('shippingAddressModalTitle').textContent = title;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            document.body.classList.add('overflow-hidden');
+        }
+
+        function closeAddressModal() {
+            const modal = document.getElementById('shippingAddressModal');
+
+            if (!modal) return;
+
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+
+            document.body.classList.remove('overflow-hidden');
+        }
+        // Đóng modal
+        document.addEventListener('click', function (e) {
+            if (e.target.closest('[data-close-address-modal]')) {
+                closeAddressModal();
+            }
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                closeAddressModal();
+            }
+        });
+        // Click overlay để đóng modal
+        document.addEventListener('click', function (e) {
+            const modal = e.target.closest('#shippingAddressModal');
+
+            if (!modal) return;
+
+            // Chỉ đóng khi click trực tiếp vào nền overlay
+            if (e.target === modal) {
+                closeAddressModal();
+            }
+        });
+
+        document.addEventListener('click', function (e) {
+            if (e.target.closest('[data-close-address-modal]')) {
+                closeAddressModal();
+            }
+        });
+
+        // Thêm địa chỉ
+        document.addEventListener('click', async function (e) {
+            const button = e.target.closest('#profile-content [data-add-address]');
+
+            if (!button) return;
+
+            e.preventDefault();
+
+            const modalContent = document.getElementById('shippingAddressModalContent');
+
+            if (!modalContent) return;
+
+            button.disabled = true;
+
+            try {
+                const response = await fetch('/profile/addresses/create-form', {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+
+                const valid = await handleResponse(response);
+
+                if (!valid) return;
+
+                modalContent.innerHTML = await response.text();
+
+                initializeProfileForm(modalContent);
+                if (typeof window.initAddressPicker === 'function') {
+                    window.initAddressPicker(modalContent);
+                }
+                openAddressModal('Thêm địa chỉ mới');
+            } catch (error) {
+                console.error(error);
+
+                await showMessage(
+                    'error',
+                    'Không thể tải biểu mẫu',
+                    error.message || 'Vui lòng thử lại sau.'
+                );
+            } finally {
+                button.disabled = false;
+            }
+        });
+
+        //Sửa
+        document.addEventListener('click', async function (e) {
+            const button = e.target.closest('#profile-content [data-edit-address]');
+
+            if (!button) return;
+
+            e.preventDefault();
+
+            const id = button.dataset.editAddress;
+            const modalContent = document.getElementById('shippingAddressModalContent');
+
+            if (!id || !modalContent) return;
+
+            button.disabled = true;
+
+            try {
+                const response = await fetch(`/profile/addresses/${id}/edit-form`, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+
+                const valid = await handleResponse(response);
+
+                if (!valid) return;
+
+                const html = await response.text();
+
+                if (!html.trim()) {
+                    throw new Error('Không thể tải thông tin địa chỉ.');
+                }
+
+                modalContent.innerHTML = html;
+
+                initializeProfileForm(modalContent);
+                if (typeof window.initAddressPicker === 'function') {
+                    window.initAddressPicker(modalContent);
+                }
+                openAddressModal('Cập nhật địa chỉ');
+            } catch (error) {
+                console.error('Load shipping address error:', error);
+
+                await showMessage(
+                    'error',
+                    'Không thể tải địa chỉ',
+                    error.message || 'Vui lòng thử lại sau.'
+                );
+            } finally {
+                button.disabled = false;
+            }
+        });
+        // Xóa địa chỉ.
+        document.addEventListener('click', async function (e) {
+            const button = e.target.closest(
+                '#profile-content [data-address-delete]'
+            );
+
+            if (!button) return;
+
+            e.preventDefault();
+
+            const confirmed = await Swal.fire({
+                icon: 'warning',
+                title: 'Xóa địa chỉ?',
+                text: 'Bạn có chắc chắn muốn xóa địa chỉ này?',
+                showCancelButton: true,
+                confirmButtonText: 'Xóa',
+                cancelButtonText: 'Hủy',
+                confirmButtonColor: '#DC2626'
+            });
+
+            if (!confirmed.isConfirmed) return;
+
+            await submitAddressAction(button);
+        });
+        
+
+
+
         // Điều hướng giữa các tab.
         document.addEventListener('click', function (e) {
             const button = e.target.closest(
@@ -468,7 +774,7 @@
         document.addEventListener('submit', async function (e) {
             const form = e.target.closest('#profile-content form');
 
-            if (!form) return;
+            if (!form || form.matches('[data-address-standalone]')) return;
 
             e.preventDefault();
 

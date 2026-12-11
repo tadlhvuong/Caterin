@@ -1,0 +1,170 @@
+﻿@using Shared.DTOs.Profile
+@model ShippingAddressFormViewModel
+
+@{
+    var isEdit = Model.Id.HasValue;
+
+    var actionUrl = isEdit
+        ? Url.Action("UpdateAddress", "Profile", new { id = Model.Id })
+        : Url.Action("CreateAddress", "Profile");
+}
+
+<form action="@actionUrl"
+      method="post"
+      data-address-form
+      class="space-y-5">
+
+    @Html.AntiForgeryToken()
+
+    <!-- Tên gợi nhớ -->
+    <div>
+        <label asp-for="AddressName"
+               class="mb-2 block text-sm font-medium text-gray-700">
+            Tên gợi nhớ
+        </label>
+
+        <div class="mb-2 flex flex-wrap gap-2">
+            @foreach (var name in new[] { "Nhà riêng", "Công ty", "Nhà bố mẹ", "Khác" })
+            {
+                <button type="button"
+                        data-address-name-option="@name"
+                        class="rounded-full border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 transition hover:border-[#1F9345] hover:bg-green-50 hover:text-[#1F9345]">
+                    @name
+                </button>
+            }
+        </div>
+
+        <input asp-for="AddressName"
+               type="text"
+               maxlength="50"
+               placeholder="Ví dụ: Nhà riêng, Công ty..."
+               class="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
+
+        <span asp-validation-for="AddressName"
+              class="mt-1 block text-sm text-red-500"></span>
+    </div>
+
+    <!-- Người nhận -->
+    <div>
+        <label asp-for="RecipientName"
+               class="mb-2 block text-sm font-medium text-gray-700">
+            Họ và tên người nhận <span class="text-red-500">*</span>
+        </label>
+
+        <input asp-for="RecipientName"
+               type="text"
+               placeholder="Nhập họ và tên"
+               class="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
+
+        <span asp-validation-for="RecipientName"
+              class="mt-1 block text-sm text-red-500"></span>
+    </div>
+
+    <!-- Số điện thoại -->
+    <div>
+        <label asp-for="Phone"
+               class="mb-2 block text-sm font-medium text-gray-700">
+            Số điện thoại <span class="text-red-500">*</span>
+        </label>
+
+        <input asp-for="Phone"
+               type="tel"
+               placeholder="Nhập số điện thoại"
+               class="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
+
+        <span asp-validation-for="Phone"
+              class="mt-1 block text-sm text-red-500"></span>
+    </div>
+
+    <!-- Tỉnh/Thành phố -->
+    <div class="relative">
+        <label for="shippingProvinceSearch"
+               class="mb-2 block text-sm font-medium text-gray-700">
+            Tỉnh/Thành phố <span class="text-red-500">*</span>
+        </label>
+
+        <input type="text"
+               id="shippingProvinceSearch"
+               autocomplete="off"
+               placeholder="Chọn tỉnh/thành phố"
+               class="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
+
+        <input asp-for="Province" type="hidden" id="shippingProvinceName" />
+        <input asp-for="ProvinceCode" type="hidden" id="ShippingAddress_ProvinceCode" />
+
+        <div id="shippingProvinceDropdown"
+             class="absolute inset-x-0 top-full z-40 mt-1 hidden max-h-60 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg">
+            <div id="shippingProvinceOptions"></div>
+        </div>
+
+        <span asp-validation-for="Province"
+              class="mt-1 block text-sm text-red-500"></span>
+    </div>
+
+    <!-- Phường/Xã -->
+    <div class="relative">
+        <label for="shippingWardSearch"
+               class="mb-2 block text-sm font-medium text-gray-700">
+            Phường/Xã <span class="text-red-500">*</span>
+        </label>
+
+        <input type="text"
+               id="shippingWardSearch"
+               autocomplete="off"
+               placeholder="Vui lòng chọn tỉnh/thành phố"
+               disabled
+               class="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10 disabled:cursor-not-allowed disabled:bg-gray-50" />
+
+        <input asp-for="Ward" type="hidden" id="shippingWardName" />
+        <input asp-for="WardCode" type="hidden" id="ShippingAddress_WardCode" />
+
+        <div id="shippingWardDropdown"
+             class="absolute inset-x-0 top-full z-40 mt-1 hidden max-h-60 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg">
+            <div id="shippingWardOptions"></div>
+        </div>
+
+        <span asp-validation-for="Ward"
+              class="mt-1 block text-sm text-red-500"></span>
+    </div>
+
+    <!-- Địa chỉ cụ thể -->
+    <div>
+        <label asp-for="AddressLine"
+               class="mb-2 block text-sm font-medium text-gray-700">
+            Địa chỉ cụ thể <span class="text-red-500">*</span>
+        </label>
+
+        <textarea asp-for="AddressLine"
+                  rows="3"
+                  placeholder="Số nhà, tên đường, khu phố..."
+                  class="w-full resize-none rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10"></textarea>
+
+        <span asp-validation-for="AddressLine"
+              class="mt-1 block text-sm text-red-500"></span>
+    </div>
+
+    <!-- Địa chỉ mặc định -->
+    <label class="flex cursor-pointer items-center gap-3">
+        <input asp-for="IsDefault"
+               type="checkbox"
+               class="size-4 rounded border-gray-300 text-[#1F9345] focus:ring-[#1F9345]" />
+
+        <span class="text-sm text-gray-700">
+            Đặt làm địa chỉ giao hàng mặc định
+        </span>
+    </label>
+
+    <!-- Actions -->
+    <div class="flex justify-end gap-3 border-t border-gray-100 pt-5">
+        <button type="button"
+                data-close-address-modal
+                class="rounded-xl border border-gray-200 px-5 py-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-50">
+            Hủy
+        </button>
+
+        <button type="submit"
+                class="rounded-xl bg-[#1F9345] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#187638]">
+            @(isEdit ? "Lưu thay đổi" : "Thêm địa chỉ")
+        </button>
+    </div>
+</form>

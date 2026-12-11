@@ -725,9 +725,11 @@ document.addEventListener("DOMContentLoaded", () => {
     async function openChat() {
         if (!DOM.chatWindow) {
             return;
-        }
-        console.log(DOM.chatContainer);
-        DOM.chatContainer.classList.add("z-[10000]")
+        }   
+        //DOM.chatContainer.classList.add("z-[100]")
+        
+        chatContainer.classList.remove('is-closed');
+        chatContainer.classList.add('is-open');
         DOM.chatWindow.classList.add("open");
         if (state.chatSession.isInvalid) {
             return;
@@ -1141,7 +1143,9 @@ document.addEventListener("DOMContentLoaded", () => {
         stopTyping();
         hideTyping();
 
-        DOM.chatContainer?.classList.remove("z-[10000]");
+        //DOM.chatContainer?.classList.remove("z-[100]");
+        chatContainer.classList.remove('is-open');
+        chatContainer.classList.add('is-closed');
         DOM.chatWindow?.classList.remove("open");
         DOM.chatToggle?.classList.remove("active");
     }

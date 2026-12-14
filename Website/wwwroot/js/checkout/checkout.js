@@ -63,7 +63,11 @@
                 form.dataset.isAuthenticated === 'true';
 
             this.bindEvents();
-
+            document.addEventListener('checkout:address-changed', (event) => {
+                console.log('[Checkout] Address changed:', event.detail);
+                this.calculatePricing();
+            });
+            this.watchShippingAddress();
             // Tải giỏ hàng độc lập với CheckoutAddress.
             this.loadCart();
         },
@@ -75,7 +79,13 @@
                         this.calculatePricing();
                     });
                 });
+            const provinceInput = this.elements.form.querySelector(
+                '[name="ShippingAddress.ProvinceCode"]'
+            );
 
+            provinceInput?.addEventListener('change', () => {
+                this.calculatePricing();
+            });
             this.elements.applyCoupon?.addEventListener('click', () => {
                 this.applyCoupon();
             });
@@ -256,13 +266,29 @@
             this.setPricingLoading(true);
             this.clearError();
 
-            const shippingMethodId = document.querySelector(
+            const couponCode = this.elements.coupon?.value?.trim() ?? '';
+
+            const provinceCode = this.elements.form.querySelector(
+                '[name="ShippingAddress.ProvinceCode"]'
+            )?.value?.trim();
+
+            // Đồng bộ phương thức vận chuyển theo địa chỉ trước.
+            this.syncShippingMethodAvailability(provinceCode);
+
+            if (!provinceCode) {
+                this.resetPricing();
+                this.updatePlaceOrderButton();
+                this.setPricingLoading(false);
+                return;
+            }
+
+            // Phải lấy ID sau khi đồng bộ radio.
+            const shippingMethodId = this.elements.form.querySelector(
                 '.checkout-shipping-method:checked'
             )?.value;
 
-            const couponCode = this.elements.coupon?.value?.trim() ?? '';
-
             const requestData = {
+                provinceCode,
                 shippingMethodId: shippingMethodId
                     ? Number(shippingMethodId)
                     : null,
@@ -321,11 +347,14 @@
                 console.error('[Checkout] calculatePricing:', error);
 
                 this.state.pricing = null;
-
+                this.resetPricing();
                 // Không xóa DOM và không làm card co lại.
                 this.updatePlaceOrderButton();
 
-                this.showError(error.message);
+
+                this.showError(
+                    error.message || 'Không thể tính giá đơn hàng.'
+                );
 
             } finally {
                 if (version === this.state.requestVersion) {
@@ -702,7 +731,91 @@
 
             return true;
         },
+        watchShippingAddress() {
+            const addressInput = document.getElementById(
+                'shippingProvinceSearch'
+            );
 
+            const provinceCodeInput = this.elements.form.querySelector(
+                '[name="ShippingAddress.ProvinceCode"]'
+            );
+
+            const wardCodeInput = this.elements.form.querySelector(
+                '[name="ShippingAddress.WardCode"]'
+            );
+
+            if (!addressInput || !provinceCodeInput || !wardCodeInput) {
+                return;
+            }
+
+            let lastProvinceCode = provinceCodeInput.value;
+            let lastWardCode = wardCodeInput.value;
+
+            const checkAddressChanged = () => {
+                const provinceCode = provinceCodeInput.value.trim();
+                const wardCode = wardCodeInput.value.trim();
+
+                if (
+                    provinceCode === lastProvinceCode &&
+                    wardCode === lastWardCode
+                ) {
+                    return;
+                }
+
+                lastProvinceCode = provinceCode;
+                lastWardCode = wardCode;
+
+                this.calculatePricing();
+            };
+
+            addressInput.addEventListener('blur', () => {
+                // Chờ Address Picker hoàn tất thao tác chọn.
+                requestAnimationFrame(checkAddressChanged);
+            });
+        },
+        syncShippingMethodAvailability(provinceCode) {
+            const expressProvinceCode =
+                this.elements.form.dataset.expressProvinceCode?.trim();
+
+            const expressInput = this.elements.form.querySelector(
+                '.checkout-shipping-method[data-shipping-method-code="EXPRESS"]'
+            );
+
+            const standardInput = this.elements.form.querySelector(
+                '.checkout-shipping-method[data-shipping-method-code="STANDARD"]'
+            );
+
+            if (!expressInput || !standardInput) return;
+
+            const isExpressAvailable =
+                !!provinceCode &&
+                !!expressProvinceCode &&
+                provinceCode.trim() === expressProvinceCode;
+
+            const expressOption = expressInput.closest(
+                '[data-shipping-method-option]'
+            );
+
+            if (!isExpressAvailable && !standardInput.checked) {
+                standardInput.checked = true;
+            }
+
+            expressInput.disabled = !isExpressAvailable;
+
+            //expressOption?.classList.toggle(
+            //    'hidden',
+            //    !isExpressAvailable
+            //);
+            expressOption?.classList.toggle(
+                'opacity-50',
+                !isExpressAvailable
+            );
+
+            expressOption?.classList.toggle(
+                'cursor-not-allowed',
+                !isExpressAvailable
+            );
+        },
         async placeOrder() {
             if (
                 this.state.isPlacingOrder ||

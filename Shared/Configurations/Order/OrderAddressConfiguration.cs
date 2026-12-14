@@ -19,7 +19,9 @@ namespace Shared.Configurations.Order
             builder.Property(x => x.ReceiverName).IsRequired().HasMaxLength(200);
 
             builder.Property(x => x.Phone).IsRequired().HasMaxLength(20);
+            builder.Property(x => x.ProvinceCode).HasMaxLength(20);
 
+            builder.Property(x => x.WardCode).HasMaxLength(20);
             builder.Property(x => x.Province).IsRequired().HasMaxLength(100);
 
             builder.Property(x => x.District).HasMaxLength(100).IsRequired(false);

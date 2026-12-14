@@ -16,11 +16,10 @@
 
             if (!this.elements.form) return;
 
-            // Chỉ xử lý khi có danh sách địa chỉ đã lưu.
-            if (!this.elements.savedAddress) return;
-
-            this.state.selectedAddressId =
-                this.elements.selectedAddressId.value;
+            if (this.elements.selectedAddressId) {
+                this.state.selectedAddressId =
+                    this.elements.selectedAddressId.value;
+            }
 
             this.bindEvents();
         },
@@ -115,6 +114,27 @@
                 }
             });
         },
+        async notifyAddressChanged() {
+            const provinceCode = this.elements.provinceCode?.value?.trim();
+            const wardCode = this.elements.wardCode?.value?.trim();
+
+            // Chưa có địa chỉ hợp lệ thì không tính phí.
+            if (!provinceCode || !wardCode) {
+                if (window.Checkout) {
+                    window.Checkout.state.pricing = null;
+                    window.Checkout.updatePlaceOrderButton();
+                }
+
+                return;
+            }
+
+            if (
+                window.Checkout &&
+                typeof window.Checkout.calculatePricing === 'function'
+            ) {
+                await window.Checkout.calculatePricing();
+            }
+        },
 
         getAddressValues() {
             const e = this.elements;
@@ -198,7 +218,16 @@
 
         async cancelEdit() {
             if (this.state.originalValues) {
-                await this.setAddressValues(this.state.originalValues);
+                const success = await this.setAddressValues(
+                    this.state.originalValues
+                );
+
+                if (!success) {
+                    alert('Không thể khôi phục địa chỉ ban đầu.');
+                    return;
+                }
+
+                await this.notifyAddressChanged();
             }
 
             if (this.elements.updateSaved) {
@@ -208,10 +237,9 @@
             this.closeEditForm();
         },
 
-        applyEdit() {
+        async applyEdit() {
             const e = this.elements;
 
-            // Chỉ kiểm tra các trường thuộc phần địa chỉ.
             const fields = [
                 e.recipientInput,
                 e.phoneInput,
@@ -227,7 +255,6 @@
                 }
             }
 
-            // Kiểm tra tỉnh/thành phố và phường/xã.
             if (
                 !e.provinceCode.value ||
                 !e.wardCode.value ||
@@ -240,7 +267,6 @@
 
             const address = this.getAddressValues();
 
-            // Đánh dấu địa chỉ đã chỉnh sửa cho đơn hàng hiện tại.
             const editedInput = document.getElementById(
                 'ShippingAddressEdited'
             );
@@ -259,6 +285,8 @@
                 isDefault: false
             });
 
+            // Tính lại giá sau khi địa chỉ đã được áp dụng.
+            await this.notifyAddressChanged();
             this.closeEditForm();
         },
 
@@ -327,7 +355,7 @@
             }
 
             this.renderAddress(address);
-
+            await this.notifyAddressChanged();
             if (this.elements.updateSaved) {
                 this.elements.updateSaved.checked = false;
             }
@@ -364,7 +392,7 @@
             }
         }
     };
-
+    window.CheckoutAddress = CheckoutAddress;
     document.addEventListener('DOMContentLoaded', () => {
         CheckoutAddress.init();
     });

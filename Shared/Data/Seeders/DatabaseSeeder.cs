@@ -49,6 +49,7 @@ namespace Shared.Data.Seeders
 
             await SeedFlashSaleTimeSlot.SeedAsync(dbContext);
             await SeedShipping.SeedAsync(dbContext);
+            await SeedShippinngFee.SeedAsync(dbContext);
             await SeedPaymentMethod.SeedAsync(dbContext);
         }
     }

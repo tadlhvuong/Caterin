@@ -1302,7 +1302,9 @@ namespace Shared.Services.Order
                 string.IsNullOrWhiteSpace(shippingAddress.Phone) ||
                 string.IsNullOrWhiteSpace(shippingAddress.Address) ||
                 string.IsNullOrWhiteSpace(shippingAddress.Ward) ||
-                string.IsNullOrWhiteSpace(shippingAddress.Province))
+                string.IsNullOrWhiteSpace(shippingAddress.Province) ||
+                string.IsNullOrWhiteSpace(shippingAddress.ProvinceCode) ||
+                string.IsNullOrWhiteSpace(shippingAddress.WardCode))
             {
                 return ServiceResult<int>.Fail(
                     "Vui lòng cung cấp đầy đủ thông tin nhận hàng.");
@@ -1443,6 +1445,7 @@ namespace Shared.Services.Order
                 var pricingRequest = new CheckoutPricingRequest
                 {
                     ShippingMethodId = request.ShippingMethodId,
+                    ProvinceCode = shippingAddress.ProvinceCode,
                     CouponCode = request.CouponCode,
                     Items = requestedItems
                 };
@@ -1739,6 +1742,8 @@ namespace Shared.Services.Order
                     // Lưu phí vận chuyển gốc.
                     // DiscountAmount đã bao gồm giảm giá vận chuyển.
                     ShippingAmount = pricing.ShippingFee,
+                    ShippingDiscount = pricing.ShippingDiscount,
+                    FinalShippingAmount = pricing.FinalShippingFee,
 
                     DiscountAmount = pricing.TotalDiscount,
                     TotalAmount = pricing.FinalAmount,
@@ -1752,8 +1757,9 @@ namespace Shared.Services.Order
                     {
                         ReceiverName = shippingAddress.FullName,
                         Phone = shippingAddress.Phone,
-                        NotificationEmail = shippingAddress.NotificationEmail,
                         AddressLine = shippingAddress.Address,
+                        ProvinceCode = shippingAddress.ProvinceCode,
+                        WardCode = shippingAddress.WardCode,
                         Ward = shippingAddress.Ward,
                         Province = shippingAddress.Province
                     }

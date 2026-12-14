@@ -242,13 +242,33 @@
         }
 
         function updateAddressHiddenFields() {
-            provinceCodeInput.value = selectedProvince?.code ?? '';
-            wardCodeInput.value = selectedWard?.code ?? '';
+            const provinceCode = selectedProvince?.code;
+
+            provinceCodeInput.value = provinceCode
+                ? String(provinceCode).padStart(2, '0')
+                : '';
+
+            wardCodeInput.value = selectedWard?.code
+                ? String(selectedWard.code).padStart(5, '0')
+                : '';
 
             provinceNameInput.value = selectedProvince?.name ?? '';
             wardNameInput.value = selectedWard?.name ?? '';
         }
+        function notifyCheckoutAddressChanged() {
+            const isCheckout = container === document
+                ? !!document.querySelector('#checkoutForm')
+                : !!container.closest?.('#checkoutForm');
 
+            if (!isCheckout) return;
+
+            document.dispatchEvent(new CustomEvent('checkout:address-changed', {
+                detail: {
+                    provinceCode: provinceCodeInput.value,
+                    wardCode: wardCodeInput.value
+                }
+            }));
+        }
         function resetWard() {
             selectedWard = null;
 
@@ -384,18 +404,25 @@
         }
 
         function selectProvince(province) {
-            selectedProvince = province;
+            const previousProvinceCode = selectedProvince?.code;
 
+            selectedProvince = province;
             provinceSearch.value = province.name;
 
-            // Tỉnh thay đổi thì phải xóa phường cũ.
+            // Tỉnh thay đổi thì xóa phường cũ.
             resetWard();
 
+            // Cập nhật hidden inputs trước khi tính phí.
             updateAddressHiddenFields();
 
             closeDropdown(provinceDropdown, provinceSearch);
 
-            // Tải trước danh sách phường để người dùng chọn tiếp.
+            // Chỉ tính lại khi mã tỉnh thực sự thay đổi.
+            if (previousProvinceCode !== province.code) {
+                notifyCheckoutAddressChanged();
+            }
+
+            // Tải danh sách phường để người dùng chọn tiếp.
             openWardDropdown();
         }
 
@@ -658,6 +685,8 @@
 
                 updateAddressHiddenFields();
                 closeAll();
+
+                notifyCheckoutAddressChanged();
 
                 return true;
 

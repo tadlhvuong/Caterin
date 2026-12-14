@@ -34,6 +34,13 @@ namespace Shared.Configurations.Order
 
             builder.Property(x => x.TotalAmount).HasPrecision(18, 2).IsRequired();
 
+            builder.Property(x => x.ShippingDiscount)
+                .HasPrecision(18, 2)
+                .IsRequired();
+
+            builder.Property(x => x.FinalShippingAmount)
+                .HasPrecision(18, 2)
+                .IsRequired();
             builder.Property(x => x.Note).HasMaxLength(1000).IsRequired(false);
 
             builder.Property(x => x.CreatedAt).HasColumnType("timestamp with time zone").IsRequired();

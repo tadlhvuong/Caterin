@@ -53,6 +53,7 @@ namespace Website.Controllers
                     .Select(x => new CheckoutShippingMethodViewModel
                     {
                         Id = x.Id,
+                        Code = x.Code,
                         Name = x.Name,
                         Description = x.Description
                     })

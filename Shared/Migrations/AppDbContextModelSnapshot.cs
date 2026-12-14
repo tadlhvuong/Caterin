@@ -2807,6 +2807,10 @@ namespace Shared.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<decimal>("FinalShippingAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
@@ -2823,6 +2827,10 @@ namespace Shared.Migrations
                         .HasColumnType("integer");
 
                     b.Property<decimal>("ShippingAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("ShippingDiscount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
@@ -2899,6 +2907,10 @@ namespace Shared.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("ProvinceCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("ReceiverName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2908,6 +2920,10 @@ namespace Shared.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<string>("WardCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.HasKey("Id");
 
@@ -4162,6 +4178,102 @@ namespace Shared.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Shipping.ShippingRate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Fee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("FromWeightGram")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ShippingMethodId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ShippingZoneId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ToWeightGram")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ShippingMethodId");
+
+                    b.HasIndex("ShippingZoneId", "ShippingMethodId", "FromWeightGram", "ToWeightGram")
+                        .IsUnique();
+
+                    b.ToTable("ShippingRates", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ShippingRates_Fee", "\"Fee\" >= 0");
+
+                            t.HasCheckConstraint("CK_ShippingRates_WeightRange", "\"FromWeightGram\" >= 0 AND \"ToWeightGram\" >= \"FromWeightGram\"");
+                        });
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Shipping.ShippingZone", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("ShippingZones", (string)null);
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Shipping.ShippingZoneProvince", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ProvinceCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("ShippingZoneId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProvinceCode")
+                        .IsUnique();
+
+                    b.HasIndex("ShippingZoneId");
+
+                    b.ToTable("ShippingZoneProvinces", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Wishlist.Wishlist", b =>
                 {
                     b.Property<int>("Id")
@@ -5287,6 +5399,36 @@ namespace Shared.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Shared.Data.Entities.Shipping.ShippingRate", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Shipping.ShippingMethod", "ShippingMethod")
+                        .WithMany("ShippingRates")
+                        .HasForeignKey("ShippingMethodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Shared.Data.Entities.Shipping.ShippingZone", "ShippingZone")
+                        .WithMany("Rates")
+                        .HasForeignKey("ShippingZoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ShippingMethod");
+
+                    b.Navigation("ShippingZone");
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Shipping.ShippingZoneProvince", b =>
+                {
+                    b.HasOne("Shared.Data.Entities.Shipping.ShippingZone", "ShippingZone")
+                        .WithMany("Provinces")
+                        .HasForeignKey("ShippingZoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ShippingZone");
+                });
+
             modelBuilder.Entity("Shared.Data.Entities.Wishlist.Wishlist", b =>
                 {
                     b.HasOne("Shared.Data.Entities.Identity.AppUser", "User")
@@ -5575,6 +5717,18 @@ namespace Shared.Migrations
             modelBuilder.Entity("Shared.Data.Entities.Review.ProductReview", b =>
                 {
                     b.Navigation("Images");
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Shipping.ShippingMethod", b =>
+                {
+                    b.Navigation("ShippingRates");
+                });
+
+            modelBuilder.Entity("Shared.Data.Entities.Shipping.ShippingZone", b =>
+                {
+                    b.Navigation("Provinces");
+
+                    b.Navigation("Rates");
                 });
 
             modelBuilder.Entity("Shared.Data.Entities.Wishlist.Wishlist", b =>

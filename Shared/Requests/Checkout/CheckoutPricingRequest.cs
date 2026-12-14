@@ -10,7 +10,10 @@ namespace Shared.Requests.Checkout
     {
         public int? ShippingMethodId { get; set; }
 
+        public string? ProvinceCode { get; set; }
+
         public string? CouponCode { get; set; }
+
         public List<CheckoutPricingItemRequest> Items { get; set; } = [];
     }
 }

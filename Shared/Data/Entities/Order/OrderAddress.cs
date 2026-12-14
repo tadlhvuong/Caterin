@@ -20,6 +20,7 @@ namespace Shared.Data.Entities.Order
 
         [StringLength(256)]
         public string? NotificationEmail { get; set; }
+        public string? ProvinceCode { get; set; }
         [Required]
         [MaxLength(100)]
         public string Province { get; set; } = null!;
@@ -27,6 +28,7 @@ namespace Shared.Data.Entities.Order
         [MaxLength(100)]
         public string? District { get; set; }
 
+        public string? WardCode { get; set; }
         [Required]
         [MaxLength(100)]
         public string Ward { get; set; } = null!;

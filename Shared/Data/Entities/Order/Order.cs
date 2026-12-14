@@ -40,7 +40,8 @@ namespace Shared.Data.Entities.Order
 
         [MaxLength(1000)]
         public string? Note { get; set; }
-
+        public decimal ShippingDiscount { get; set; }
+        public decimal FinalShippingAmount { get; set; }
         [Required]
         public DateTime CreatedAt { get; set; }
 

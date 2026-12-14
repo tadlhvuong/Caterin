@@ -35,5 +35,7 @@ namespace Shared.Data.Entities.Shipping
         public int DisplayOrder { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public ICollection<ShippingRate> ShippingRates { get; set; }
+    = new List<ShippingRate>();
     }
 }

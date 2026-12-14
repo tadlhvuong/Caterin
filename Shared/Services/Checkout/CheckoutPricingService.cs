@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Shared.Common;
 using Shared.Constants.Core;
 using Shared.Data.Context;
@@ -20,10 +21,12 @@ namespace Shared.Services.Checkout
     public class CheckoutPricingService : ICheckoutPricingService
     {
         private readonly AppDbContext _context;
+        private readonly ILogger<ICheckoutPricingService> _logger;
 
-        public CheckoutPricingService(AppDbContext context)
+        public CheckoutPricingService(AppDbContext context, ILogger<ICheckoutPricingService> logger)
         {
             _context = context;
+            _logger = logger;
         }
 
         public async Task<ServiceResult<CheckoutPricingResponse>> CalculateAsync(
@@ -417,40 +420,94 @@ namespace Shared.Services.Checkout
                 response.Subtotal += originalPrice * item.Quantity;
                 response.FlashSaleDiscount += flashSaleDiscount;
             }
+            // 9. Lấy khối lượng các biến thể.
+            var weightResult = await GetVariantWeightsAsync(
+                variantIds,
+                cancellationToken);
 
-            // 9. Lấy phương thức vận chuyển.
-            var shippingMethodQuery = _context.ShippingMethods
-                .AsNoTracking()
-                .Where(x => x.IsActive);
+            if (!weightResult.Succeeded)
+            {
+                response.CanCheckout = false;
+                response.Warnings.Add(weightResult.Message);
 
+                return ServiceResult<CheckoutPricingResponse>.Success(response);
+            }
+
+            var variantWeights = weightResult.Data;
+            response.TotalWeightGram = cartItems.Sum(item => (long)variantWeights[item.ProductVariantId] * item.Quantity);
+            // 10. Lấy phương thức vận chuyển.
             var shippingMethod = request.ShippingMethodId.HasValue
-                ? await shippingMethodQuery.FirstOrDefaultAsync(
-                    x => x.Id == request.ShippingMethodId.Value,
-                    cancellationToken)
-                : await shippingMethodQuery
-                    .OrderBy(x => x.DisplayOrder)
-                    .ThenBy(x => x.Id)
-                    .FirstOrDefaultAsync(cancellationToken);
+     ? await _context.ShippingMethods
+         .AsNoTracking()
+         .FirstOrDefaultAsync(
+             x => x.Id == request.ShippingMethodId.Value && x.IsActive,
+             cancellationToken)
+     : await _context.ShippingMethods
+         .AsNoTracking()
+         .FirstOrDefaultAsync(
+             x => x.Code == "STANDARD" && x.IsActive,
+             cancellationToken);
 
             if (shippingMethod == null)
             {
                 response.CanCheckout = false;
-
                 response.Warnings.Add(
                     "Không tìm thấy phương thức vận chuyển phù hợp.");
-            }
-            else
-            {
-                response.ShippingMethodId = shippingMethod.Id;
-                response.ShippingMethodName = shippingMethod.Name;
-                response.EstimatedMinDays = shippingMethod.EstimatedMinDays;
-                response.EstimatedMaxDays = shippingMethod.EstimatedMaxDays;
-                response.ShippingFee = shippingMethod.ShippingFee;
+
+                return ServiceResult<CheckoutPricingResponse>.Success(response);
             }
 
+            // Kiểm tra EXPRESS có áp dụng cho tỉnh nhận hàng không.
+            if (shippingMethod.Code == "EXPRESS")
+            {
+                var provinceCode = request.ProvinceCode?.Trim();
+
+                var isExpressAvailable = !string.IsNullOrWhiteSpace(provinceCode)
+                    && await (
+                        from mapping in _context.ShippingZoneProvinces
+                        join rate in _context.ShippingRates
+                            on mapping.ShippingZoneId equals rate.ShippingZoneId
+                        where mapping.ProvinceCode == provinceCode
+                              && rate.ShippingMethodId == shippingMethod.Id
+                        select mapping.Id
+                    ).AnyAsync(cancellationToken);
+
+                if (!isExpressAvailable)
+                {
+                    response.CanCheckout = false;
+                    response.Warnings.Add(
+                        "Giao hàng nhanh hiện không áp dụng cho địa chỉ này. Vui lòng chọn giao hàng tiêu chuẩn.");
+
+                    return ServiceResult<CheckoutPricingResponse>.Success(response);
+                }
+            }
+            // 11. Tính phí vận chuyển theo khu vực và khối lượng.
+            var shippingResult = await CalculateShippingFeeAsync(
+     request.ProvinceCode,
+     shippingMethod.Id,
+     variantWeights,
+     cartItems,
+     cancellationToken);
+
+            if (!shippingResult.Succeeded)
+            {
+                response.CanCheckout = false;
+                response.Warnings.Add(shippingResult.Message);
+
+                return ServiceResult<CheckoutPricingResponse>.Success(response);
+            }
+
+            response.ShippingFee = shippingResult.Data;
             response.FinalShippingFee = response.ShippingFee;
 
-            // 10. Áp dụng Promotion trước Coupon.
+            
+
+            response.ShippingMethodId = shippingMethod.Id;
+            response.ShippingMethodName = shippingMethod.Name;
+            response.EstimatedMinDays = shippingMethod.EstimatedMinDays;
+            response.EstimatedMaxDays = shippingMethod.EstimatedMaxDays;
+
+            // 12. Áp dụng Promotion trước Coupon.
             var promotionResult = await ApplyPromotionsAsync(
                 userId,
                 response,
@@ -458,21 +515,17 @@ namespace Shared.Services.Checkout
                 cancellationToken);
 
             response.PromotionDiscount = promotionResult.ProductDiscount;
-
-            response.PromotionShippingDiscount =
-                promotionResult.ShippingDiscount;
+            response.PromotionShippingDiscount = promotionResult.ShippingDiscount;
 
             response.AppliedDiscounts.AddRange(
                 promotionResult.AppliedDiscounts);
-            var remainingShippingFee = Math.Max(
-    0m,
-    response.ShippingFee - promotionResult.ShippingDiscount);
-            // 11. Áp dụng Coupon sau Promotion.
+
+            // 13. Áp dụng Coupon sau Promotion.
             var couponResult = await ApplyCouponAsync(
                 userId,
                 request.CouponCode,
                 response,
-                 remainingShippingFee,
+                response.ShippingFee,
                 promotionResult.HasAppliedPromotion,
                 promotionResult.AllowsCouponCombination,
                 cancellationToken);
@@ -482,12 +535,12 @@ namespace Shared.Services.Checkout
             response.AppliedDiscounts.AddRange(
                 couponResult.AppliedDiscounts);
 
-            // Giá trị quà tặng chỉ để hiển thị, không phải khoản giảm tiền.
+            // 14. Tổng hợp giá trị quà tặng.
             response.GiftValue = response.Items
                 .Where(x => x.IsGift)
                 .Sum(x => x.GiftValue);
 
-            // 12. Tổng hợp giảm giá vận chuyển.
+            // 15. Tổng hợp giảm giá vận chuyển.
             response.ShippingDiscount = Math.Min(
                 response.ShippingFee,
                 promotionResult.ShippingDiscount +
@@ -497,7 +550,7 @@ namespace Shared.Services.Checkout
                 0m,
                 response.ShippingFee - response.ShippingDiscount);
 
-            // 13. Tổng hợp số tiền cuối cùng.
+            // 16. Tổng hợp số tiền cuối cùng.
             response.TotalDiscount =
                 response.FlashSaleDiscount +
                 response.PromotionDiscount +
@@ -509,6 +562,155 @@ namespace Shared.Services.Checkout
                 response.FinalShippingFee;
 
             return ServiceResult<CheckoutPricingResponse>.Success(response);
+        }
+        private async Task<ServiceResult<Dictionary<int, int>>> GetVariantWeightsAsync(
+    List<int> variantIds,
+    CancellationToken cancellationToken = default)
+        {
+            if (variantIds == null || variantIds.Count == 0)
+            {
+                return ServiceResult<Dictionary<int, int>>.Fail(
+                    "Không tìm thấy sản phẩm cần tính khối lượng.");
+            }
+
+            var weightAttributes = await _context.VariantAttributes
+                .AsNoTracking()
+                .Where(x =>
+                    variantIds.Contains(x.ProductVariantId) &&
+                    x.AttributeValue.Attribute.Code == "weight" &&
+                    !x.AttributeValue.Attribute.IsDeleted)
+                .Select(x => new
+                {
+                    x.ProductVariantId,
+                    x.AttributeValue.Value
+                })
+                .ToListAsync(cancellationToken);
+
+            var weights = new Dictionary<int, int>();
+
+            foreach (var variantId in variantIds.Distinct())
+            {
+                var values = weightAttributes
+                    .Where(x => x.ProductVariantId == variantId)
+                    .ToList();
+
+                if (values.Count != 1)
+                {
+                    return ServiceResult<Dictionary<int, int>>.Fail(
+                        values.Count == 0
+                            ? $"Biến thể {variantId} chưa được khai báo khối lượng."
+                            : $"Biến thể {variantId} có nhiều giá trị khối lượng.");
+                }
+
+                if (!int.TryParse(values[0].Value, out var weight) || weight <= 0)
+                {
+                    return ServiceResult<Dictionary<int, int>>.Fail(
+                        $"Khối lượng của biến thể {variantId} không hợp lệ.");
+                }
+
+                weights.Add(variantId, weight);
+            }
+
+            return ServiceResult<Dictionary<int, int>>.Success(weights);
+        }
+        private async Task<ServiceResult<decimal>> CalculateShippingFeeAsync(
+    string? provinceCode, int shippingMethodId,
+    Dictionary<int, int> variantWeights,
+    List<CheckoutPricingItemRequest> cartItems,
+    CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(provinceCode))
+            {
+                return ServiceResult<decimal>.Fail(
+                    "Vui lòng chọn tỉnh/thành phố giao hàng.");
+            }
+            provinceCode = provinceCode.Trim().PadLeft(2, '0');
+            if (cartItems == null || cartItems.Count == 0)
+            {
+                return ServiceResult<decimal>.Fail(
+                    "Không có sản phẩm để tính phí vận chuyển.");
+            }
+
+            if (variantWeights == null || variantWeights.Count == 0)
+            {
+                return ServiceResult<decimal>.Fail(
+                    "Không xác định được khối lượng sản phẩm.");
+            }
+
+            long totalWeight = 0;
+
+            foreach (var item in cartItems)
+            {
+                if (!variantWeights.TryGetValue(item.ProductVariantId, out var weight)
+                    || weight <= 0)
+                {
+                    return ServiceResult<decimal>.Fail(
+                        $"Không xác định được khối lượng biến thể {item.ProductVariantId}.");
+                }
+
+                if (item.Quantity <= 0)
+                {
+                    return ServiceResult<decimal>.Fail(
+                        "Số lượng sản phẩm không hợp lệ.");
+                }
+
+                totalWeight += (long)weight * item.Quantity;
+            }
+
+            if (totalWeight <= 0)
+            {
+                return ServiceResult<decimal>.Fail(
+                    "Không xác định được khối lượng đơn hàng.");
+            }
+
+            if (totalWeight > 10000)
+            {
+                return ServiceResult<decimal>.Fail(
+                    "Đơn hàng vượt quá khối lượng vận chuyển tối đa 10kg.");
+            }
+
+            var zone = await _context.ShippingZoneProvinces
+                .AsNoTracking()
+                .Where(x =>
+                    x.ProvinceCode == provinceCode &&
+                    x.ShippingZone.IsActive)
+                .Select(x => x.ShippingZone)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (zone == null)
+            {
+                return ServiceResult<decimal>.Fail(
+                    "Hiện chưa hỗ trợ giao hàng đến địa chỉ này.");
+            }
+            _logger.LogInformation(
+    "Shipping: ProvinceCode={ProvinceCode}, ZoneId={ZoneId}, ZoneCode={ZoneCode}, TotalWeight={TotalWeight}",
+    provinceCode,
+    zone.Id,
+    zone.Code,
+    totalWeight);
+            var fee = await _context.ShippingRates
+    .AsNoTracking()
+    .Where(x =>
+        x.ShippingZoneId == zone.Id &&
+        x.ShippingMethodId == shippingMethodId &&
+        totalWeight >= x.FromWeightGram &&
+        totalWeight <= x.ToWeightGram)
+    .Select(x => (decimal?)x.Fee)
+    .FirstOrDefaultAsync(cancellationToken);
+
+            if (!fee.HasValue)
+            {
+                return ServiceResult<decimal>.Fail(
+                    "Không tìm thấy mức phí vận chuyển phù hợp.");
+            }
+            _logger.LogInformation(
+    "Shipping rate: ZoneId={ZoneId}, FromWeight={FromWeight}, ToWeight={ToWeight}, Fee={Fee}",
+    zone.Id,
+    0,
+    totalWeight,
+    fee);
+
+            return ServiceResult<decimal>.Success(fee.Value);
         }
 
         private async Task<List<CheckoutPricingItemRequest>>

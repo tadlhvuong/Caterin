@@ -123,6 +123,9 @@ namespace Shared.Data.Context
         public DbSet<ReturnRequestItem> ReturnRequestItems { get; set; }
 
         public DbSet<ShippingAddress> ShippingAddresses { get; set; }
+        public DbSet<ShippingZone> ShippingZones { get; set; }
+        public DbSet<ShippingZoneProvince> ShippingZoneProvinces { get; set; }
+        public DbSet<ShippingRate> ShippingRates { get; set; }
 
 
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)

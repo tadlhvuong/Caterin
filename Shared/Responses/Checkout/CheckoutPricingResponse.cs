@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Shared.Requests.Checkout;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -43,5 +44,10 @@ namespace Shared.Responses.Checkout
         public int? EstimatedMaxDays { get; set; }
         public decimal PromotionShippingDiscount { get; set; }
         public decimal GiftValue { get; set; }
+
+        public string? ProvinceCode { get; set; }
+
+        public string? CouponCode { get; set; }
+        public long TotalWeightGram { get; set; }
     }
 }

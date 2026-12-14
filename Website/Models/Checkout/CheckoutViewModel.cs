@@ -1,4 +1,6 @@
-﻿namespace Website.Models.Checkout
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace Website.Models.Checkout
 {
     public class CheckoutViewModel
     {
@@ -15,6 +17,48 @@
         public int? ShippingMethodId { get; set; }
 
         public int PaymentMethodId { get; set; }
+
+        // Thông tin tài khoản
+        public bool IsAuthenticated { get; set; }
+
+        // Địa chỉ đang được chọn
+        public int? SelectedShippingAddressId { get; set; }
+
+        // Danh sách địa chỉ đã lưu
+        public List<CheckoutSavedAddressViewModel> SavedAddresses { get; set; } = [];
+
+        // Tùy chọn lưu địa chỉ
+        public bool SaveShippingAddress { get; set; }
+
+        public bool SetAsDefaultAddress { get; set; }
+
+        public string? ShippingAddressName { get; set; }
+
+        // Chỉ cập nhật sổ địa chỉ khi khách đồng ý
+        public bool UpdateSavedShippingAddress { get; set; }
+        public bool ShippingAddressEdited { get; set; }
+    }
+    public class CheckoutSavedAddressViewModel
+    {
+        public int Id { get; set; }
+
+        public string? AddressName { get; set; }
+
+        public string RecipientName { get; set; } = string.Empty;
+
+        public string Phone { get; set; } = string.Empty;
+
+        public string ProvinceCode { get; set; } = string.Empty;
+
+        public string WardCode { get; set; } = string.Empty;
+
+        public string Province { get; set; } = string.Empty;
+
+        public string Ward { get; set; } = string.Empty;
+
+        public string AddressLine { get; set; } = string.Empty;
+
+        public bool IsDefault { get; set; }
     }
     public class PaymentMethodViewModel
     {
@@ -25,29 +69,32 @@
     }
     public class CheckoutAddressViewModel
     {
-        public string FirstName { get; set; } = string.Empty;
+        [Required(ErrorMessage = "Vui lòng nhập họ tên người nhận.")]
+        [StringLength(150)]
+        public string RecipientName { get; set; } = string.Empty;
 
-        public string LastName { get; set; } = string.Empty;
-
-        public string? Company { get; set; }
-
-        public string Country { get; set; } = "Vietnam";
-
-        public string Address { get; set; } = string.Empty;
-
-        public string? AddressDetail { get; set; }
-
-        public string Province { get; set; } = string.Empty;
-        public string Ward { get; set; } = string.Empty;
-        public string ProvinceCode { get; set; } = string.Empty;
-
-        public string WardCode { get; set; } = string.Empty;
-
+        [Required(ErrorMessage = "Vui lòng nhập số điện thoại.")]
         public string Phone { get; set; } = string.Empty;
 
-        public string Email { get; set; } = string.Empty;
+        [EmailAddress]
+        [StringLength(256)]
+        public string? NotificationEmail { get; set; }
 
-        public string? OrderNotes { get; set; }
+        [Required(ErrorMessage = "Vui lòng chọn tỉnh/thành phố.")]
+        public string ProvinceCode { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Vui lòng chọn phường/xã.")]
+        public string WardCode { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Vui lòng chọn tỉnh/thành phố.")]
+        public string Province { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Vui lòng chọn phường/xã.")]
+        public string Ward { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Vui lòng nhập địa chỉ.")]
+        [StringLength(255)]
+        public string AddressLine { get; set; } = string.Empty;
     }
 
     public class CheckoutShippingMethodViewModel

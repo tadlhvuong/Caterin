@@ -1,8 +1,10 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Shared.Constants.Core;
 using Shared.Data.Context;
+using Shared.DTOs.Payment;
 using Shared.Interfaces.Checkout;
 using Shared.Interfaces.Core;
 using Shared.Requests.Checkout;
@@ -21,22 +23,29 @@ namespace Website.Controllers
         private readonly AppDbContext _dbContext;
         private readonly ICheckoutPricingService _checkoutPricingService;
         private readonly IOrderService _orderService;
+        private readonly PaymentSettings _paymentSettings;
 
         public CheckoutController(
             AppDbContext dbContext,
             ICheckoutPricingService checkoutPricingService,
-            IOrderService orderService)
+            IOrderService orderService, IOptions<PaymentSettings> paymentOptions)
         {
             _dbContext = dbContext;
             _checkoutPricingService = checkoutPricingService;
             _orderService = orderService;
+            _paymentSettings = paymentOptions.Value;
         }
 
         [HttpGet("")]
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(
+    CancellationToken cancellationToken)
         {
+            var isAuthenticated = User.Identity?.IsAuthenticated == true;
+
             var model = new CheckoutViewModel
             {
+                IsAuthenticated = isAuthenticated,
+
                 ShippingMethods = await _dbContext.ShippingMethods
                     .AsNoTracking()
                     .Where(x => x.IsActive)
@@ -47,7 +56,7 @@ namespace Website.Controllers
                         Name = x.Name,
                         Description = x.Description
                     })
-                    .ToListAsync(),
+                    .ToListAsync(cancellationToken),
 
                 PaymentMethods = await _dbContext.PaymentMethods
                     .AsNoTracking()
@@ -60,8 +69,59 @@ namespace Website.Controllers
                         Name = x.Name,
                         Description = x.Description
                     })
-                    .ToListAsync()
+                    .ToListAsync(cancellationToken)
             };
+
+            if (isAuthenticated)
+            {
+                var userId = User.FindFirstValue(
+                    ClaimTypes.NameIdentifier);
+
+                if (!string.IsNullOrWhiteSpace(userId))
+                {
+                    model.SavedAddresses = await _dbContext.ShippingAddresses
+                        .AsNoTracking()
+                        .Where(x => x.UserId == userId)
+                        .OrderByDescending(x => x.IsDefault)
+                        .ThenByDescending(x => x.CreatedAt)
+                        .Select(x => new CheckoutSavedAddressViewModel
+                        {
+                            Id = x.Id,
+                            RecipientName = x.RecipientName,
+                            Phone = x.Phone,
+                            AddressLine = x.AddressLine,
+                            ProvinceCode = x.ProvinceCode,
+                            WardCode = x.WardCode,
+                            Ward = x.Ward,
+                            Province = x.Province,
+                            IsDefault = x.IsDefault
+
+                            // ProvinceCode và WardCode chưa có
+                            // trong entity ShippingAddress hiện tại.
+                        })
+                        .ToListAsync(cancellationToken);
+
+                    var selectedAddress = model.SavedAddresses
+                        .FirstOrDefault(x => x.IsDefault)
+                        ?? model.SavedAddresses.FirstOrDefault();
+
+                    if (selectedAddress != null)
+                    {
+                        model.SelectedShippingAddressId = selectedAddress.Id;
+
+                        model.ShippingAddress = new CheckoutAddressViewModel
+                        {
+                            RecipientName = selectedAddress.RecipientName,
+                            Phone = selectedAddress.Phone,
+                            AddressLine = selectedAddress.AddressLine,
+                            ProvinceCode = selectedAddress.ProvinceCode,
+                            WardCode = selectedAddress.WardCode,
+                            Ward = selectedAddress.Ward,
+                            Province = selectedAddress.Province
+                        };
+                    }
+                }
+            }
 
             return View(model);
         }
@@ -109,20 +169,18 @@ namespace Website.Controllers
                 });
             }
 
-            var firstName = address.FirstName?.Trim();
-            var lastName = address.LastName?.Trim();
+            var fullName = address.RecipientName.Trim();
             var phone = address.Phone?.Trim();
             var province = address.Province?.Trim();
             var ward = address.Ward?.Trim();
-            var streetAddress = address.Address?.Trim();
-            var addressDetail = address.AddressDetail?.Trim();
-
-            if (string.IsNullOrWhiteSpace(firstName) ||
-                string.IsNullOrWhiteSpace(lastName) ||
+            var addressLine = address.AddressLine?.Trim();
+            var addressFull = string.Join(", ",
+                new[] { addressLine, ward, province }
+                    .Where(x => !string.IsNullOrWhiteSpace(x)));
+            if (string.IsNullOrWhiteSpace(fullName) ||
                 string.IsNullOrWhiteSpace(phone) ||
                 string.IsNullOrWhiteSpace(province) ||
-                string.IsNullOrWhiteSpace(ward) ||
-                string.IsNullOrWhiteSpace(streetAddress))
+                string.IsNullOrWhiteSpace(ward))
             {
                 return BadRequest(new
                 {
@@ -130,12 +188,6 @@ namespace Website.Controllers
                     message = "Vui lòng nhập đầy đủ thông tin nhận hàng."
                 });
             }
-
-            var fullName = $"{firstName} {lastName}".Trim();
-
-            var addressLine = string.Join(", ",
-                new[] { streetAddress, addressDetail }
-                    .Where(x => !string.IsNullOrWhiteSpace(x)));
 
             // 2. Validate giỏ hàng
             if (string.IsNullOrWhiteSpace(model.CartItemsJson))
@@ -249,15 +301,16 @@ namespace Website.Controllers
                 });
             }
 
-            paymentMethodCode = paymentMethodCode.Trim().ToUpperInvariant();
+            paymentMethodCode = paymentMethodCode.Trim();
 
-            var supportedPaymentMethods = new[]
-            {
-        "COD",
-        "BANK_TRANSFER",
-        "VNPAY",
-        "MOMO"
-    };
+            var supportedPaymentMethods = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase)
+{
+    _paymentSettings.CashOnDeliveryCode.Trim(),
+    _paymentSettings.BankTransferCode.Trim(),
+    _paymentSettings.VnPayCode.Trim(),
+    _paymentSettings.MomoCode.Trim()
+};
 
             if (!supportedPaymentMethods.Contains(paymentMethodCode))
             {
@@ -281,11 +334,18 @@ namespace Website.Controllers
                 CouponCode = model.CouponCode?.Trim(),
                 Note = model.Note?.Trim(),
 
+                SelectedShippingAddressId = model.SelectedShippingAddressId,
+                UpdateSavedShippingAddress = model.UpdateSavedShippingAddress,
+
                 ShippingAddress = new CreateOrderAddressRequest
                 {
                     FullName = fullName,
                     Phone = phone,
-                    Address = addressLine,
+                    NotificationEmail = model.ShippingAddress.NotificationEmail?.Trim(),
+                    Address = addressFull,
+                    AddressLine = addressLine,
+                    ProvinceCode = model.ShippingAddress.ProvinceCode,
+                    WardCode = model.ShippingAddress.WardCode,
                     Province = province,
                     Ward = ward
                 },
@@ -328,43 +388,39 @@ namespace Website.Controllers
             // 9. Điều hướng theo mã phương thức thanh toán
             string? redirectUrl = paymentMethodCode switch
             {
-                // Thanh toán khi nhận hàng
-                "COD" => Url.Action(
-                    "Success",
-                    "Order",
-                    new
+                var code when string.Equals(
+                    code, _paymentSettings.CashOnDeliveryCode,
+                    StringComparison.OrdinalIgnoreCase)
+                    => Url.Action("Success", "Order", new
                     {
                         area = "Client",
                         orderCode
                     }),
 
-                // Chuyển khoản ngân hàng
-                "BANK_TRANSFER" => Url.Action(
-                    "Transfer",
-                    "Payment",
-                    new
+                var code when string.Equals(
+                    code, _paymentSettings.BankTransferCode,
+                    StringComparison.OrdinalIgnoreCase)
+                    => Url.Action("Transfer", "Payment", new
                     {
                         orderCode
                     }),
 
-                // Khởi tạo thanh toán VNPay
-                "VNPAY" => Url.Action(
-                    "Start",
-                    "Payment",
-                    new
+                var code when string.Equals(
+                    code, _paymentSettings.VnPayCode,
+                    StringComparison.OrdinalIgnoreCase)
+                    => Url.Action("Start", "Payment", new
                     {
                         orderCode,
-                        provider = "VNPAY"
+                        provider = _paymentSettings.VnPayCode
                     }),
 
-                // Khởi tạo thanh toán MoMo
-                "MOMO" => Url.Action(
-                    "Start",
-                    "Payment",
-                    new
+                var code when string.Equals(
+                    code, _paymentSettings.MomoCode,
+                    StringComparison.OrdinalIgnoreCase)
+                    => Url.Action("Start", "Payment", new
                     {
                         orderCode,
-                        provider = "MOMO"
+                        provider = _paymentSettings.MomoCode
                     }),
 
                 _ => null

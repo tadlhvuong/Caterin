@@ -26,7 +26,10 @@ namespace Shared.DTOs.Order
         public string? CarrierName { get; set; }
 
         public string? TrackingNumber { get; set; }
-
+        public bool CanPay { get; set; }
+        public bool CanRetryPayment { get; set; }
+        public bool IsPaymentProcessing { get; set; }
+        public bool IsPaymentPaid { get; set; }
         public DateTime? EstimatedDeliveryAt { get; set; }
 
         public OrderAddressDto? ShippingAddress { get; set; }

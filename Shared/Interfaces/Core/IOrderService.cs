@@ -58,10 +58,10 @@ namespace Shared.Interfaces.Core
     CancellationToken cancellationToken = default);
 
         Task<PaymentMethodOptionDto?> ChangePaymentMethodAsync(
-    int orderId,
-    string userId,
-    int paymentMethodId,
-    CancellationToken cancellationToken = default);
+            int orderId,
+            string userId,
+            int paymentMethodId,
+            CancellationToken cancellationToken = default);
 
         Task<ServiceResult<int>> CreateAsync(CreateOrderRequest request, CancellationToken cancellationToken = default);
 

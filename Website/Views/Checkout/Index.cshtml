@@ -4,6 +4,16 @@
     ViewData["Title"] = "Thanh toán | Caterin";
 
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var savedAddresses = Model.SavedAddresses;
+    var hasSavedAddresses = isAuthenticated
+        && savedAddresses != null
+        && savedAddresses.Any();
+
+    var selectedAddress = hasSavedAddresses
+    ? savedAddresses.FirstOrDefault(x => x.Id == Model.SelectedShippingAddressId)
+        ?? savedAddresses.FirstOrDefault(x => x.IsDefault)
+        ?? savedAddresses.FirstOrDefault()
+    : null;
 }
 
 <!-- Breadcrumb -->
@@ -75,155 +85,181 @@
                    id="shippingWardName"
                    name="ShippingAddress.Ward"
                    value="@Model.ShippingAddress.Ward" />
-
+            <input type="hidden"
+                   id="ShippingAddressEdited"
+                   name="ShippingAddressEdited"
+                   value="false" />
             <div class="grid grid-cols-1 gap-8 xl:grid-cols-12 xl:gap-10">
 
                 <!-- LEFT: SHIPPING INFORMATION -->
                 <div class="xl:col-span-7 2xl:col-span-8">
                     <div class="space-y-6">
-                        <!-- 1. SHIPPING INFORMATION -->
-                        <section class="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
 
-                            <div class="border-b border-gray-100 px-5 py-5 sm:px-7">
-                                <div class="flex items-center gap-3">
-                                    <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-[#edf7e9] text-[#1F9345]">
-                                        <i class="ph ph-map-pin-line text-2xl"></i>
+                        @if (hasSavedAddresses && selectedAddress != null)
+                        {
+                            <!-- SAVED ADDRESS DISPLAY -->
+                            <div id="checkoutSavedAddress"
+                                 class="rounded-xl border border-gray-200 bg-[#f8fbf6] p-4 sm:p-5"
+                                 data-address-id="@selectedAddress.Id">
+
+                                <div class="flex items-start justify-between gap-4">
+                                    <div class="min-w-0 flex-1">
+                                        <div class="mb-3 flex flex-wrap items-center gap-2">
+                                            <span id="checkoutAddressName"
+                                                  class="rounded-full bg-[#e8f5e5] px-3 py-1 text-xs font-semibold text-[#1F9345]">
+                                                @selectedAddress.AddressName
+                                            </span>
+
+                                            @if (selectedAddress.IsDefault)
+                                            {
+                                                <span id="checkoutAddressDefault"
+                                                      class="text-xs text-gray-500">
+                                                    Mặc định
+                                                </span>
+                                            }
+                                        </div>
+
+                                        <div class="font-semibold text-gray-900">
+                                            <span id="checkoutAddressRecipient">
+                                                @selectedAddress.RecipientName
+                                            </span>
+                                            <span class="mx-1 text-gray-300">|</span>
+                                            <span id="checkoutAddressPhone">
+                                                @selectedAddress.Phone
+                                            </span>
+                                        </div>
+
+                                        <p id="checkoutAddressFull"
+                                           class="mt-1 text-sm leading-relaxed text-gray-600">
+                                            @selectedAddress.AddressLine,
+                                            @selectedAddress.Ward,
+                                            @selectedAddress.Province
+                                        </p>
+                                    </div>
+
+                                    <button type="button"
+                                            id="changeCheckoutAddress"
+                                            class="shrink-0 text-sm font-semibold text-[#1F9345] transition hover:text-[#187b39]">
+                                        Thay đổi
+                                    </button>
+                                </div>
+                            </div>
+
+                            <input type="hidden"
+                                   id="SelectedShippingAddressId"
+                                   name="SelectedShippingAddressId"
+                                   value="@selectedAddress.Id" />
+
+                            <!-- EDIT ADDRESS BUTTON -->
+                            <button type="button"
+                                    id="editCheckoutAddress"
+                                    class="inline-flex items-center gap-2 text-sm font-semibold text-gray-600 transition hover:text-[#1F9345]">
+                                <i class="ph ph-pencil-simple"></i>
+                                Chỉnh sửa thông tin giao hàng
+                            </button>
+                        }
+
+                        <!-- ADDRESS FORM -->
+                        <div id="checkoutAddressForm"
+                             class="space-y-7 @(hasSavedAddresses ? "hidden" : "")">
+
+                            <div>
+                                <div class="mb-4 flex items-center gap-2">
+                                    <i class="ph ph-user text-lg text-[#1F9345]"></i>
+                                    <h3 class="font-semibold text-gray-900">
+                                        Thông tin người nhận
+                                    </h3>
+                                </div>
+
+                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+                                    <div class="sm:col-span-2">
+                                        <label asp-for="ShippingAddress.RecipientName"
+                                               class="mb-2 block text-sm font-medium text-gray-700">
+                                            Họ và tên người nhận <span class="text-red-500">*</span>
+                                        </label>
+
+                                        <input asp-for="ShippingAddress.RecipientName"
+                                               autocomplete="name"
+                                               placeholder="Nhập họ và tên người nhận"
+                                               required
+                                               class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
+
+                                        <span asp-validation-for="ShippingAddress.RecipientName"
+                                              class="mt-1 block text-xs text-red-500"></span>
                                     </div>
 
                                     <div>
-                                        <h2 class="text-xl font-bold text-gray-900">
-                                            Thông tin giao hàng
-                                        </h2>
+                                        <label asp-for="ShippingAddress.Phone"
+                                               class="mb-2 block text-sm font-medium text-gray-700">
+                                            Số điện thoại <span class="text-red-500">*</span>
+                                        </label>
 
-                                        <p class="mt-1 text-sm text-gray-500">
-                                            Nhập thông tin người nhận và địa chỉ giao hàng.
-                                        </p>
+                                        <input asp-for="ShippingAddress.Phone"
+                                               type="tel"
+                                               autocomplete="tel"
+                                               placeholder="Ví dụ: 0901234567"
+                                               required
+                                               class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
+
+                                        <span asp-validation-for="ShippingAddress.Phone"
+                                              class="mt-1 block text-xs text-red-500"></span>
+                                    </div>
+
+                                    <div>
+                                        <label asp-for="ShippingAddress.NotificationEmail"
+                                               class="mb-2 block text-sm font-medium text-gray-700">
+                                            Email nhận thông báo
+                                            <span class="font-normal text-gray-400">(Không bắt buộc)</span>
+                                        </label>
+
+                                        <input asp-for="ShippingAddress.NotificationEmail"
+                                               type="email"
+                                               autocomplete="email"
+                                               placeholder="example@email.com"
+                                               class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
+
+                                        <span asp-validation-for="ShippingAddress.NotificationEmail"
+                                              class="mt-1 block text-xs text-red-500"></span>
                                     </div>
                                 </div>
                             </div>
 
-                            <div class="space-y-7 p-5 sm:p-7">
+                            <div class="border-t border-gray-100"></div>
 
-                                <!-- Contact information -->
-                                <div>
-                                    <div class="mb-4 flex items-center gap-2">
-                                        <i class="ph ph-user text-lg text-[#1F9345]"></i>
-
-                                        <h3 class="font-semibold text-gray-900">
-                                            Thông tin người nhận
-                                        </h3>
-                                    </div>
-
-                                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-
-                                        <div>
-                                            <label asp-for="ShippingAddress.FirstName"
-                                                    class="mb-2 block text-sm font-medium text-gray-700">
-                                                Họ <span class="text-red-500">*</span>
-                                            </label>
-
-                                            <input asp-for="ShippingAddress.FirstName"
-                                                    autocomplete="given-name"
-                                                    placeholder="Nhập họ"
-                                                    class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
-
-                                            <span asp-validation-for="ShippingAddress.FirstName"
-                                                    class="mt-1 block text-xs text-red-500"></span>
-                                        </div>
-
-                                        <div>
-                                            <label asp-for="ShippingAddress.LastName"
-                                                    class="mb-2 block text-sm font-medium text-gray-700">
-                                                Tên <span class="text-red-500">*</span>
-                                            </label>
-
-                                            <input asp-for="ShippingAddress.LastName"
-                                                    autocomplete="family-name"
-                                                    placeholder="Nhập tên"
-                                                    class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
-
-                                            <span asp-validation-for="ShippingAddress.LastName"
-                                                    class="mt-1 block text-xs text-red-500"></span>
-                                        </div>
-
-                                        <div>
-                                            <label asp-for="ShippingAddress.Phone"
-                                                    class="mb-2 block text-sm font-medium text-gray-700">
-                                                Số điện thoại <span class="text-red-500">*</span>
-                                            </label>
-
-                                            <input asp-for="ShippingAddress.Phone"
-                                                    type="tel"
-                                                    autocomplete="tel"
-                                                    placeholder="Ví dụ: 0901234567"
-                                                    class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
-
-                                            <span asp-validation-for="ShippingAddress.Phone"
-                                                    class="mt-1 block text-xs text-red-500"></span>
-                                        </div>
-
-                                        <div>
-                                            <label asp-for="ShippingAddress.Email"
-                                                    class="mb-2 block text-sm font-medium text-gray-700">
-                                                Email
-                                            </label>
-
-                                            <input asp-for="ShippingAddress.Email"
-                                                    type="email"
-                                                    autocomplete="email"
-                                                    placeholder="example@email.com"
-                                                    class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
-
-                                            <span asp-validation-for="ShippingAddress.Email"
-                                                    class="mt-1 block text-xs text-red-500"></span>
-                                        </div>
-
-                                        <div class="sm:col-span-2">
-                                            <label asp-for="ShippingAddress.Company"
-                                                    class="mb-2 block text-sm font-medium text-gray-700">
-                                                Công ty
-                                                <span class="font-normal text-gray-400">(Không bắt buộc)</span>
-                                            </label>
-
-                                            <input asp-for="ShippingAddress.Company"
-                                                    autocomplete="organization"
-                                                    placeholder="Tên công ty nếu có"
-                                                    class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
-                                        </div>
-
-                                    </div>
+                            <div>
+                                <div class="mb-4 flex items-center gap-2">
+                                    <i class="ph ph-map-pin text-lg text-[#1F9345]"></i>
+                                    <h3 class="font-semibold text-gray-900">
+                                        Địa chỉ giao hàng
+                                    </h3>
                                 </div>
-
-                                <div class="border-t border-gray-100"></div>
-
-                                <!-- Address information -->
 
                                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 
                                     <!-- Province -->
                                     <div class="relative">
                                         <label for="shippingProvinceSearch"
-                                                class="mb-2 block text-sm font-medium text-gray-700">
+                                               class="mb-2 block text-sm font-medium text-gray-700">
                                             Tỉnh/Thành phố <span class="text-red-500">*</span>
                                         </label>
 
                                         <div class="relative">
                                             <input type="text"
-                                                    id="shippingProvinceSearch"
-                                                    autocomplete="off"
-                                                    placeholder="Chọn tỉnh/thành phố"
-                                                    role="combobox"
-                                                    aria-expanded="false"
-                                                    aria-controls="shippingProvinceOptions"
-                                                    aria-autocomplete="list"
-                                                    class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 pr-10 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
+                                                   id="shippingProvinceSearch"
+                                                   autocomplete="off"
+                                                   placeholder="Chọn tỉnh/thành phố"
+                                                   role="combobox"
+                                                   aria-expanded="false"
+                                                   aria-controls="shippingProvinceOptions"
+                                                   aria-autocomplete="list"
+                                                   class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 pr-10 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
 
                                             <i class="ph ph-caret-down pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
                                         </div>
 
                                         <div id="shippingProvinceDropdown"
-                                                class="absolute left-0 right-0 z-40 mt-2 hidden overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
-
+                                             class="absolute left-0 right-0 z-40 mt-2 hidden overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
                                             <div class="border-b border-gray-100 px-4 py-3">
                                                 <p class="text-xs font-medium text-gray-500">
                                                     Tìm tỉnh/thành phố
@@ -231,8 +267,8 @@
                                             </div>
 
                                             <div id="shippingProvinceOptions"
-                                                    role="listbox"
-                                                    class="max-h-60 overflow-y-auto p-2">
+                                                 role="listbox"
+                                                 class="max-h-60 overflow-y-auto p-2">
                                             </div>
                                         </div>
                                     </div>
@@ -240,28 +276,27 @@
                                     <!-- Ward -->
                                     <div class="relative">
                                         <label for="shippingWardSearch"
-                                                class="mb-2 block text-sm font-medium text-gray-700">
+                                               class="mb-2 block text-sm font-medium text-gray-700">
                                             Phường/Xã <span class="text-red-500">*</span>
                                         </label>
 
                                         <div class="relative">
                                             <input type="text"
-                                                    id="shippingWardSearch"
-                                                    autocomplete="off"
-                                                    placeholder="Chọn phường/xã"
-                                                    role="combobox"
-                                                    aria-expanded="false"
-                                                    aria-controls="shippingWardOptions"
-                                                    aria-autocomplete="list"
-                                                    disabled
-                                                    class="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 pr-10 text-sm text-gray-500 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10 disabled:cursor-not-allowed disabled:opacity-70" />
+                                                   id="shippingWardSearch"
+                                                   autocomplete="off"
+                                                   placeholder="Chọn phường/xã"
+                                                   role="combobox"
+                                                   aria-expanded="false"
+                                                   aria-controls="shippingWardOptions"
+                                                   aria-autocomplete="list"
+                                                   disabled
+                                                   class="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 pr-10 text-sm text-gray-500 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10 disabled:cursor-not-allowed disabled:opacity-70" />
 
                                             <i class="ph ph-caret-down pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
                                         </div>
 
                                         <div id="shippingWardDropdown"
-                                                class="absolute left-0 right-0 z-40 mt-2 hidden overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
-
+                                             class="absolute left-0 right-0 z-40 mt-2 hidden overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
                                             <div class="border-b border-gray-100 px-4 py-3">
                                                 <p class="text-xs font-medium text-gray-500">
                                                     Tìm phường/xã
@@ -269,62 +304,170 @@
                                             </div>
 
                                             <div id="shippingWardOptions"
-                                                    role="listbox"
-                                                    class="max-h-60 overflow-y-auto p-2">
+                                                 role="listbox"
+                                                 class="max-h-60 overflow-y-auto p-2">
                                             </div>
                                         </div>
                                     </div>
-                                    <!-- Address -->
-                                    <div>
-                                        <label for="shippingAddress"
+
+                                    <!-- Address line -->
+                                    <div class="sm:col-span-2">
+                                        <label asp-for="ShippingAddress.AddressLine"
                                                class="mb-2 block text-sm font-medium text-gray-700">
                                             Địa chỉ đường, số nhà <span class="text-red-500">*</span>
                                         </label>
 
-                                        <input type="text"
+                                        <input asp-for="ShippingAddress.AddressLine"
                                                id="shippingAddress"
-                                               name="ShippingAddress.Address"
                                                autocomplete="street-address"
                                                required
-                                               placeholder="Số nhà, tên đường..."
-                                               class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
+                                               placeholder="Số nhà, tên đường, tòa nhà, căn hộ..."
+                                               class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
+
+                                        <span asp-validation-for="ShippingAddress.AddressLine"
+                                              class="mt-1 block text-xs text-red-500"></span>
                                     </div>
-
-                                    <!-- Address Detail -->
-                                    <div>
-                                        <label for="shippingAddressDetail"
-                                               class="mb-2 block text-sm font-medium text-gray-700">
-                                            Địa chỉ bổ sung
-                                            <span class="font-normal text-gray-400">(Không bắt buộc)</span>
-                                        </label>
-
-                                        <input type="text"
-                                               id="shippingAddressDetail"
-                                               name="ShippingAddress.AddressDetail"
-                                               placeholder="Tòa nhà, căn hộ, tầng..."
-                                               class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10" />
-                                    </div>
-                                </div>
-
-                                <div class="border-t border-gray-100"></div>
-
-                                <!-- Order note -->
-                                <div>
-                                    <label for="Note"
-                                           class="mb-2 block text-sm font-semibold text-gray-700">
-                                        Ghi chú đơn hàng
-                                        <span class="font-normal text-gray-400">(Không bắt buộc)</span>
-                                    </label>
-
-                                    <textarea id="Note"
-                                              name="Note"
-                                              rows="3"
-                                              maxlength="1000"
-                                              placeholder="Ví dụ: Giao hàng giờ hành chính, gọi trước khi giao..."
-                                              class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10"></textarea>
                                 </div>
                             </div>
-                        </section>
+
+                            @if (hasSavedAddresses)
+                            {
+                                <div class="rounded-xl bg-gray-50 p-4">
+                                    <label class="flex cursor-pointer items-start gap-3">
+                                        <input type="checkbox"
+                                               id="UpdateSavedShippingAddress"
+                                               name="UpdateSavedShippingAddress"
+                                               value="true"
+                                               class="mt-0.5 h-4 w-4 accent-[#1F9345]" />
+
+                                        <span>
+                                            <span class="block text-sm font-medium text-gray-800">
+                                                Lưu thay đổi vào sổ địa chỉ
+                                            </span>
+                                            <span class="mt-1 block text-xs text-gray-500">
+                                                Nếu không chọn, thông tin chỉ được sử dụng cho đơn hàng hiện tại.
+                                            </span>
+                                        </span>
+                                    </label>
+                                </div>
+                            }
+
+                            @if (hasSavedAddresses)
+                            {
+                                <div class="flex justify-end gap-3">
+                                    <button type="button"
+                                            id="cancelEditCheckoutAddress"
+                                            class="rounded-xl border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-600 transition hover:bg-gray-50">
+                                        Hủy
+                                    </button>
+
+                                    <button type="button"
+                                            id="applyEditCheckoutAddress"
+                                            class="rounded-xl bg-[#1F9345] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#187b39]">
+                                        Áp dụng
+                                    </button>
+                                </div>
+                            }
+                        </div>
+
+                        @if (hasSavedAddresses)
+                        {
+                            <!-- CHANGE ADDRESS POPUP -->
+                            <div id="checkoutAddressModal"
+                                 class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/40 p-4">
+
+                                <div class="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
+                                    <div class="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+                                        <h3 class="text-lg font-bold text-gray-900">
+                                            Chọn địa chỉ giao hàng
+                                        </h3>
+
+                                        <button type="button"
+                                                id="closeCheckoutAddressModal"
+                                                class="flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700">
+                                            <i class="ph ph-x text-xl"></i>
+                                        </button>
+                                    </div>
+
+                                    <div class="max-h-[60vh] space-y-3 overflow-y-auto p-5">
+                                        @foreach (var address in savedAddresses)
+                                        {
+                                            <button type="button"
+                                                    class="checkout-address-option w-full rounded-xl border p-4 text-left transition hover:border-[#1F9345] hover:bg-[#f8fbf6] @(address.Id == selectedAddress.Id ? "border-[#1F9345] bg-[#f3faf0]" : "border-gray-200 bg-white")"
+                                                    data-address-id="@address.Id"
+                                                    data-address-name="@address.AddressName"
+                                                    data-recipient="@address.RecipientName"
+                                                    data-phone="@address.Phone"
+                                                    data-address-line="@address.AddressLine"
+                                                    data-province-code="@address.ProvinceCode"
+                                                    data-ward-code="@address.WardCode"
+                                                    data-province="@address.Province"
+                                                    data-ward="@address.Ward"
+                                                    data-default="@(address.IsDefault ? "true" : "false")">
+
+                                                <div class="flex items-center justify-between gap-3">
+                                                    <span class="font-semibold text-gray-900">
+                                                        @address.AddressName
+                                                    </span>
+
+                                                    @if (address.IsDefault)
+                                                    {
+                                                        <span class="rounded-full bg-[#e8f5e5] px-2.5 py-1 text-xs font-medium text-[#1F9345]">
+                                                            Mặc định
+                                                        </span>
+                                                    }
+                                                </div>
+
+                                                <p class="mt-2 text-sm font-medium text-gray-800">
+                                                    @address.RecipientName · @address.Phone
+                                                </p>
+
+                                                <p class="mt-1 text-sm text-gray-500">
+                                                    @address.AddressLine, @address.Ward, @address.Province
+                                                </p>
+                                            </button>
+                                        }
+                                    </div>
+
+                                    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-5 py-4">
+                                        <a href="/profile?tab=addresses"
+                                           class="text-sm font-semibold text-[#1F9345] hover:underline">
+                                            + Thêm địa chỉ mới
+                                        </a>
+
+                                        <div class="flex gap-2">
+                                            <button type="button"
+                                                    id="closeCheckoutAddressModalFooter"
+                                                    class="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-600">
+                                                Đóng
+                                            </button>
+
+                                            <button type="button"
+                                                    id="confirmCheckoutAddress"
+                                                    class="rounded-xl bg-[#1F9345] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#187b39]">
+                                                Xác nhận
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+
+                        <!-- ORDER NOTE -->
+                        <div>
+                            <label for="Note"
+                                   class="mb-2 block text-sm font-semibold text-gray-700">
+                                Ghi chú đơn hàng
+                                <span class="font-normal text-gray-400">(Không bắt buộc)</span>
+                            </label>
+
+                            <textarea id="Note"
+                                      name="Note"
+                                      rows="3"
+                                      maxlength="1000"
+                                      placeholder="Ví dụ: Giao hàng giờ hành chính, gọi trước khi giao..."
+                                      class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-[#1F9345] focus:ring-2 focus:ring-[#1F9345]/10"></textarea>
+                        </div>
 
                         <!-- 2. SHIPPING METHOD -->
                         <section class="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
@@ -355,10 +498,10 @@
                                             <label class="group relative flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-[#1F9345] hover:bg-[#f8fbf6] has-[:checked]:border-[#1F9345] has-[:checked]:bg-[#f3faf0] has-[:checked]:ring-1 has-[:checked]:ring-[#1F9345]">
 
                                                 <input type="radio"
-                                                        name="ShippingMethodId"
-                                                        value="@method.Id"
-                                                        class="checkout-shipping-method mt-1 h-4 w-4 shrink-0 accent-[#1F9345]"
-                                                        required />
+                                                       name="ShippingMethodId"
+                                                       value="@method.Id"
+                                                       class="checkout-shipping-method mt-1 h-4 w-4 shrink-0 accent-[#1F9345]"
+                                                       required />
 
                                                 <span class="min-w-0 flex-1">
                                                     <span class="flex items-center justify-between gap-2">
@@ -584,7 +727,13 @@
                                 <div id="checkoutItems"
                                      class="space-y-4">
                                 </div>
-
+                                <button type="button"
+                                        id="toggleCartItems"
+                                        class="hidden mt-3 w-full rounded-xl border border-gray-200
+               px-4 py-3 text-sm font-semibold text-[#1F9345]
+               transition hover:bg-[#F1F8EF]">
+                                    Xem thêm sản phẩm
+                                </button>
                                 <!-- Empty cart -->
                                 <div id="checkoutEmpty" class="hidden py-8 text-center">
                                     <div class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 text-gray-400">
@@ -634,8 +783,101 @@
                                 </div>
 
                                 <!-- Pricing rendered by checkout.js -->
+
                                 <div id="checkoutPricing"
-                                     class="mt-6 border-t border-gray-100 pt-5">
+                                     class="relative mt-6 border-t border-gray-100 pt-5"
+                                     aria-busy="false">
+
+                                    <div id="checkoutPricingContent" 
+                                         class="rounded-xl border border-gray-200 p-5">
+
+                                        <h2 class="mb-5 text-lg font-semibold text-gray-900">
+                                            Tổng kết đơn hàng
+                                        </h2>
+
+                                        <div class="space-y-3">
+
+                                            <div class="flex justify-between gap-4 text-sm">
+                                                <span class="text-gray-600">Tạm tính</span>
+                                                <span id="priceSubtotal" class="font-medium text-gray-900">0 ₫</span>
+                                            </div>
+
+                                            <div data-price-row="flashSale"
+                                                 class="hidden flex justify-between gap-4 text-sm">
+                                                <span class="text-gray-600">Giảm giá Flash Sale</span>
+                                                <span id="priceFlashSale"
+                                                      data-price-value
+                                                      class="font-medium text-gray-900">0 ₫</span>
+                                            </div>
+
+                                            <div data-price-row="promotion"
+                                                 class="hidden flex justify-between gap-4 text-sm">
+                                                <span class="text-gray-600">Giảm giá khuyến mãi</span>
+                                                <span id="pricePromotion"
+                                                      data-price-value
+                                                      class="font-medium text-gray-900">0 ₫</span>
+                                            </div>
+
+                                            <div data-price-row="coupon"
+                                                 class="hidden flex justify-between gap-4 text-sm">
+                                                <span class="text-gray-600">Giảm giá Coupon</span>
+                                                <span id="priceCoupon"
+                                                      data-price-value
+                                                      class="font-medium text-gray-900">0 ₫</span>
+                                            </div>
+
+                                            <div data-price-row="shippingDiscount"
+                                                 class="hidden flex justify-between gap-4 text-sm">
+                                                <span class="text-gray-600">Giảm phí vận chuyển</span>
+                                                <span id="priceShippingDiscount"
+                                                      data-price-value
+                                                      class="font-medium text-gray-900">0 ₫</span>
+                                            </div>
+
+                                            <div class="flex justify-between gap-4 text-sm">
+                                                <span class="text-gray-600">Phí vận chuyển</span>
+                                                <span id="priceShippingFee"
+                                                      class="font-medium text-gray-900">0 ₫</span>
+                                            </div>
+
+                                            <div class="border-t border-gray-200 pt-4">
+                                                <div class="flex justify-between gap-4">
+                                                    <span class="font-semibold text-gray-900">
+                                                        Tổng thanh toán
+                                                    </span>
+
+                                                    <span id="priceFinal"
+                                                          class="text-xl font-bold tabular-nums text-[#1F9345]">
+                                                        0 ₫
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div id="checkoutGiftSection"
+                                             class="mt-5 hidden border-t border-gray-200 pt-4">
+
+                                            <h3 class="mb-3 font-semibold text-[#1F9345]">
+                                                Quà tặng khuyến mãi
+                                            </h3>
+
+                                            <div id="checkoutGiftItems" class="space-y-2"></div>
+                                        </div>
+
+                                        <div id="checkoutPricingWarnings"
+                                             class="mt-4 hidden space-y-2 rounded-lg bg-yellow-50 p-3 text-sm text-yellow-800">
+                                        </div>
+
+                                    </div>
+
+                                    <div id="checkoutPricingLoading"
+                                         class="pointer-events-none absolute inset-5 z-10 hidden items-center justify-center rounded-xl bg-white/60">
+
+                                        <div class="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-medium text-gray-500 shadow-sm">
+                                            <span class="h-4 w-4 animate-spin rounded-full border-2 border-gray-200 border-t-[#1F9345]"></span>
+                                            Đang cập nhật...
+                                        </div>
+                                    </div>
                                 </div>
 
                             </div>
@@ -696,5 +938,7 @@
             asp-append-version="true"></script>
 
     <script src="~/js/checkout/checkout.js"
+            asp-append-version="true"></script>
+    <script src="~/js/checkout/shipping-address-checkout.js"
             asp-append-version="true"></script>
 }

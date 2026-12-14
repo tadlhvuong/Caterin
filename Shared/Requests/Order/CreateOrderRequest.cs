@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -16,6 +17,9 @@ namespace Shared.Requests.Order
         public List<CreateOrderItemRequest> Items { get; set; } = [];
 
         public CreateOrderAddressRequest ShippingAddress { get; set; } = new();
+        public int? SelectedShippingAddressId { get; set; }
+
+        public bool UpdateSavedShippingAddress { get; set; }
     }
 
     public class CreateOrderItemRequest
@@ -31,8 +35,14 @@ namespace Shared.Requests.Order
         public string FullName { get; set; } = string.Empty;
 
         public string Phone { get; set; } = string.Empty;
-
+        public string? NotificationEmail { get; set; }
         public string Address { get; set; } = string.Empty;
+
+        public string? AddressLine { get; set; }
+
+        public string? ProvinceCode { get; set; }
+
+        public string? WardCode { get; set; }
 
         public string? Ward { get; set; }
 

@@ -464,13 +464,15 @@ namespace Shared.Services.Checkout
 
             response.AppliedDiscounts.AddRange(
                 promotionResult.AppliedDiscounts);
-
+            var remainingShippingFee = Math.Max(
+    0m,
+    response.ShippingFee - promotionResult.ShippingDiscount);
             // 11. Áp dụng Coupon sau Promotion.
             var couponResult = await ApplyCouponAsync(
                 userId,
                 request.CouponCode,
                 response,
-                response.ShippingFee,
+                 remainingShippingFee,
                 promotionResult.HasAppliedPromotion,
                 promotionResult.AllowsCouponCombination,
                 cancellationToken);
@@ -816,7 +818,12 @@ namespace Shared.Services.Checkout
                     eligibleAmount);
 
                 if (discount <= 0)
-                    continue;
+                {
+                    response.Warnings.Add(
+                        "Mã giảm giá không tạo ra giá trị giảm hợp lệ cho đơn hàng này.");
+
+                    return result;
+                }
 
                 candidates.Add((
                     promotion,
@@ -1134,21 +1141,35 @@ namespace Shared.Services.Checkout
                     cancellationToken);
 
             if (coupon == null)
+            {
+                response.Warnings.Add("Mã giảm giá không tồn tại hoặc hiện không khả dụng.");
                 return result;
-
+            }
             // 2. Kiểm tra thời gian áp dụng.
             var now = CommonHelper.GetVietnamNow();
 
-            if (coupon.StartAt > now || coupon.EndAt <= now)
+            if (coupon.StartAt > now)
+            {
+                response.Warnings.Add("Mã giảm giá chưa đến thời gian áp dụng.");
                 return result;
+            }
+
+            if (coupon.EndAt <= now)
+            {
+                response.Warnings.Add("Mã giảm giá đã hết hạn.");
+                return result;
+            }
 
             // 3. Kiểm tra điều kiện kết hợp Promotion và Coupon.
             if (hasAppliedPromotion &&
-                (!promotionsAllowCouponCombination ||
-                 !coupon.CanCombineWithPromotions))
-            {
-                return result;
-            }
+    (!promotionsAllowCouponCombination ||
+     !coupon.CanCombineWithPromotions))
+{
+    response.Warnings.Add(
+        "Mã giảm giá không được áp dụng vì không thể kết hợp với chương trình khuyến mãi hiện tại.");
+
+    return result;
+}
 
             // 4. Kiểm tra lượt sử dụng toàn hệ thống.
             var usageQuery = _context.CouponUsages
@@ -1162,8 +1183,9 @@ namespace Shared.Services.Checkout
                 cancellationToken);
 
             if (coupon.UsageLimit.HasValue &&
-                totalUsage >= coupon.UsageLimit.Value)
+    totalUsage >= coupon.UsageLimit.Value)
             {
+                response.Warnings.Add("Mã giảm giá đã hết lượt sử dụng.");
                 return result;
             }
 
@@ -1171,14 +1193,24 @@ namespace Shared.Services.Checkout
             if (coupon.UsageLimitPerUser.HasValue)
             {
                 if (string.IsNullOrWhiteSpace(userId))
+                {
+                    response.Warnings.Add(
+                        "Bạn cần đăng nhập để sử dụng mã giảm giá này.");
+
                     return result;
+                }
 
                 var userUsage = await usageQuery.CountAsync(
                     x => x.UserId == userId,
                     cancellationToken);
 
                 if (userUsage >= coupon.UsageLimitPerUser.Value)
+                {
+                    response.Warnings.Add(
+                        "Bạn đã sử dụng hết số lượt cho phép của mã giảm giá này.");
+
                     return result;
+                }
             }
 
             // 6. Lấy phạm vi áp dụng Coupon.
@@ -1240,7 +1272,12 @@ namespace Shared.Services.Checkout
                 .ToList();
 
             if (eligibleItems.Count == 0)
+            {
+                response.Warnings.Add(
+                    "Không có sản phẩm nào trong giỏ hàng đủ điều kiện áp dụng mã giảm giá.");
+
                 return result;
+            }
 
             var eligibleAmount = eligibleItems.Sum(
                 x => x.FinalAmount);
@@ -1250,8 +1287,11 @@ namespace Shared.Services.Checkout
 
             // 8. Kiểm tra giá trị đơn hàng tối thiểu.
             if (coupon.MinimumOrderAmount.HasValue &&
-                eligibleAmount < coupon.MinimumOrderAmount.Value)
+     eligibleAmount < coupon.MinimumOrderAmount.Value)
             {
+                response.Warnings.Add(
+                    $"Giá trị sản phẩm đủ điều kiện chưa đạt mức tối thiểu {coupon.MinimumOrderAmount.Value:N0} ₫ để áp dụng mã giảm giá.");
+
                 return result;
             }
 

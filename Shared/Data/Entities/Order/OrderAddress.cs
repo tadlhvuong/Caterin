@@ -18,6 +18,8 @@ namespace Shared.Data.Entities.Order
         [MaxLength(20)]
         public string Phone { get; set; } = null!;
 
+        [StringLength(256)]
+        public string? NotificationEmail { get; set; }
         [Required]
         [MaxLength(100)]
         public string Province { get; set; } = null!;

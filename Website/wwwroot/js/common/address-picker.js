@@ -56,6 +56,7 @@
 
         let filteredProvinces = [];
         let filteredWards = [];
+        let restorePromise = null;
 
         function normalize(value = '') {
             return String(value)
@@ -593,10 +594,99 @@
             }
         }
 
-        restoreAddress();
+        async function setAddress(provinceCode, wardCode) {
+            try {
+                const provinceValue = String(provinceCode ?? '').trim();
+                const wardValue = String(wardCode ?? '').trim();
+
+                if (!provinceValue || !wardValue) {
+                    console.error('Thiếu mã tỉnh hoặc phường:', {
+                        provinceCode,
+                        wardCode
+                    });
+
+                    return false;
+                }
+
+                // Đợi quá trình khôi phục dữ liệu ban đầu hoàn tất.
+                if (restorePromise) {
+                    await restorePromise;
+                }
+
+                const provinceList = await loadProvinces();
+
+                const province = provinceList.find(
+                    x => String(x.code) === provinceValue
+                );
+
+                if (!province) {
+                    console.error('Không tìm thấy tỉnh:', {
+                        provinceValue,
+                        provinces: provinceList
+                    });
+
+                    return false;
+                }
+
+                const wardList = await loadWards(province.code);
+
+                const ward = wardList.find(
+                    x => String(x.code) === wardValue
+                );
+
+                if (!ward) {
+                    console.error('Không tìm thấy phường thuộc tỉnh:', {
+                        provinceCode: province.code,
+                        wardValue,
+                        wards: wardList
+                    });
+
+                    return false;
+                }
+
+                selectedProvince = province;
+                selectedWard = ward;
+
+                provinceSearch.value = province.name;
+                wardSearch.value = ward.name;
+
+                wardSearch.disabled = false;
+                wardSearch.placeholder = 'Chọn phường/xã';
+
+                wardSearch.classList.remove('bg-gray-50');
+                wardSearch.classList.add('bg-white');
+
+                updateAddressHiddenFields();
+                closeAll();
+
+                return true;
+
+            } catch (error) {
+                console.error('Lỗi thiết lập địa chỉ:', error);
+                return false;
+            }
+        }
+
+        // Chỉ công khai API trên input đã được khởi tạo.
+        provinceSearch._addressPicker = {
+            setAddress
+        };
+
+        restorePromise = restoreAddress();
     }
 
     window.initAddressPicker = initAddressPicker;
+    window.setCheckoutAddress = async function (provinceCode, wardCode) {
+        const provinceSearch = document.querySelector(
+            '#shippingProvinceSearch'
+        );
+
+        const picker = provinceSearch?._addressPicker;
+
+        if (!picker) return false;
+
+        return await picker.setAddress(provinceCode, wardCode);
+    };
 
     document.addEventListener('DOMContentLoaded', () => {
         initAddressPicker(document);

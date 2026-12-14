@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Shared.Data.Context;
 using Shared.Data.Entities.Payment;
 using Shared.DTOs.Payment;
@@ -17,11 +18,13 @@ namespace Shared.Services.Payment
     {
         private readonly AppDbContext _dbContext;
         private readonly IVnPayService _vnPayService;
+        private readonly PaymentSettings _paymentSettings;
 
-        public PaymentService(AppDbContext dbContext, IVnPayService vnPayService)
+        public PaymentService(AppDbContext dbContext, IVnPayService vnPayService, IOptions<PaymentSettings> paymentOptions)
         {
             _dbContext = dbContext;
             _vnPayService = vnPayService;
+            _paymentSettings = paymentOptions.Value;
         }
 
         public async Task<PaymentResultViewModel?> GetResultAsync(
@@ -159,7 +162,15 @@ namespace Shared.Services.Payment
                 PaymentMethod = paymentMethod.Code,
                 PaymentMethodLabel = paymentMethod.Name,
                 SelectedPaymentMethod = paymentMethod.Code,
+                IsVnPay = string.Equals(
+        paymentMethod.Code,
+        _paymentSettings.VnPayCode,
+        StringComparison.OrdinalIgnoreCase),
 
+                IsBankTransfer = string.Equals(
+        paymentMethod.Code,
+        _paymentSettings.BankTransferCode,
+        StringComparison.OrdinalIgnoreCase),
                 PaymentMethods =
                 [
                     new RetryPaymentMethodViewModel
@@ -172,10 +183,7 @@ namespace Shared.Services.Payment
                 ]
             };
 
-            if (string.Equals(
-                paymentMethod.Code,
-                "BANK_TRANSFER",
-                StringComparison.OrdinalIgnoreCase))
+            if (model.IsBankTransfer)
             {
                 model.TransferInfo = await GetTransferInfoAsync(
                     orderCode,
@@ -270,9 +278,15 @@ namespace Shared.Services.Payment
                         "Không tìm thấy phương thức thanh toán.");
                 }
 
+                if (!paymentMethod.IsActive)
+                {
+                    return ServiceResult<string>.Fail(
+                        "Phương thức thanh toán đã ngừng hoạt động.");
+                }
+
                 if (!string.Equals(
                         paymentMethod.Code,
-                        "VNPAY",
+                        _paymentSettings.VnPayCode,
                         StringComparison.OrdinalIgnoreCase))
                 {
                     return ServiceResult<string>.Fail(
@@ -281,11 +295,11 @@ namespace Shared.Services.Payment
 
                 // Không tạo giao dịch mới nếu giao dịch trước vẫn đang chờ.
                 var hasPendingTransaction = payment.Transactions.Any(x =>
-                    !x.IsSuccess &&
-                    string.Equals(
-                        x.Gateway,
-                        "VNPAY",
-                        StringComparison.OrdinalIgnoreCase));
+     !x.IsSuccess &&
+     string.Equals(
+         x.Gateway,
+         _paymentSettings.VnPayCode,
+         StringComparison.OrdinalIgnoreCase));
 
                 if (oldStatus == PaymentStatus.Pending &&
                     hasPendingTransaction)
@@ -316,7 +330,7 @@ namespace Shared.Services.Payment
                 payment.Transactions.Add(new PaymentTransaction
                 {
                     TransactionId = transactionCode,
-                    Gateway = "VNPAY",
+                    Gateway = _paymentSettings.VnPayCode,
                     IsSuccess = false,
                     CreatedAt = now
                 });
@@ -357,9 +371,9 @@ namespace Shared.Services.Payment
                 .Include(x => x.Order)
                 .Include(x => x.PaymentMethod)
                 .FirstOrDefaultAsync(x =>
-                    x.Order.OrderCode == orderCode &&
+                    x.Order.OrderCode == orderCode.Trim() &&
                     !x.Order.IsDeleted &&
-                    x.PaymentMethod.Code == "BANK_TRANSFER" &&
+                    x.PaymentMethod.Code == _paymentSettings.BankTransferCode &&
                     (userId != null
                         ? x.Order.UserId == userId
                         : x.Order.UserId == null),
@@ -368,6 +382,8 @@ namespace Shared.Services.Payment
             if (payment == null)
                 return null;
 
+            var bank = _paymentSettings.BankTransfer;
+
             return new PaymentTransferViewModel
             {
                 OrderCode = payment.Order.OrderCode,
@@ -375,11 +391,10 @@ namespace Shared.Services.Payment
                 PaymentStatus = payment.Status.ToString(),
                 TransferContent = payment.Order.OrderCode,
 
-                // Bổ sung từ nguồn cấu hình ngân hàng hiện tại:
-                BankName = "HUNGKING",
-                BankCode = "30041995",
-                AccountNumber = "59914003",
-                AccountName = "TADLHVUONG"
+                BankName = bank.BankName,
+                BankCode = bank.BankCode,
+                AccountNumber = bank.AccountNumber,
+                AccountName = bank.AccountName
             };
         }
 

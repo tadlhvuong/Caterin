@@ -2,6 +2,10 @@
 'use strict';
 
 (() => {
+    const moneyFormatter = new Intl.NumberFormat('vi-VN', {
+        style: 'currency',
+        currency: 'VND'
+    });
     const Checkout = {
         state: {
             isAuthenticated: false,
@@ -10,7 +14,8 @@
             isLoading: false,
             isPlacingOrder: false,
             isOrderCreated: false,
-            requestVersion: 0
+            requestVersion: 0,
+            isCalculatingPricing: false,
         },
 
         elements: {},
@@ -19,7 +24,7 @@
             cartItems: '/cart/items',
             guestCartItems: '/cart/items/guest',
             calculate: '/checkout/calculate',
-            placeOrder: '/checkout/place-order',
+            placeOrder: '/checkout/place-order'
         },
 
         init() {
@@ -31,6 +36,21 @@
                 form,
                 items: document.getElementById('checkoutItems'),
                 pricing: document.getElementById('checkoutPricing'),
+                pricingContent: document.getElementById('checkoutPricingContent'),
+                pricingLoading: document.getElementById('checkoutPricingLoading'),
+
+                priceSubtotal: document.getElementById('priceSubtotal'),
+                priceFlashSale: document.getElementById('priceFlashSale'),
+                pricePromotion: document.getElementById('pricePromotion'),
+                priceCoupon: document.getElementById('priceCoupon'),
+                priceShippingDiscount: document.getElementById('priceShippingDiscount'),
+                priceShippingFee: document.getElementById('priceShippingFee'),
+                priceFinal: document.getElementById('priceFinal'),
+
+                giftSection: document.getElementById('checkoutGiftSection'),
+                giftItems: document.getElementById('checkoutGiftItems'),
+                pricingWarnings: document.getElementById('checkoutPricingWarnings'),
+
                 loading: document.getElementById('checkoutLoading'),
                 empty: document.getElementById('checkoutEmpty'),
                 error: document.getElementById('checkoutError'),
@@ -43,6 +63,8 @@
                 form.dataset.isAuthenticated === 'true';
 
             this.bindEvents();
+
+            // Tải giỏ hàng độc lập với CheckoutAddress.
             this.loadCart();
         },
 
@@ -55,20 +77,23 @@
                 });
 
             this.elements.applyCoupon?.addEventListener('click', () => {
-                this.calculatePricing();
+                this.applyCoupon();
             });
 
             this.elements.coupon?.addEventListener('keydown', event => {
                 if (event.key === 'Enter') {
                     event.preventDefault();
-                    this.calculatePricing();
+                    this.applyCoupon();
                 }
             });
 
             this.elements.form.addEventListener('submit', async event => {
                 event.preventDefault();
 
-                if (this.state.isPlacingOrder || this.state.isOrderCreated) {
+                if (
+                    this.state.isPlacingOrder ||
+                    this.state.isOrderCreated
+                ) {
                     return;
                 }
 
@@ -120,11 +145,20 @@
                 );
             }
 
-            return await response.json();
+            const text = await response.text();
+
+            if (!text) {
+                throw new Error('Máy chủ không trả về dữ liệu.');
+            }
+
+            try {
+                return JSON.parse(text);
+            } catch {
+                throw new Error('Dữ liệu trả về từ máy chủ không hợp lệ.');
+            }
         },
 
         async loadCart() {
-            console.log('Is authenticated:', this.state.isAuthenticated);
             this.setLoading(true);
             this.clearError();
 
@@ -132,23 +166,41 @@
                 let result;
 
                 if (this.state.isAuthenticated) {
-                    console.log('Loading member cart...');
+                    // Giỏ hàng thành viên.
                     result = await this.request(this.urls.cartItems);
                 } else {
-                    console.log('Loading guest cart...');
+                    // Giỏ hàng khách.
                     const cart = window.Caterin?.Cart;
 
-                    if (!cart) {
+                    if (!cart || typeof cart.getItems !== 'function') {
                         throw new Error(
-                            'Không thể tải giỏ hàng. Vui lòng thử lại.'
+                            'Không tìm thấy dữ liệu giỏ hàng. Vui lòng tải lại trang.'
                         );
                     }
 
                     const guestItems = cart.getItems();
 
-                    if (!guestItems?.length) {
+                    if (!Array.isArray(guestItems) || !guestItems.length) {
                         this.renderEmpty();
                         return;
+                    }
+
+                    const items = guestItems.map(item => ({
+                        variantId: Number(item.variantId),
+                        quantity: Number(item.quantity)
+                    }));
+
+                    const invalidItem = items.some(item =>
+                        !Number.isInteger(item.variantId) ||
+                        item.variantId <= 0 ||
+                        !Number.isInteger(item.quantity) ||
+                        item.quantity <= 0
+                    );
+
+                    if (invalidItem) {
+                        throw new Error(
+                            'Dữ liệu giỏ hàng không hợp lệ. Vui lòng kiểm tra lại giỏ hàng.'
+                        );
                     }
 
                     result = await this.request(
@@ -160,17 +212,19 @@
                                 'RequestVerificationToken':
                                     this.getAntiForgeryToken()
                             },
-                            body: JSON.stringify(
-                                guestItems.map(item => ({
-                                    variantId: Number(item.variantId),
-                                    quantity: Number(item.quantity)
-                                }))
-                            )
+                            body: JSON.stringify(items)
                         }
                     );
                 }
 
-                this.state.cartItems = result.items ?? [];
+                if (!result || !Array.isArray(result.items)) {
+                    throw new Error(
+                        result?.message ||
+                        'Không nhận được dữ liệu giỏ hàng từ máy chủ.'
+                    );
+                }
+
+                this.state.cartItems = result.items;
 
                 if (!this.state.cartItems.length) {
                     this.renderEmpty();
@@ -184,7 +238,11 @@
                 await this.calculatePricing();
 
             } catch (error) {
-                this.showError(error.message);
+                console.error('Load checkout cart error:', error);
+                this.showError(
+                    error.message ||
+                    'Không thể tải giỏ hàng. Vui lòng thử lại.'
+                );
             } finally {
                 this.setLoading(false);
             }
@@ -195,15 +253,14 @@
 
             const version = ++this.state.requestVersion;
 
-            this.setLoading(true);
+            this.setPricingLoading(true);
             this.clearError();
 
             const shippingMethodId = document.querySelector(
                 '.checkout-shipping-method:checked'
             )?.value;
 
-            const couponCode =
-                this.elements.coupon?.value?.trim() ?? '';
+            const couponCode = this.elements.coupon?.value?.trim() ?? '';
 
             const requestData = {
                 shippingMethodId: shippingMethodId
@@ -232,12 +289,13 @@
                     }
                 );
 
-                // Bỏ qua kết quả của request cũ.
                 if (version !== this.state.requestVersion) return;
 
                 if (!result.succeeded) {
                     const errors = (result.errors ?? [])
-                        .map(x => typeof x === 'string' ? x : x?.message)
+                        .map(x =>
+                            typeof x === 'string' ? x : x?.message
+                        )
                         .filter(Boolean);
 
                     throw new Error(
@@ -250,9 +308,7 @@
                 const pricing = result.data;
 
                 if (!pricing) {
-                    throw new Error(
-                        'Không nhận được dữ liệu tính giá.'
-                    );
+                    throw new Error('Không nhận được dữ liệu tính giá.');
                 }
 
                 this.state.pricing = pricing;
@@ -262,17 +318,18 @@
             } catch (error) {
                 if (version !== this.state.requestVersion) return;
 
+                console.error('[Checkout] calculatePricing:', error);
+
                 this.state.pricing = null;
 
-                this.elements.pricing.innerHTML = '';
-
+                // Không xóa DOM và không làm card co lại.
                 this.updatePlaceOrderButton();
 
                 this.showError(error.message);
 
             } finally {
                 if (version === this.state.requestVersion) {
-                    this.setLoading(false);
+                    this.setPricingLoading(false);
                 }
             }
         },
@@ -320,86 +377,41 @@
 
         renderPricing() {
             const p = this.state.pricing;
+            if (!p) return;
 
-            if (!p) {
-                this.elements.pricing.innerHTML = '';
-                this.updatePlaceOrderButton();
-                return;
-            }
+            const e = this.elements;
+
+            this.setPrice(e.priceSubtotal, p.subtotal);
+            this.setPrice(e.priceShippingFee, p.finalShippingFee);
+            this.setPrice(e.priceFinal, p.finalAmount);
 
             const rows = [
-                ['Tạm tính', p.subtotal],
-                ['Giảm giá Flash Sale', p.flashSaleDiscount],
-                ['Giảm giá khuyến mãi', p.promotionDiscount],
-                ['Giảm giá Coupon', p.couponDiscount],
-                ['Giảm phí vận chuyển', p.shippingDiscount],
-                ['Phí vận chuyển', p.finalShippingFee]
+                ['flashSale', p.flashSaleDiscount],
+                ['promotion', p.promotionDiscount],
+                ['coupon', p.couponDiscount],
+                ['shippingDiscount', p.shippingDiscount]
             ];
 
-            const gifts = (p.items ?? []).filter(item => item.isGift);
+            rows.forEach(([name, amount]) => {
+                const row = e.pricing.querySelector(
+                    `[data-price-row="${name}"]`
+                );
 
-            this.elements.pricing.innerHTML = `
-                <div class="rounded-xl border border-gray-200 p-5">
-                    <h2 class="mb-5 text-lg font-semibold text-gray-900">
-                        Tổng kết đơn hàng
-                    </h2>
+                if (!row) return;
 
-                    <div class="space-y-3">
-                        ${rows.map(([label, value]) => `
-                            <div class="flex justify-between gap-4 text-sm">
-                                <span class="text-gray-600">
-                                    ${label}
-                                </span>
+                const discount = Number(amount) || 0;
 
-                                <span class="font-medium text-gray-900">
-                                    ${this.money(value)}
-                                </span>
-                            </div>
-                        `).join('')}
+                row.classList.toggle('hidden', discount <= 0);
 
-                        <div class="border-t border-gray-200 pt-4">
-                            <div class="flex justify-between gap-4">
-                                <span class="font-semibold text-gray-900">
-                                    Tổng thanh toán
-                                </span>
+                const value = row.querySelector('[data-price-value]');
 
-                                <span class="text-xl font-bold text-[#1F9345]">
-                                    ${this.money(p.finalAmount)}
-                                </span>
-                            </div>
-                        </div>
-                    </div>
+                if (value) {
+                    this.setPrice(value, discount);
+                }
+            });
 
-                    ${gifts.length ? `
-                        <div class="mt-5 border-t border-gray-200 pt-4">
-                            <h3 class="mb-3 font-semibold text-[#1F9345]">
-                                Quà tặng khuyến mãi
-                            </h3>
-
-                            ${gifts.map(item => `
-                                <div class="flex justify-between gap-3 py-2 text-sm">
-                                    <span>
-                                        ${this.escape(item.productName)}
-                                        × ${Number(item.quantity)}
-                                    </span>
-
-                                    <span class="font-medium text-[#1F9345]">
-                                        Miễn phí
-                                    </span>
-                                </div>
-                            `).join('')}
-                        </div>
-                    ` : ''}
-
-                    ${p.warnings?.length ? `
-                        <div class="mt-4 rounded-lg bg-yellow-50 p-3 text-sm text-yellow-800">
-                            ${p.warnings.map(w => `
-                                <p>${this.escape(w)}</p>
-                            `).join('')}
-                        </div>
-                    ` : ''}
-                </div>
-            `;
+            this.renderGifts(p.items);
+            this.renderPricingWarnings(p.warnings);
 
             this.updatePlaceOrderButton();
         },
@@ -411,14 +423,51 @@
             // Vô hiệu hóa các request tính giá đang chạy.
             this.state.requestVersion++;
 
-            this.elements.items.innerHTML = '';
-            this.elements.pricing.innerHTML = '';
+            if (this.elements.items) {
+                this.elements.items.innerHTML = '';
+            }
+
+            if (this.elements.pricing) {
+                this.resetPricing();
+            }
 
             this.elements.empty?.classList.remove('hidden');
 
             this.updatePlaceOrderButton();
         },
+        resetPricing() {
+            this.state.pricing = null;
+            this.state.giftRenderKey = null;
+            this.state.warningRenderKey = null;
 
+            const e = this.elements;
+
+            [
+                e.priceSubtotal,
+                e.priceFlashSale,
+                e.pricePromotion,
+                e.priceCoupon,
+                e.priceShippingDiscount,
+                e.priceShippingFee,
+                e.priceFinal
+            ].forEach(element => {
+                this.setPrice(element, 0);
+            });
+
+            e.pricingContent
+                ?.querySelectorAll('[data-price-row]')
+                .forEach(row => {
+                    row.style.visibility = 'hidden';
+                });
+
+            e.giftSection?.classList.add('hidden');
+            e.giftItems?.replaceChildren();
+
+            e.pricingWarnings?.classList.add('hidden');
+            e.pricingWarnings?.replaceChildren();
+
+            this.elements.pricing?.setAttribute('aria-busy', 'false');
+        },
         setLoading(isLoading) {
             this.state.isLoading = isLoading;
 
@@ -435,6 +484,7 @@
 
             const disabled =
                 this.state.isLoading ||
+                this.state.isCalculatingPricing ||
                 this.state.isPlacingOrder ||
                 this.state.isOrderCreated ||
                 !this.state.pricing?.canCheckout ||
@@ -453,14 +503,110 @@
             );
         },
 
+        renderGifts(items) {
+            const gifts = (items || []).filter(x => x.isGift);
+            const e = this.elements;
+
+            const key = JSON.stringify(gifts);
+
+            if (this.state.giftRenderKey === key) return;
+
+            this.state.giftRenderKey = key;
+
+            const hasGifts = gifts.length > 0;
+
+            e.giftSection?.classList.toggle('hidden', !hasGifts);
+
+            if (!e.giftItems) return;
+
+            if (!hasGifts) {
+                e.giftItems.replaceChildren();
+                return;
+            }
+
+            const fragment = document.createDocumentFragment();
+
+            gifts.forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between py-2';
+
+                const name = document.createElement('span');
+                name.textContent = item.productName ?? '';
+
+                const quantity = document.createElement('span');
+                quantity.className = 'text-sm text-gray-500';
+                quantity.textContent = `x${Number(item.quantity) || 1}`;
+
+                row.append(name, quantity);
+                fragment.appendChild(row);
+            });
+
+            e.giftItems.replaceChildren(fragment);
+        },
+
+        renderPricingWarnings(warnings) {
+            const container = this.elements.pricingWarnings;
+
+            if (!container) return;
+
+            const messages = (warnings ?? []).filter(Boolean);
+            const key = JSON.stringify(messages);
+
+            if (this.state.warningRenderKey === key) return;
+
+            this.state.warningRenderKey = key;
+
+            container.classList.toggle('hidden', !messages.length);
+
+            if (!messages.length) {
+                container.replaceChildren();
+                return;
+            }
+
+            const fragment = document.createDocumentFragment();
+
+            messages.forEach(message => {
+                const paragraph = document.createElement('p');
+                paragraph.textContent = message;
+                fragment.appendChild(paragraph);
+            });
+
+            container.replaceChildren(fragment);
+        },
+
+        setPricingLoading(isLoading) {
+            this.state.isCalculatingPricing = isLoading;
+
+            this.elements.pricing?.setAttribute(
+                'aria-busy',
+                String(isLoading)
+            );
+
+            this.updatePlaceOrderButton();
+        },
+
+        setText(element, value) {
+            if (!element) return;
+
+            const text = String(value ?? '');
+
+            if (element.textContent !== text) {
+                element.textContent = text;
+            }
+        },
+
+        setPrice(element, value) {
+            this.setText(element, this.money(value));
+        },
+
         canCheckout() {
             return Boolean(
                 this.state.pricing?.canCheckout &&
                 this.state.cartItems.length &&
-                !this.state.isLoading
+                !this.state.isLoading &&
+                !this.state.isCalculatingPricing
             );
         },
-
 
         preparePlaceOrder() {
             const items = this.state.cartItems.map(item => ({
@@ -491,11 +637,77 @@
 
             return true;
         },
+        async applyCoupon() {
+            const couponCode = this.elements.coupon?.value?.trim() ?? '';
+            console.log(couponCode);
+            if (!couponCode) {
+                this.showError('Vui lòng nhập mã giảm giá.');
+                this.elements.coupon?.focus();
+                return;
+            }
 
+            if (!this.state.cartItems.length) {
+                this.showError('Giỏ hàng đang trống.');
+                return;
+            }
 
+            await this.calculatePricing();
+        },
+
+        validateSubmitData() {
+            const formData = new FormData(this.elements.form);
+
+            // Đúng theo CheckoutAddressViewModel hiện tại.
+            const requiredFields = [
+                'ShippingAddress.RecipientName',
+                'ShippingAddress.Phone',
+                'ShippingAddress.AddressLine',
+                'ShippingAddress.ProvinceCode',
+                'ShippingAddress.WardCode',
+                'ShippingAddress.Province',
+                'ShippingAddress.Ward'
+            ];
+
+            const missingFields = requiredFields.filter(name =>
+                !String(formData.get(name) ?? '').trim()
+            );
+
+            if (missingFields.length) {
+                console.warn(
+                    'Checkout missing fields:',
+                    missingFields
+                );
+
+                this.showError(
+                    'Vui lòng kiểm tra lại thông tin địa chỉ nhận hàng.'
+                );
+
+                return false;
+            }
+
+            const email = String(
+                formData.get('ShippingAddress.NotificationEmail') ?? ''
+            ).trim();
+
+            if (email) {
+                const emailInput = this.elements.form.querySelector(
+                    '[name="ShippingAddress.NotificationEmail"]'
+                );
+
+                if (emailInput && !emailInput.checkValidity()) {
+                    emailInput.reportValidity();
+                    return false;
+                }
+            }
+
+            return true;
+        },
 
         async placeOrder() {
-            if (this.state.isPlacingOrder || this.state.isOrderCreated) {
+            if (
+                this.state.isPlacingOrder ||
+                this.state.isOrderCreated
+            ) {
                 return;
             }
 
@@ -522,22 +734,18 @@
 
                 const result = await this.readResponse(response);
 
-                // Trường hợp server từ chối tạo đơn.
                 if (!response.ok || !result.succeeded) {
                     throw new Error(
                         this.getResponseMessage(result)
                     );
                 }
 
-                // Server xác nhận đã tạo đơn thành công.
                 this.state.isOrderCreated = true;
 
-                // Kiểm tra redirect URL.
                 if (!result.redirectUrl) {
                     this.showError(
                         `Đơn hàng ${result.orderCode || ''} đã được tạo thành công, nhưng không thể xác định trang thanh toán. Vui lòng liên hệ bộ phận hỗ trợ và không đặt lại đơn hàng.`
                     );
-
                     return;
                 }
 
@@ -552,35 +760,26 @@
                     this.showError(
                         `Đơn hàng ${result.orderCode || ''} đã được tạo thành công nhưng đường dẫn thanh toán không hợp lệ. Vui lòng liên hệ bộ phận hỗ trợ.`
                     );
-
                     return;
                 }
 
-                // Chỉ cho phép điều hướng trong cùng website.
                 if (redirectUrl.origin !== window.location.origin) {
                     this.showError(
                         `Đơn hàng ${result.orderCode || ''} đã được tạo thành công nhưng đường dẫn điều hướng không hợp lệ. Vui lòng liên hệ bộ phận hỗ trợ.`
                     );
-
                     return;
                 }
 
-                // Xóa giỏ hàng khách sau khi server xác nhận tạo đơn.
                 try {
                     await this.clearCartAfterOrder();
                 } catch (error) {
                     console.error('Clear cart error:', error);
 
-                    // Fallback xóa giỏ khách.
                     if (!this.state.isAuthenticated) {
                         localStorage.removeItem('caterin_cart');
                     }
                 }
 
-                // Chuyển đến trang tương ứng:
-                // COD           -> /order/success?orderCode=...
-                // BANK_TRANSFER -> /payment/transfer?orderCode=...
-                // VNPAY/MOMO    -> trang khởi tạo thanh toán.
                 window.location.assign(redirectUrl.toString());
 
             } catch (error) {
@@ -622,13 +821,18 @@
                 return result.message.join(' ');
             }
 
-            if (typeof result?.message === 'string' && result.message.trim()) {
+            if (
+                typeof result?.message === 'string' &&
+                result.message.trim()
+            ) {
                 return result.message;
             }
 
             if (Array.isArray(result?.errors)) {
                 const messages = result.errors
-                    .map(x => typeof x === 'string' ? x : x?.message)
+                    .map(x =>
+                        typeof x === 'string' ? x : x?.message
+                    )
                     .filter(Boolean);
 
                 if (messages.length) {
@@ -640,11 +844,8 @@
         },
 
         async clearCartAfterOrder() {
-            // Giỏ hàng thành viên cần được xóa trong transaction
-            // của OrderService.CreateAsync.
-            if (this.state.isAuthenticated) {
-                return;
-            }
+            // Giỏ thành viên được xử lý ở phía OrderService.
+            if (this.state.isAuthenticated) return;
 
             const cart = window.Caterin?.Cart;
 
@@ -655,7 +856,6 @@
 
             localStorage.removeItem('caterin_cart');
 
-            // Thông báo cho các thành phần khác cập nhật giỏ hàng.
             window.dispatchEvent(
                 new CustomEvent('caterin:cart-updated')
             );
@@ -665,7 +865,6 @@
             if (!this.elements.error) return;
 
             this.elements.error.textContent = message;
-
             this.elements.error.classList.remove('hidden');
         },
 
@@ -678,10 +877,7 @@
         },
 
         money(value) {
-            return new Intl.NumberFormat('vi-VN', {
-                style: 'currency',
-                currency: 'VND'
-            }).format(Number(value) || 0);
+            return moneyFormatter.format(Number(value) || 0);
         },
 
         escape(value) {
@@ -692,44 +888,7 @@
                 '"': '&quot;',
                 "'": '&#39;'
             })[char]);
-        },
-        validateSubmitData() {
-            const formData = new FormData(this.elements.form);
-
-            const requiredFields = [
-                'ShippingAddress.FirstName',
-                'ShippingAddress.LastName',
-                'ShippingAddress.Phone',
-                'ShippingAddress.Address',
-                'ShippingAddress.Province',
-                'ShippingAddress.Ward'
-            ];
-
-            const missingFields = requiredFields.filter(name =>
-                !String(formData.get(name) ?? '').trim()
-            );
-
-            if (missingFields.length) {
-                console.warn(
-                    'Checkout missing fields:',
-                    missingFields
-                );
-
-                this.showError(
-                    'Vui lòng kiểm tra lại thông tin địa chỉ nhận hàng.'
-                );
-
-                return false;
-            }
-
-            // Kiểm tra Note có được gửi cùng form không.
-            console.log(
-                'Checkout Note:',
-                formData.get('Note')
-            );
-
-            return true;
-        },
+        }
     };
 
     document.addEventListener('DOMContentLoaded', () => {

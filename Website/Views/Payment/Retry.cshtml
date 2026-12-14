@@ -3,15 +3,8 @@
 @{
     ViewData["Title"] = "Thanh toán đơn hàng | Caterin";
 
-    var isVnPay = string.Equals(
-        Model.PaymentMethod,
-        "VNPAY",
-        StringComparison.OrdinalIgnoreCase);
-
-    var isBankTransfer = string.Equals(
-        Model.PaymentMethod,
-        "BANK_TRANSFER",
-        StringComparison.OrdinalIgnoreCase);
+    var isVnPay = Model.IsVnPay;
+    var isBankTransfer = Model.IsBankTransfer;
 
     var transfer = Model.TransferInfo;
 

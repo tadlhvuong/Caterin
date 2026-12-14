@@ -12,6 +12,7 @@ using Shared.Data.Entities.Identity;
 using Shared.Data.Seeders;
 using Shared.DTOs.Auth;
 using Shared.DTOs.Identity;
+using Shared.DTOs.Payment;
 using Shared.Extensions;
 using Shared.Helpers;
 using Shared.Interfaces.AuthServices;
@@ -179,7 +180,7 @@ services.Configure<DataProtectionTokenProviderOptions>(options =>
 
 services.AddOptions<JwtSetting>().Bind(builder.Configuration.GetSection("JwtSetting"))
     .Validate(s => !string.IsNullOrWhiteSpace(s.SecretKey), "Jwt SecretKey missing").ValidateOnStart();
-
+services.Configure<PaymentSettings>(builder.Configuration.GetSection("PaymentSettings"));
 services.AddScoped<IJwtService, JwtService>();
 services.AddScoped<IAuthService, AuthService>();
 services.AddScoped<IRefreshTokenService, RefreshTokenService>();

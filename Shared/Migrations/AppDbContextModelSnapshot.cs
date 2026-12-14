@@ -2882,6 +2882,10 @@ namespace Shared.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("NotificationEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<int>("OrderId")
                         .HasColumnType("integer");
 

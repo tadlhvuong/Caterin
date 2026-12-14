@@ -30,12 +30,15 @@ namespace Shared.DTOs.Payment
         public string BankName { get; set; } = string.Empty;
 
         public string BankCode { get; set; } = string.Empty;
+        public bool IsVnPay { get; set; }
 
+        public bool IsBankTransfer { get; set; }
         public string AccountNumber { get; set; } = string.Empty;
 
         public string AccountName { get; set; } = string.Empty;
 
         public string TransferContent { get; set; } = string.Empty;
+
         public PaymentTransferViewModel? TransferInfo { get; set; }
         public List<RetryPaymentMethodViewModel> PaymentMethods { get; set; } = [];
     }

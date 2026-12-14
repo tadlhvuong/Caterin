@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Shared.Common;
 using Shared.Constants.Core;
 using Shared.Data.Context;
@@ -32,29 +33,42 @@ namespace Shared.Services.Order
 
         private readonly AppDbContext _dbContext;
         private readonly ICheckoutPricingService _checkoutPricingService;
+        private readonly PaymentSettings _paymentSettings;
         private readonly ILogger<OrderService> _logger;
-        public OrderService(AppDbContext dbContext, ICheckoutPricingService checkoutPricingService, ILogger<OrderService> logger)
+        public OrderService(AppDbContext dbContext, ICheckoutPricingService checkoutPricingService,
+            IOptions<PaymentSettings> paymentOptions, ILogger<OrderService> logger)
         {
             _dbContext = dbContext;
             _checkoutPricingService = checkoutPricingService;
+            _paymentSettings = paymentOptions.Value;
             _logger = logger;
         }
 
         //ADMIN
-        public async Task<PagedResult<OrderListItemResult>> GetOrdersAsync(OrderDataTableRequest request)
+
+        public async Task<PagedResult<OrderListItemResult>> GetOrdersAsync(
+            OrderDataTableRequest request)
         {
-            var query = _dbContext.Orders.AsNoTracking().AsQueryable();
+            // 1. Query đơn hàng.
+            var query = _dbContext.Orders
+                .AsNoTracking()
+                .Where(x => !x.IsDeleted)
+                .AsQueryable();
 
             var totalCount = await query.CountAsync();
 
+            // 2. Tìm kiếm.
             if (!string.IsNullOrWhiteSpace(request.Search))
             {
                 var search = request.Search.Trim();
 
-                query = query.Where(x => x.OrderCode.Contains(search));
+                query = query.Where(x =>
+                    x.OrderCode.Contains(search));
             }
 
-            if (request.OrderStatus.HasValue && Enum.IsDefined(typeof(ProductStatus), request.OrderStatus.Value))
+            // 3. Lọc trạng thái.
+            if (request.OrderStatus.HasValue &&
+                Enum.IsDefined((OrderStatus)request.OrderStatus.Value))
             {
                 var status = (OrderStatus)request.OrderStatus.Value;
 
@@ -62,78 +76,96 @@ namespace Shared.Services.Order
             }
 
             var filteredCount = await query.CountAsync();
-            var sortColumn = request.SortColumn?.ToLower();
 
-            query = request.SortColumn switch
+            // 4. Sắp xếp.
+            var sortColumn = request.SortColumn?.ToLowerInvariant();
+            var isDescending = string.Equals(
+                request.SortDirection,
+                "desc",
+                StringComparison.OrdinalIgnoreCase);
+
+            query = sortColumn switch
             {
-                "OrderCode" => request.SortDirection == "desc"
-                    ? query.OrderByDescending(x => x.OrderCode)
-                    : query.OrderBy(x => x.OrderCode),
+                "ordercode" => isDescending
+                    ? query.OrderByDescending(x => x.OrderCode).ThenByDescending(x => x.Id)
+                    : query.OrderBy(x => x.OrderCode).ThenByDescending(x => x.Id),
 
-                "Status" => request.SortDirection == "desc"
-                    ? query.OrderByDescending(x => x.Status)
-                    : query.OrderBy(x => x.Status),
+                "status" => isDescending
+                    ? query.OrderByDescending(x => x.Status).ThenByDescending(x => x.Id)
+                    : query.OrderBy(x => x.Status).ThenByDescending(x => x.Id),
 
-                "TotalAmount" => request.SortDirection == "desc"
-                    ? query.OrderByDescending(x => x.TotalAmount)
-                    : query.OrderBy(x => x.TotalAmount),
+                "totalamount" => isDescending
+                    ? query.OrderByDescending(x => x.TotalAmount).ThenByDescending(x => x.Id)
+                    : query.OrderBy(x => x.TotalAmount).ThenByDescending(x => x.Id),
 
-                "ItemCount" => request.SortDirection == "desc"
-                    ? query.OrderByDescending(x => x.Items.Count)
-                    : query.OrderBy(x => x.Items.Count),
+                "itemcount" => isDescending
+                    ? query.OrderByDescending(x => x.Items.Count).ThenByDescending(x => x.Id)
+                    : query.OrderBy(x => x.Items.Count).ThenByDescending(x => x.Id),
 
-                _ => request.SortDirection == "desc"
-                    ? query.OrderByDescending(x => x.CreatedAt)
-                    : query.OrderBy(x => x.CreatedAt)
+                _ => isDescending
+                    ? query.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+                    : query.OrderBy(x => x.CreatedAt).ThenByDescending(x => x.Id)
             };
-            var items = await query.Skip(request.Start).Take(request.Length).Select(x => new OrderListItemResult
-     {
-         Id = x.Id,
-         Order = x.OrderCode,
 
-         Date = x.CreatedAt,
+            // 5. Giới hạn phân trang.
+            var start = Math.Max(0, request.Start);
+            var pageSize = Math.Clamp(request.Length, 1, 100);
 
-         Time = x.CreatedAt.ToString("HH:mm"),
+            // 6. Lấy dữ liệu.
+            var items = await query
+                .Skip(start)
+                .Take(pageSize)
+                .Select(x => new OrderListItemResult
+                {
+                    Id = x.Id,
+                    Order = x.OrderCode,
+                    Date = x.CreatedAt,
+                    Time = x.CreatedAt.ToString("HH:mm"),
+                    Customer = x.User != null
+                        ? x.User.UserName
+                        : "Khách vãng lai",
 
-         Customer = x.User.UserName,
-         Email = x.User.Email,
+                    Email = x.User != null
+                        ? x.User.Email
+                        : null,
 
-         Avatar = x.User.Avatar,
-         PaymentStatus = PaymentStatus.Processing,
+                    Avatar = x.User != null
+                        ? x.User.Avatar
+                        : null,
 
-         Method = "Chưa rõ",
+                    PaymentStatus = x.Payments
+                        .OrderByDescending(p => p.CreatedAt)
+                        .Select(p => (PaymentStatus?)p.Status)
+                        .FirstOrDefault() ?? x.PaymentStatus,
 
-         MethodNumber = "Chưa rõ",
-         //PaymentStatus = x.PaymentStatus,
+                    Method = x.Payments
+                        .OrderByDescending(p => p.CreatedAt)
+                        .Select(p => p.PaymentMethod != null
+                            ? p.PaymentMethod.Name
+                            : null)
+                        .FirstOrDefault() ?? "Chưa xác định",
 
-         //Method = x.PaymentMethod,
+                    MethodNumber = "—",
 
-         //MethodNumber = x.PaymentMethodNumber,
-
-         Status = x.Status,
-
-         TotalAmount = x.TotalAmount,
-
-         ItemCount = x.Items.Count
-     })
-     .ToListAsync();
+                    Status = x.Status,
+                    TotalAmount = x.TotalAmount,
+                    ItemCount = x.Items.Count
+                })
+                .ToListAsync();
 
             return new PagedResult<OrderListItemResult>
             {
                 Items = items,
-
-                Page = request.Length > 0 ? request.Start / request.Length + 1 : 1,
-
-                PageSize = request.Length,
-
+                Page = start / pageSize + 1,
+                PageSize = pageSize,
                 TotalCount = totalCount,
-
                 FilteredCount = filteredCount
             };
-
         }
 
-        public async Task<OrderDetailsDto?> GetDetailsAsync(int orderId, CancellationToken cancellationToken = default)
+        public async Task<OrderDetailsDto?> GetDetailsAsync(
+    int orderId,
+    CancellationToken cancellationToken = default)
         {
             var order = await _dbContext.Orders
                 .AsNoTracking()
@@ -144,14 +176,37 @@ namespace Shared.Services.Order
                     OrderCode = x.OrderCode,
 
                     Status = x.Status,
-                    //PaymentStatus = x.PaymentStatus,
 
                     SubTotal = x.SubTotal,
-                    //ShippingFee = x.ShippingFee,
                     DiscountAmount = x.DiscountAmount,
                     TotalAmount = x.TotalAmount,
 
                     CreatedAt = x.CreatedAt,
+
+                    PaymentMethodId = x.Payments
+                        .OrderByDescending(p => p.CreatedAt)
+                        .Select(p => (int?)p.PaymentMethodId)
+                        .FirstOrDefault(),
+
+                    PaymentStatus = x.Payments
+                        .OrderByDescending(p => p.CreatedAt)
+                        .Select(p => p.Status)
+                        .FirstOrDefault(),
+
+                    PaymentMethodCode = x.Payments
+                        .OrderByDescending(p => p.CreatedAt)
+                        .Select(p => p.PaymentMethod.Code)
+                        .FirstOrDefault(),
+
+                    PaymentMethod = x.Payments
+                        .OrderByDescending(p => p.CreatedAt)
+                        .Select(p => p.PaymentMethod.Name)
+                        .FirstOrDefault(),
+
+                    PaymentMethodName = x.Payments
+                        .OrderByDescending(p => p.CreatedAt)
+                        .Select(p => p.PaymentMethod.Name)
+                        .FirstOrDefault(),
 
                     ShippingAddress = x.Address == null
                         ? null
@@ -171,18 +226,34 @@ namespace Shared.Services.Order
                             Id = i.Id,
                             ProductId = i.ProductId,
                             ProductVariantId = i.ProductVariantId,
-
                             ProductName = i.ProductName,
                             VariantName = i.VariantName,
                             ProductImage = i.ProductImage,
-
                             UnitPrice = i.Price,
                             Quantity = i.Quantity,
                             TotalPrice = i.Total
                         })
                         .ToList()
                 })
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (order == null)
+                return null;
+
+            order.CanPay =
+                order.Status == OrderStatus.Pending &&
+                order.PaymentStatus == PaymentStatus.Pending &&
+                (
+                    string.Equals(
+                        order.PaymentMethodCode,
+                        _paymentSettings.VnPayCode,
+                        StringComparison.OrdinalIgnoreCase)
+                    ||
+                    string.Equals(
+                        order.PaymentMethodCode,
+                        _paymentSettings.BankTransferCode,
+                        StringComparison.OrdinalIgnoreCase)
+                );
 
             return order;
         }
@@ -281,8 +352,10 @@ namespace Shared.Services.Order
                 .Include(x => x.Items)
                     .ThenInclude(x => x.ProductVariant)
                 .Include(x => x.Histories)
+                .Include(x => x.Payments)
+                    .ThenInclude(x => x.PaymentMethod)
                 .FirstOrDefaultAsync(x =>
-                    x.OrderCode == orderCode &&
+                    x.OrderCode == orderCode.Trim() &&
                     x.UserId == userId &&
                     !x.IsDeleted,
                     cancellationToken);
@@ -290,12 +363,24 @@ namespace Shared.Services.Order
             if (order == null)
                 return null;
 
-            return new OrderDetailsDto
+            var payment = order.Payments
+                .OrderByDescending(x => x.CreatedAt)
+                .FirstOrDefault();
+
+            var paymentMethod = payment?.PaymentMethod;
+
+            var model = new OrderDetailsDto
             {
                 Id = order.Id,
                 OrderCode = order.OrderCode,
                 Status = order.Status,
-                PaymentStatus = order.PaymentStatus,
+                PaymentStatus = payment?.Status ?? order.PaymentStatus,
+
+                PaymentMethodId = payment?.PaymentMethodId,
+                PaymentMethodCode = paymentMethod?.Code,
+                PaymentMethod = paymentMethod?.Name,
+                PaymentMethodName = paymentMethod?.Name,
+
                 SubTotal = order.SubTotal,
                 ShippingFee = order.ShippingAmount,
                 DiscountAmount = order.DiscountAmount,
@@ -325,6 +410,23 @@ namespace Shared.Services.Order
                     TotalPrice = item.Total
                 }).ToList()
             };
+
+            model.CanPay =
+                model.Status == OrderStatus.Pending &&
+                model.PaymentStatus == PaymentStatus.Pending &&
+                (
+                    string.Equals(
+                        model.PaymentMethodCode,
+                        _paymentSettings.VnPayCode,
+                        StringComparison.OrdinalIgnoreCase)
+                    ||
+                    string.Equals(
+                        model.PaymentMethodCode,
+                        _paymentSettings.BankTransferCode,
+                        StringComparison.OrdinalIgnoreCase)
+                );
+
+            return model;
         }
 
         public async Task<ProductReviewViewModel?> GetProductReviewViewModelAsync(
@@ -408,9 +510,9 @@ namespace Shared.Services.Order
         }
 
         public async Task<OrderDetailsDto?> GetTrackingAsync(
-     string orderCode,
-     string contact,
-     CancellationToken cancellationToken = default)
+    string orderCode,
+    string contact,
+    CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(orderCode) ||
                 string.IsNullOrWhiteSpace(contact))
@@ -427,6 +529,8 @@ namespace Shared.Services.Order
                 .Include(x => x.Address)
                 .Include(x => x.Items)
                 .Include(x => x.Histories)
+                .Include(x => x.Payments)
+                    .ThenInclude(x => x.PaymentMethod)
                 .FirstOrDefaultAsync(x =>
                     x.OrderCode == orderCode &&
                     x.Address != null &&
@@ -437,13 +541,24 @@ namespace Shared.Services.Order
             if (order == null)
                 return null;
 
-            return new OrderDetailsDto
+            var payment = order.Payments
+                .OrderByDescending(x => x.CreatedAt)
+                .FirstOrDefault();
+
+            var paymentMethod = payment?.PaymentMethod;
+
+            var model = new OrderDetailsDto
             {
                 Id = order.Id,
                 OrderCode = order.OrderCode,
 
                 Status = order.Status,
-                PaymentStatus = order.PaymentStatus,
+                PaymentStatus = payment?.Status ?? order.PaymentStatus,
+
+                PaymentMethodId = payment?.PaymentMethodId,
+                PaymentMethodCode = paymentMethod?.Code,
+                PaymentMethod = paymentMethod?.Name,
+                PaymentMethodName = paymentMethod?.Name,
 
                 SubTotal = order.SubTotal,
                 ShippingFee = order.ShippingAmount,
@@ -459,7 +574,7 @@ namespace Shared.Services.Order
 
                 ShippingAddress = new OrderAddressDto
                 {
-                    FullName = order.Address.ReceiverName,
+                    FullName = order.Address!.ReceiverName,
                     Phone = order.Address.Phone,
                     Address = order.Address.AddressLine,
                     Ward = order.Address.Ward,
@@ -467,31 +582,45 @@ namespace Shared.Services.Order
                     Province = order.Address.Province
                 },
 
-                Items = order.Items
-        .Select(i => new OrderItemDto
-        {
-            Id = i.Id,
-            ProductId = i.ProductId,
-            ProductVariantId = i.ProductVariantId,
-            ProductName = i.ProductName,
-            VariantName = i.VariantName,
-            ProductImage = i.ProductImage,
-            UnitPrice = i.Price,
-            Quantity = i.Quantity,
-            TotalPrice = i.Total
-        })
-        .ToList(),
+                Items = order.Items.Select(i => new OrderItemDto
+                {
+                    Id = i.Id,
+                    ProductId = i.ProductId,
+                    ProductVariantId = i.ProductVariantId,
+                    ProductName = i.ProductName,
+                    VariantName = i.VariantName,
+                    ProductImage = i.ProductImage,
+                    UnitPrice = i.Price,
+                    Quantity = i.Quantity,
+                    TotalPrice = i.Total
+                }).ToList(),
 
                 Histories = order.Histories
-        .OrderBy(x => x.CreatedAt)
-        .Select(x => new OrderHistoryDto
-        {
-            Status = x.Status,
-            Note = x.Note,
-            CreatedAt = x.CreatedAt
-        })
-        .ToList()
+                    .OrderBy(x => x.CreatedAt)
+                    .Select(x => new OrderHistoryDto
+                    {
+                        Status = x.Status,
+                        Note = x.Note,
+                        CreatedAt = x.CreatedAt
+                    }).ToList()
             };
+
+            model.CanPay =
+                model.Status == OrderStatus.Pending &&
+                model.PaymentStatus == PaymentStatus.Pending &&
+                (
+                    string.Equals(
+                        model.PaymentMethodCode,
+                        _paymentSettings.VnPayCode,
+                        StringComparison.OrdinalIgnoreCase)
+                    ||
+                    string.Equals(
+                        model.PaymentMethodCode,
+                        _paymentSettings.BankTransferCode,
+                        StringComparison.OrdinalIgnoreCase)
+                );
+
+            return model;
         }
 
         public async Task<ServiceResult> SubmitProductReviewsAsync(
@@ -919,95 +1048,148 @@ namespace Shared.Services.Order
             return result;
         }
 
-        public async Task<PaymentMethodOptionDto> ChangePaymentMethodAsync(
-    int orderId,
-    string userId,
-    int paymentMethodId,
-    CancellationToken cancellationToken = default)
+
+        public async Task<PaymentMethodOptionDto?> ChangePaymentMethodAsync(
+            int orderId,
+            string userId,
+            int paymentMethodId,
+            CancellationToken cancellationToken = default)
         {
             await using var transaction =
-                await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-            var order = await _dbContext.Orders
-                .Include(o => o.Payments)
-                    .ThenInclude(p => p.PaymentMethod)
-                .Include(o => o.Payments)
-                    .ThenInclude(p => p.Transactions)
-                .FirstOrDefaultAsync(o =>
-                    o.Id == orderId &&
-                    o.UserId == userId &&
-                    !o.IsDeleted,
+                await _dbContext.Database.BeginTransactionAsync(
                     cancellationToken);
 
-            if (order == null)
-                return null;
-
-            // Chỉ đổi khi đơn đang chờ xác nhận và chưa thanh toán.
-            if (order.Status != OrderStatus.Pending ||
-                order.PaymentStatus != PaymentStatus.Pending)
+            try
             {
-                return null;
-            }
+                // 1. Khóa đơn hàng để tránh xử lý đồng thời.
+                await AcquireAdvisoryLockAsync(
+                    $"order:{orderId}",
+                    cancellationToken);
 
-            var payment = order.Payments
-                .OrderByDescending(p => p.CreatedAt)
-                .FirstOrDefault();
-            if (payment.PaymentMethodId == paymentMethodId)
-            {
+                // 2. Kiểm tra quyền sở hữu và trạng thái Order.
+                var order = await _dbContext.Orders
+                    .FirstOrDefaultAsync(o =>
+                        o.Id == orderId &&
+                        o.UserId == userId &&
+                        !o.IsDeleted,
+                        cancellationToken);
+
+                if (order == null ||
+                    order.Status != OrderStatus.Pending ||
+                    order.PaymentStatus != PaymentStatus.Pending)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return null;
+                }
+
+                // 3. Lấy Payment duy nhất của Order.
+                var payment = await _dbContext.Payments
+                    .Include(p => p.PaymentMethod)
+                    .Include(p => p.Transactions)
+                    .SingleOrDefaultAsync(
+                        p => p.OrderId == order.Id,
+                        cancellationToken);
+
+                if (payment == null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return null;
+                }
+
+                // 4. Payment phải đang Pending.
+                if (payment.Status != PaymentStatus.Pending)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return null;
+                }
+
+                // 5. Nếu đã chọn phương thức hiện tại thì không cần cập nhật.
+                if (payment.PaymentMethodId == paymentMethodId)
+                {
+                    if (payment.PaymentMethod == null)
+                    {
+                        await transaction.RollbackAsync(cancellationToken);
+                        return null;
+                    }
+
+                    await transaction.CommitAsync(cancellationToken);
+
+                    return new PaymentMethodOptionDto
+                    {
+                        Id = payment.PaymentMethod.Id,
+                        Name = payment.PaymentMethod.Name,
+                        Code = payment.PaymentMethod.Code
+                    };
+                }
+
+                // 6. Không cho đổi nếu đã phát sinh giao dịch.
+                if (payment.PaidAt != null ||
+                    !string.IsNullOrWhiteSpace(payment.TransactionCode) ||
+                    payment.Transactions.Any())
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return null;
+                }
+
+                // 7. Lấy phương thức thanh toán mới.
+                var newMethod = await _dbContext.PaymentMethods
+                    .FirstOrDefaultAsync(p =>
+                        p.Id == paymentMethodId &&
+                        p.IsActive,
+                        cancellationToken);
+
+                if (newMethod == null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return null;
+                }
+
+                var oldMethodName =
+                    payment.PaymentMethod?.Name ?? "Không xác định";
+
+                var now = DateTime.UtcNow;
+
+                // 8. Cập nhật Payment.
+                payment.PaymentMethodId = newMethod.Id;
+
+                // 9. Ghi lịch sử thay đổi phương thức.
+                _dbContext.PaymentHistories.Add(new PaymentHistory
+                {
+                    OrderId = order.Id,
+                    OldStatus = payment.Status,
+                    NewStatus = payment.Status,
+                    Note = $"Khách hàng đổi phương thức thanh toán từ {oldMethodName} sang {newMethod.Name}.",
+                    CreatedBy = userId,
+                    CreatedAt = now
+                });
+
+                order.UpdatedAt = now;
+
+                await _dbContext.SaveChangesAsync(cancellationToken);
+
+                await transaction.CommitAsync(cancellationToken);
+
                 return new PaymentMethodOptionDto
                 {
-                    Id = payment.PaymentMethod.Id,
-                    Name = payment.PaymentMethod.Name,
-                    Code = payment.PaymentMethod.Code
+                    Id = newMethod.Id,
+                    Name = newMethod.Name,
+                    Code = newMethod.Code
                 };
             }
-            if (payment == null ||
-                payment.Status != PaymentStatus.Pending ||
-                payment.PaidAt != null ||
-                !string.IsNullOrWhiteSpace(payment.TransactionCode) ||
-                payment.Transactions.Any())
+            catch (Exception ex)
             {
+                await transaction.RollbackAsync(cancellationToken);
+
+                _logger.LogError(
+                    ex,
+                    "Lỗi đổi phương thức thanh toán OrderId: {OrderId}, UserId: {UserId}",
+                    orderId,
+                    userId);
+
                 return null;
             }
-
-            var newMethod = await _dbContext.PaymentMethods
-                .FirstOrDefaultAsync(p =>
-                    p.Id == paymentMethodId &&
-                    p.IsActive,
-                    cancellationToken);
-
-            if (newMethod == null)
-                return null;
-
-            if (payment.PaymentMethodId == newMethod.Id)
-                return null;
-
-            var oldMethodName = payment.PaymentMethod?.Name ?? "Không xác định";
-
-            payment.PaymentMethodId = newMethod.Id;
-
-            _dbContext.PaymentHistories.Add(new PaymentHistory
-            {
-                OrderId = order.Id,
-                OldStatus = order.PaymentStatus,
-                NewStatus = order.PaymentStatus,
-                Note = $"Khách hàng đổi phương thức thanh toán từ {oldMethodName} sang {newMethod.Name}.",
-                CreatedBy = userId,
-                CreatedAt = DateTime.UtcNow
-            });
-
-            order.UpdatedAt = DateTime.UtcNow;
-
-            await _dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-
-            return new PaymentMethodOptionDto
-            {
-                Id = newMethod.Id,
-                Name = newMethod.Name,
-                Code = newMethod.Code
-            };
         }
+
 
         private static string GetRequestTypeLabel(string type)
         {
@@ -1129,6 +1311,7 @@ namespace Shared.Services.Order
             // 2. Chuẩn hóa dữ liệu.
             shippingAddress.FullName = shippingAddress.FullName.Trim();
             shippingAddress.Phone = shippingAddress.Phone.Trim();
+            shippingAddress.NotificationEmail = shippingAddress.NotificationEmail;
             shippingAddress.Address = shippingAddress.Address.Trim();
             shippingAddress.Ward = shippingAddress.Ward.Trim();
             shippingAddress.Province = shippingAddress.Province.Trim();
@@ -1176,7 +1359,36 @@ namespace Shared.Services.Order
             await using var transaction =
                 await _dbContext.Database.BeginTransactionAsync(
                     cancellationToken);
+            if (request.UpdateSavedShippingAddress)
+            {
+                if (string.IsNullOrWhiteSpace(request.UserId) ||
+                    !request.SelectedShippingAddressId.HasValue)
+                {
+                    return await FailAsync("Không thể cập nhật địa chỉ giao hàng.");
+                }
 
+                var savedAddress = await _dbContext.ShippingAddresses
+                    .FirstOrDefaultAsync(x =>
+                        x.Id == request.SelectedShippingAddressId.Value &&
+                        x.UserId == request.UserId,
+                        cancellationToken);
+
+                if (savedAddress == null)
+                {
+                    return await FailAsync("Địa chỉ giao hàng không tồn tại hoặc không thuộc tài khoản của bạn.");
+                }
+
+                savedAddress.RecipientName = shippingAddress.FullName;
+                savedAddress.Phone = shippingAddress.Phone;
+                savedAddress.AddressLine = shippingAddress.AddressLine
+                    ?? shippingAddress.Address;
+
+                savedAddress.ProvinceCode = shippingAddress.ProvinceCode ?? string.Empty;
+                savedAddress.WardCode = shippingAddress.WardCode ?? string.Empty;
+                savedAddress.Province = shippingAddress.Province ?? string.Empty;
+                savedAddress.Ward = shippingAddress.Ward ?? string.Empty;
+                savedAddress.UpdatedAt = DateTime.UtcNow;
+            }
             // Dùng chung cho các nhánh thất bại bên trong transaction.
             async Task<ServiceResult<int>> FailAsync(string message)
             {
@@ -1189,10 +1401,10 @@ namespace Shared.Services.Order
             {
                 // 5. Kiểm tra phương thức thanh toán.
                 var paymentMethod = await _dbContext.PaymentMethods
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(
-                        x => x.Id == request.PaymentMethodId && x.IsActive,
-                        cancellationToken);
+      .AsNoTracking()
+      .FirstOrDefaultAsync(
+          x => x.Id == request.PaymentMethodId && x.IsActive,
+          cancellationToken);
 
                 if (paymentMethod == null)
                 {
@@ -1200,21 +1412,32 @@ namespace Shared.Services.Order
                         "Phương thức thanh toán không hợp lệ hoặc đã ngừng hoạt động.");
                 }
 
-                // Chỉ cho phép các phương thức đã triển khai.
-                // Chưa thêm VNPAY vì VnPayService hiện tại chỉ là bản tạm.
-                var supportedMethods = new[]
-                {
-            "COD",
-            "BANK_TRANSFER"
-        };
+                var paymentMethodCode = paymentMethod.Code?.Trim();
 
-                if (!supportedMethods.Contains(
-                    paymentMethod.Code,
-                    StringComparer.OrdinalIgnoreCase))
+                var supportedCodes = new[]
+                {
+    _paymentSettings.CashOnDeliveryCode,
+    _paymentSettings.BankTransferCode,
+    _paymentSettings.VnPayCode,
+    _paymentSettings.MomoCode
+};
+
+                if (string.IsNullOrWhiteSpace(paymentMethodCode) ||
+                    !supportedCodes.Any(code =>
+                        !string.IsNullOrWhiteSpace(code) &&
+                        string.Equals(
+                            code.Trim(),
+                            paymentMethodCode,
+                            StringComparison.OrdinalIgnoreCase)))
                 {
                     return await FailAsync(
                         "Phương thức thanh toán hiện chưa được hỗ trợ.");
                 }
+
+                var isCod = string.Equals(
+                    paymentMethodCode,
+                    _paymentSettings.CashOnDeliveryCode,
+                    StringComparison.OrdinalIgnoreCase);
 
                 // 6. Chuẩn bị request tính giá.
                 var pricingRequest = new CheckoutPricingRequest
@@ -1529,6 +1752,7 @@ namespace Shared.Services.Order
                     {
                         ReceiverName = shippingAddress.FullName,
                         Phone = shippingAddress.Phone,
+                        NotificationEmail = shippingAddress.NotificationEmail,
                         AddressLine = shippingAddress.Address,
                         Ward = shippingAddress.Ward,
                         Province = shippingAddress.Province
@@ -2021,7 +2245,7 @@ namespace Shared.Services.Order
 
                     order.Address.Phone =
                         request.ShippingAddress.Phone.Trim();
-
+                    order.Address.NotificationEmail = request.ShippingAddress.NotificationEmail;
                     order.Address.AddressLine =
                         request.ShippingAddress.Address.Trim();
 
@@ -2158,10 +2382,11 @@ namespace Shared.Services.Order
             }
         }
 
+
         public async Task<ServiceResult> CancelAsync(
-    int orderId,
-    string? note = null,
-    CancellationToken cancellationToken = default)
+            int orderId,
+            string? note = null,
+            CancellationToken cancellationToken = default)
         {
             await using var transaction =
                 await _dbContext.Database.BeginTransactionAsync(
@@ -2183,26 +2408,14 @@ namespace Shared.Services.Order
                 if (order == null)
                 {
                     await transaction.RollbackAsync(cancellationToken);
-
                     return ServiceResult.Fail("Không tìm thấy đơn hàng.");
                 }
 
-                // 2. Kiểm tra trạng thái.
+                // 2. Kiểm tra trạng thái đơn hàng.
                 if (order.Status == OrderStatus.Cancelled)
                 {
                     await transaction.RollbackAsync(cancellationToken);
-
                     return ServiceResult.Fail("Đơn hàng đã được hủy.");
-                }
-
-                if (order.PaymentStatus == PaymentStatus.Paid ||
-                    order.PaymentStatus == PaymentStatus.PartiallyRefunded ||
-                    order.PaymentStatus == PaymentStatus.Refunded)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-
-                    return ServiceResult.Fail(
-                        "Đơn hàng đã thanh toán, vui lòng sử dụng chức năng hoàn tiền.");
                 }
 
                 if (order.Status != OrderStatus.Pending &&
@@ -2215,10 +2428,53 @@ namespace Shared.Services.Order
                         "Trạng thái đơn hàng hiện tại không thể hủy.");
                 }
 
-                var now = DateTime.UtcNow;
-                var oldPaymentStatus = order.PaymentStatus;
+                // 3. Lấy và kiểm tra Payment.
+                var payment = await _dbContext.Payments
+                    .FirstOrDefaultAsync(
+                        x => x.OrderId == order.Id,
+                        cancellationToken);
 
-                // 3. Gom số lượng tồn kho cần giải phóng.
+                if (payment == null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+
+                    return ServiceResult.Fail(
+                        "Không tìm thấy thông tin thanh toán của đơn hàng.");
+                }
+
+                if (payment.Status == PaymentStatus.Paid ||
+                    payment.Status == PaymentStatus.PartiallyRefunded ||
+                    payment.Status == PaymentStatus.Refunded)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+
+                    return ServiceResult.Fail(
+                        "Đơn hàng đã thanh toán, vui lòng sử dụng chức năng hoàn tiền.");
+                }
+
+                if (payment.Status == PaymentStatus.Processing)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+
+                    return ServiceResult.Fail(
+                        "Giao dịch đang được xử lý, vui lòng chờ kết quả thanh toán trước khi hủy đơn hàng.");
+                }
+
+                if (payment.Status != PaymentStatus.Pending &&
+                    payment.Status != PaymentStatus.Failed &&
+                    payment.Status != PaymentStatus.Cancelled)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+
+                    return ServiceResult.Fail(
+                        "Trạng thái thanh toán hiện tại không thể hủy.");
+                }
+
+                var now = DateTime.UtcNow;
+                var oldPaymentStatus = payment.Status;
+                var oldOrderStatus = order.Status;
+
+                // 4. Gom số lượng tồn kho cần giải phóng.
                 var stockRequirements = order.Items
                     .GroupBy(x => new
                     {
@@ -2233,7 +2489,7 @@ namespace Shared.Services.Order
                     })
                     .ToList();
 
-                // 4. Gom số lượng Flash Sale cần giải phóng.
+                // 5. Gom số lượng Flash Sale cần giải phóng.
                 var flashSaleRequirements = order.Items
                     .Where(x =>
                         !x.IsGift &&
@@ -2251,7 +2507,7 @@ namespace Shared.Services.Order
                     })
                     .ToList();
 
-                // 5. Khóa Flash Sale theo thứ tự cố định.
+                // 6. Khóa Flash Sale theo thứ tự cố định.
                 foreach (var eventId in flashSaleRequirements
                     .Select(x => x.EventId)
                     .Distinct()
@@ -2272,7 +2528,7 @@ namespace Shared.Services.Order
                         cancellationToken);
                 }
 
-                // 6. Giải phóng tồn kho.
+                // 7. Giải phóng tồn kho.
                 foreach (var item in stockRequirements)
                 {
                     var affectedRows = await _dbContext.InventoryStocks
@@ -2295,7 +2551,7 @@ namespace Shared.Services.Order
                     }
                 }
 
-                // 7. Giải phóng Flash Sale quota.
+                // 8. Giải phóng Flash Sale quota.
                 foreach (var item in flashSaleRequirements)
                 {
                     var affectedRows = await _dbContext.FlashSaleItems
@@ -2318,7 +2574,7 @@ namespace Shared.Services.Order
                     }
                 }
 
-                // 8. Hủy CouponUsage đang giữ.
+                // 9. Hủy CouponUsage đang giữ.
                 await _dbContext.CouponUsages
                     .Where(x =>
                         x.OrderId == order.Id &&
@@ -2329,7 +2585,7 @@ namespace Shared.Services.Order
                             CouponUsageStatus.Cancelled),
                         cancellationToken);
 
-                // 9. Hủy PromotionUsage đang giữ.
+                // 10. Hủy PromotionUsage đang giữ.
                 await _dbContext.PromotionUsages
                     .Where(x =>
                         x.OrderId == order.Id &&
@@ -2344,50 +2600,36 @@ namespace Shared.Services.Order
                                 now),
                         cancellationToken);
 
-                // 10. Cập nhật Payment.
-                var payment = await _dbContext.Payments
-                    .FirstOrDefaultAsync(
-                        x => x.OrderId == order.Id,
-                        cancellationToken);
-
-                if (payment != null &&
-                    (payment.Status == PaymentStatus.Pending ||
-                     payment.Status == PaymentStatus.Processing))
+                // 11. Cập nhật Payment.
+                if (payment.Status != PaymentStatus.Cancelled)
                 {
                     payment.Status = PaymentStatus.Cancelled;
 
-                    // Ghi lịch sử trạng thái thanh toán.
                     _dbContext.PaymentHistories.Add(new PaymentHistory
                     {
                         OrderId = order.Id,
                         OldStatus = oldPaymentStatus,
                         NewStatus = PaymentStatus.Cancelled,
-                        Note = note ?? "Thanh toán bị hủy do đơn hàng được hủy.",
+                        Note = string.IsNullOrWhiteSpace(note)
+                            ? "Thanh toán bị hủy do đơn hàng được hủy."
+                            : note.Trim(),
                         CreatedAt = now
                     });
                 }
-                else if (payment != null &&
-                         payment.Status != PaymentStatus.Cancelled)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
 
-                    return ServiceResult.Fail(
-                        "Trạng thái thanh toán không đồng nhất với đơn hàng.");
-                }
-
-                // 11. Cập nhật Order.
-                var oldOrderStatus = order.Status;
-
+                // 12. Cập nhật Order.
                 order.Status = OrderStatus.Cancelled;
                 order.PaymentStatus = PaymentStatus.Cancelled;
                 order.UpdatedAt = now;
 
-                // 12. Ghi lịch sử đơn hàng.
+                // 13. Ghi lịch sử đơn hàng.
                 _dbContext.OrderHistories.Add(new OrderHistory
                 {
                     OrderId = order.Id,
                     Status = OrderStatus.Cancelled,
-                    Note = note ?? $"Đơn hàng được hủy từ trạng thái {oldOrderStatus}.",
+                    Note = string.IsNullOrWhiteSpace(note)
+                        ? $"Đơn hàng được hủy từ trạng thái {oldOrderStatus}."
+                        : note.Trim(),
                     CreatedAt = now
                 });
 
@@ -2410,6 +2652,7 @@ namespace Shared.Services.Order
                     "Có lỗi xảy ra khi hủy đơn hàng.");
             }
         }
+
 
         public async Task<ServiceResult> DeleteAsync(
     int id,
@@ -2498,7 +2741,7 @@ namespace Shared.Services.Order
 
             try
             {
-                // 1. Khóa đơn hàng để tránh xử lý đồng thời.
+                // 1. Khóa đơn hàng.
                 await AcquireAdvisoryLockAsync(
                     $"order:{orderId}",
                     cancellationToken);
@@ -2516,12 +2759,33 @@ namespace Shared.Services.Order
                     return ServiceResult.Fail("Không tìm thấy đơn hàng.");
                 }
 
-                // 2. Kiểm tra trạng thái hiện tại.
+                // 2. Lấy Payment.
+                var payment = await _dbContext.Payments
+                    .FirstOrDefaultAsync(
+                        x => x.OrderId == order.Id,
+                        cancellationToken);
+
+                if (payment == null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+
+                    return ServiceResult.Fail(
+                        "Không tìm thấy thông tin thanh toán của đơn hàng.");
+                }
+
+                // 3. Kiểm tra tính đồng nhất trạng thái.
                 if (order.PaymentStatus == PaymentStatus.Paid)
                 {
-                    await transaction.CommitAsync(cancellationToken);
+                    if (payment.Status == PaymentStatus.Paid)
+                    {
+                        await transaction.CommitAsync(cancellationToken);
+                        return ServiceResult.Success();
+                    }
 
-                    return ServiceResult.Success();
+                    await transaction.RollbackAsync(cancellationToken);
+
+                    return ServiceResult.Fail(
+                        "Trạng thái thanh toán không đồng nhất với đơn hàng.");
                 }
 
                 if (order.Status == OrderStatus.Cancelled)
@@ -2538,32 +2802,7 @@ namespace Shared.Services.Order
                     await transaction.RollbackAsync(cancellationToken);
 
                     return ServiceResult.Fail(
-                        "Trạng thái thanh toán hiện tại không hợp lệ.");
-                }
-
-                var oldStatus = order.PaymentStatus;
-                var now = DateTime.UtcNow;
-
-                // 3. Lấy Payment của đơn hàng.
-                var payment = await _dbContext.Payments
-                    .FirstOrDefaultAsync(
-                        x => x.OrderId == order.Id,
-                        cancellationToken);
-
-                if (payment == null)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-
-                    return ServiceResult.Fail(
-                        "Không tìm thấy thông tin thanh toán của đơn hàng.");
-                }
-
-                if (payment.Status == PaymentStatus.Paid)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-
-                    return ServiceResult.Fail(
-                        "Trạng thái thanh toán không đồng nhất với đơn hàng.");
+                        "Trạng thái thanh toán của đơn hàng không hợp lệ.");
                 }
 
                 if (payment.Status != PaymentStatus.Pending &&
@@ -2574,6 +2813,9 @@ namespace Shared.Services.Order
                     return ServiceResult.Fail(
                         "Giao dịch thanh toán không ở trạng thái có thể xác nhận.");
                 }
+
+                var oldStatus = payment.Status;
+                var now = DateTime.UtcNow;
 
                 // 4. Gom số lượng Flash Sale cần xác nhận.
                 var flashSaleRequirements = order.Items
@@ -2658,7 +2900,7 @@ namespace Shared.Services.Order
                 payment.Status = PaymentStatus.Paid;
                 payment.PaidAt = now;
 
-                // 10. Cập nhật trạng thái thanh toán của Order.
+                // 10. Cập nhật Order.
                 order.PaymentStatus = PaymentStatus.Paid;
                 order.UpdatedAt = now;
 
@@ -2668,7 +2910,9 @@ namespace Shared.Services.Order
                     OrderId = order.Id,
                     OldStatus = oldStatus,
                     NewStatus = PaymentStatus.Paid,
-                    Note = note ?? "Thanh toán thành công.",
+                    Note = string.IsNullOrWhiteSpace(note)
+                        ? "Thanh toán thành công."
+                        : note.Trim(),
                     CreatedAt = now
                 });
 
@@ -2807,6 +3051,39 @@ namespace Shared.Services.Order
             await _dbContext.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))",
                 cancellationToken);
+        }
+
+        private void SetPaymentActions(OrderDetailsDto model)
+        {
+            var isVnPay = string.Equals(
+                model.PaymentMethodCode,
+                _paymentSettings.VnPayCode,
+                StringComparison.OrdinalIgnoreCase);
+
+            var isBankTransfer = string.Equals(
+                model.PaymentMethodCode,
+                _paymentSettings.BankTransferCode,
+                StringComparison.OrdinalIgnoreCase);
+
+            var isPendingOrder = model.Status == OrderStatus.Pending;
+
+            model.IsPaymentPaid =
+                model.PaymentStatus == PaymentStatus.Paid;
+
+            model.IsPaymentProcessing =
+                model.PaymentStatus == PaymentStatus.Processing;
+
+            model.CanRetryPayment =
+                isPendingOrder &&
+                !model.IsPaymentPaid &&
+                !model.IsPaymentProcessing &&
+                model.PaymentStatus == PaymentStatus.Failed &&
+                isVnPay;
+
+            model.CanPay =
+                isPendingOrder &&
+                model.PaymentStatus == PaymentStatus.Pending &&
+                (isVnPay || isBankTransfer);
         }
     }
 }

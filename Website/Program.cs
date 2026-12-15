@@ -12,7 +12,6 @@ using Shared.Data.Entities.Identity;
 using Shared.Data.Seeders;
 using Shared.DTOs.Auth;
 using Shared.DTOs.Identity;
-using Shared.DTOs.Payment;
 using Shared.Extensions;
 using Shared.Helpers;
 using Shared.Interfaces.AuthServices;
@@ -53,6 +52,7 @@ using Shared.Services.Product;
 using Shared.Services.Shipping;
 using Shared.Services.User;
 using Shared.Services.Wishlist;
+using Shared.AppSetting;
 using Shared.UserValidation.Interface;
 using Shared.UserValidation.Sevices;
 using System.Security.Claims;
@@ -180,7 +180,6 @@ services.Configure<DataProtectionTokenProviderOptions>(options =>
 
 services.AddOptions<JwtSetting>().Bind(builder.Configuration.GetSection("JwtSetting"))
     .Validate(s => !string.IsNullOrWhiteSpace(s.SecretKey), "Jwt SecretKey missing").ValidateOnStart();
-services.Configure<PaymentSettings>(builder.Configuration.GetSection("PaymentSettings"));
 services.AddScoped<IJwtService, JwtService>();
 services.AddScoped<IAuthService, AuthService>();
 services.AddScoped<IRefreshTokenService, RefreshTokenService>();
@@ -296,6 +295,9 @@ services.AddRateLimiter(options =>
                 AutoReplenishment = true
             }));
 });
+
+//SETTING APP
+services.Configure<AppSettings>(builder.Configuration.GetSection("AppSettings"));
 
 var app = builder.Build();
 

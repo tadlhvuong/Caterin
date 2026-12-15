@@ -4,13 +4,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Shared.Constants.Core;
 using Shared.Data.Context;
-using Shared.DTOs.Payment;
 using Shared.Interfaces.Checkout;
 using Shared.Interfaces.Core;
 using Shared.Requests.Checkout;
 using Shared.Requests.Order;
 using Shared.Responses;
 using Shared.Responses.Checkout;
+using Shared.AppSetting;
 using System.Security.Claims;
 using Website.Models.Checkout;
 
@@ -23,17 +23,17 @@ namespace Website.Controllers
         private readonly AppDbContext _dbContext;
         private readonly ICheckoutPricingService _checkoutPricingService;
         private readonly IOrderService _orderService;
-        private readonly PaymentSettings _paymentSettings;
+        private readonly AppSettings _appSettings;
 
         public CheckoutController(
             AppDbContext dbContext,
             ICheckoutPricingService checkoutPricingService,
-            IOrderService orderService, IOptions<PaymentSettings> paymentOptions)
+            IOrderService orderService, IOptions<AppSettings> appSettings)
         {
             _dbContext = dbContext;
             _checkoutPricingService = checkoutPricingService;
             _orderService = orderService;
-            _paymentSettings = paymentOptions.Value;
+            _appSettings = appSettings.Value;
         }
 
         [HttpGet("")]
@@ -307,10 +307,10 @@ namespace Website.Controllers
             var supportedPaymentMethods = new HashSet<string>(
                 StringComparer.OrdinalIgnoreCase)
 {
-    _paymentSettings.CashOnDeliveryCode.Trim(),
-    _paymentSettings.BankTransferCode.Trim(),
-    _paymentSettings.VnPayCode.Trim(),
-    _paymentSettings.MomoCode.Trim()
+    _appSettings.Payment.CashOnDeliveryCode.Trim(),
+    _appSettings.Payment.BankTransferCode.Trim(),
+    _appSettings.Payment.VnPayCode.Trim(),
+    _appSettings.Payment.MomoCode.Trim()
 };
 
             if (!supportedPaymentMethods.Contains(paymentMethodCode))
@@ -390,7 +390,7 @@ namespace Website.Controllers
             string? redirectUrl = paymentMethodCode switch
             {
                 var code when string.Equals(
-                    code, _paymentSettings.CashOnDeliveryCode,
+                    code, _appSettings.Payment.CashOnDeliveryCode,
                     StringComparison.OrdinalIgnoreCase)
                     => Url.Action("Success", "Order", new
                     {
@@ -399,7 +399,7 @@ namespace Website.Controllers
                     }),
 
                 var code when string.Equals(
-                    code, _paymentSettings.BankTransferCode,
+                    code, _appSettings.Payment.BankTransferCode,
                     StringComparison.OrdinalIgnoreCase)
                     => Url.Action("Transfer", "Payment", new
                     {
@@ -407,21 +407,21 @@ namespace Website.Controllers
                     }),
 
                 var code when string.Equals(
-                    code, _paymentSettings.VnPayCode,
+                    code, _appSettings.Payment.VnPayCode,
                     StringComparison.OrdinalIgnoreCase)
                     => Url.Action("Start", "Payment", new
                     {
                         orderCode,
-                        provider = _paymentSettings.VnPayCode
+                        provider = _appSettings.Payment.VnPayCode
                     }),
 
                 var code when string.Equals(
-                    code, _paymentSettings.MomoCode,
+                    code, _appSettings.Payment.MomoCode,
                     StringComparison.OrdinalIgnoreCase)
                     => Url.Action("Start", "Payment", new
                     {
                         orderCode,
-                        provider = _paymentSettings.MomoCode
+                        provider = _appSettings.Payment.MomoCode
                     }),
 
                 _ => null

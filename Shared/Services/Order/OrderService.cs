@@ -23,6 +23,7 @@ using Shared.Requests.Order;
 using Shared.Requests.Product.Review;
 using Shared.Responses;
 using Shared.Responses.Datatables;
+using Shared.AppSetting;
 using System.Linq;
 using OrderEntity = Shared.Data.Entities.Order.Order;
 
@@ -33,14 +34,14 @@ namespace Shared.Services.Order
 
         private readonly AppDbContext _dbContext;
         private readonly ICheckoutPricingService _checkoutPricingService;
-        private readonly PaymentSettings _paymentSettings;
+        private readonly AppSettings  _appSettings;
         private readonly ILogger<OrderService> _logger;
         public OrderService(AppDbContext dbContext, ICheckoutPricingService checkoutPricingService,
-            IOptions<PaymentSettings> paymentOptions, ILogger<OrderService> logger)
+            IOptions<AppSettings> appSettings, ILogger<OrderService> logger)
         {
             _dbContext = dbContext;
             _checkoutPricingService = checkoutPricingService;
-            _paymentSettings = paymentOptions.Value;
+            _appSettings = appSettings.Value;
             _logger = logger;
         }
 
@@ -246,12 +247,12 @@ namespace Shared.Services.Order
                 (
                     string.Equals(
                         order.PaymentMethodCode,
-                        _paymentSettings.VnPayCode,
+                        _appSettings.Payment.VnPayCode,
                         StringComparison.OrdinalIgnoreCase)
                     ||
                     string.Equals(
                         order.PaymentMethodCode,
-                        _paymentSettings.BankTransferCode,
+                        _appSettings.Payment.BankTransferCode,
                         StringComparison.OrdinalIgnoreCase)
                 );
 
@@ -417,12 +418,12 @@ namespace Shared.Services.Order
                 (
                     string.Equals(
                         model.PaymentMethodCode,
-                        _paymentSettings.VnPayCode,
+                        _appSettings.Payment.VnPayCode,
                         StringComparison.OrdinalIgnoreCase)
                     ||
                     string.Equals(
                         model.PaymentMethodCode,
-                        _paymentSettings.BankTransferCode,
+                        _appSettings.Payment.BankTransferCode,
                         StringComparison.OrdinalIgnoreCase)
                 );
 
@@ -611,12 +612,12 @@ namespace Shared.Services.Order
                 (
                     string.Equals(
                         model.PaymentMethodCode,
-                        _paymentSettings.VnPayCode,
+                        _appSettings.Payment.VnPayCode,
                         StringComparison.OrdinalIgnoreCase)
                     ||
                     string.Equals(
                         model.PaymentMethodCode,
-                        _paymentSettings.BankTransferCode,
+                        _appSettings.Payment.BankTransferCode,
                         StringComparison.OrdinalIgnoreCase)
                 );
 
@@ -1418,10 +1419,10 @@ namespace Shared.Services.Order
 
                 var supportedCodes = new[]
                 {
-    _paymentSettings.CashOnDeliveryCode,
-    _paymentSettings.BankTransferCode,
-    _paymentSettings.VnPayCode,
-    _paymentSettings.MomoCode
+    _appSettings.Payment.CashOnDeliveryCode,
+    _appSettings.Payment.BankTransferCode,
+    _appSettings.Payment.VnPayCode,
+    _appSettings.Payment.MomoCode
 };
 
                 if (string.IsNullOrWhiteSpace(paymentMethodCode) ||
@@ -1438,7 +1439,7 @@ namespace Shared.Services.Order
 
                 var isCod = string.Equals(
                     paymentMethodCode,
-                    _paymentSettings.CashOnDeliveryCode,
+                    _appSettings.Payment.CashOnDeliveryCode,
                     StringComparison.OrdinalIgnoreCase);
 
                 // 6. Chuẩn bị request tính giá.
@@ -3063,12 +3064,12 @@ namespace Shared.Services.Order
         {
             var isVnPay = string.Equals(
                 model.PaymentMethodCode,
-                _paymentSettings.VnPayCode,
+                _appSettings.Payment.VnPayCode,
                 StringComparison.OrdinalIgnoreCase);
 
             var isBankTransfer = string.Equals(
                 model.PaymentMethodCode,
-                _paymentSettings.BankTransferCode,
+                _appSettings.Payment.BankTransferCode,
                 StringComparison.OrdinalIgnoreCase);
 
             var isPendingOrder = model.Status == OrderStatus.Pending;

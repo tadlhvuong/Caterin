@@ -1,7 +1,9 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
+using Shared.AppSetting;
 using Shared.Constants.Core;
 using Shared.Data.Context;
 using Shared.Data.Entities.Cart;
@@ -24,18 +26,20 @@ namespace Shared.Services.Cart
     public class CartService : ICartService
     {
         private readonly AppDbContext _dbContext;
+        private readonly AppSettings _appSettings;
+
+
         private readonly ILogger<CartService> _logger;
         private readonly IActivityLogger _activityLogger;
 
-        private const int MaxCartItems = 100;
-        private const int MaxQuantityPerVariant = 999;
-
-        public CartService(AppDbContext dbContext, ILogger<CartService> logger,
-IActivityLogger activityLogger)
+        public CartService(AppDbContext dbContext, IOptions<AppSettings> appSettings,
+            ILogger<CartService> logger, IActivityLogger activityLogger)
         {
             _dbContext = dbContext;
-            _logger = logger;
+            _appSettings = appSettings.Value;
+
             _activityLogger = activityLogger;
+            _logger = logger;
         }
         private static void ValidateUserId(string userId)
         {
@@ -166,10 +170,9 @@ IActivityLogger activityLogger)
 
                 var cartItem = cart.CartItems.FirstOrDefault(
                     x => x.ProductVariantId == request.VariantId);
-                if (cartItem == null && cart.CartItems.Count >= MaxCartItems)
+                if (cartItem == null && cart.CartItems.Count >= _appSettings.Checkout.MaxCartItems)
                 {
-                    throw new InvalidOperationException(
-                        $"Giỏ hàng chỉ được chứa tối đa {MaxCartItems} sản phẩm.");
+                    throw new InvalidOperationException("Giỏ hàng đã đạt số lượng sản phẩm tối đa.");
                 }
                 var currentQuantity = cartItem?.Quantity ?? 0;
 
@@ -181,7 +184,7 @@ IActivityLogger activityLogger)
                 if (newQuantity > stockQuantity)
                     throw new InvalidOperationException(
                         $"Số lượng sản phẩm hiện chỉ còn {stockQuantity}.");
-                if (newQuantity > MaxQuantityPerVariant)
+                if (newQuantity > _appSettings.Checkout.MaxQuantityPerItem)
                     throw new InvalidOperationException(
                         "Số lượng sản phẩm vượt quá giới hạn cho phép.");
                 var now = DateTime.UtcNow;
@@ -238,7 +241,7 @@ IActivityLogger activityLogger)
                 throw new ArgumentNullException(nameof(request));
 
             ValidateQuantity(request.Quantity);
-            if (request.Quantity > MaxQuantityPerVariant)
+            if (request.Quantity > _appSettings.Checkout.MaxQuantityPerItem)
                 throw new InvalidOperationException(
                     "Số lượng sản phẩm vượt quá giới hạn cho phép.");
 
@@ -460,9 +463,8 @@ IActivityLogger activityLogger)
             // Chuẩn hóa dữ liệu đầu vào.
             var rawItems = items.ToList();
 
-            if (rawItems.Count > MaxCartItems)
-                throw new InvalidOperationException(
-                    $"Giỏ hàng không được vượt quá {MaxCartItems} sản phẩm.");
+            if (rawItems.Count > _appSettings.Checkout.MaxCartItems)
+                throw new InvalidOperationException("Giỏ hàng đã đạt số lượng sản phẩm tối đa.");
 
             var inputItems = rawItems
                 .Where(x => x != null &&
@@ -484,7 +486,7 @@ IActivityLogger activityLogger)
                     currentQuantity,
                     item.Quantity);
 
-                if (newQuantity > MaxQuantityPerVariant)
+                if (newQuantity > _appSettings.Checkout.MaxQuantityPerItem)
                     throw new InvalidOperationException(
                         $"Số lượng Variant {item.VariantId} vượt quá giới hạn cho phép.");
 
@@ -645,9 +647,8 @@ IActivityLogger activityLogger)
 
             var items = request.Items ?? [];
             var cartIdTemp = 0;
-            if (items.Count > MaxCartItems)
-                throw new InvalidOperationException(
-                    $"Chỉ được đồng bộ tối đa {MaxCartItems} sản phẩm mỗi lần.");
+            if (items.Count > _appSettings.Checkout.MaxCartItems)
+                throw new InvalidOperationException("Chỉ được đồng bộ tối đa sản phẩm mỗi lần.");
 
             // Chuẩn hóa dữ liệu và gộp VariantId trùng nhau.
             var quantities = new Dictionary<int, int>();
@@ -665,7 +666,7 @@ IActivityLogger activityLogger)
                     currentQuantity,
                     item.Quantity);
 
-                if (newQuantity > MaxQuantityPerVariant)
+                if (newQuantity > _appSettings.Checkout.MaxQuantityPerItem)
                     throw new InvalidOperationException(
                         "Số lượng sản phẩm vượt quá giới hạn cho phép.");
 
@@ -732,10 +733,9 @@ IActivityLogger activityLogger)
                         var newItemCount = validVariantIdSet.Count(
     id => !existingItems.ContainsKey(id));
 
-                        if (existingItems.Count + newItemCount > MaxCartItems)
+                        if (existingItems.Count + newItemCount > _appSettings.Checkout.MaxCartItems)
                         {
-                            throw new InvalidOperationException(
-                                $"Giỏ hàng chỉ được chứa tối đa {MaxCartItems} sản phẩm.");
+                            throw new InvalidOperationException("Giỏ hàng đã chứa số lượng sản phẩm tối đa.");
                         }
                         var now = DateTime.UtcNow;
 
@@ -751,7 +751,7 @@ IActivityLogger activityLogger)
                                     cartItem.Quantity,
                                     quantity);
 
-                                if (newQuantity > MaxQuantityPerVariant)
+                                if (newQuantity > _appSettings.Checkout.MaxQuantityPerItem)
                                     throw new InvalidOperationException(
                                         "Số lượng sản phẩm trong giỏ hàng vượt quá giới hạn cho phép.");
 

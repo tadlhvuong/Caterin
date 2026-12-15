@@ -6,6 +6,7 @@ using Shared.DTOs.Payment;
 using Shared.Enums;
 using Shared.Interfaces.Payment;
 using Shared.Responses;
+using Shared.AppSetting;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,13 +19,13 @@ namespace Shared.Services.Payment
     {
         private readonly AppDbContext _dbContext;
         private readonly IVnPayService _vnPayService;
-        private readonly PaymentSettings _paymentSettings;
+        private readonly AppSettings _appSettings;
 
-        public PaymentService(AppDbContext dbContext, IVnPayService vnPayService, IOptions<PaymentSettings> paymentOptions)
+        public PaymentService(AppDbContext dbContext, IVnPayService vnPayService, IOptions<AppSettings> appSettings)
         {
             _dbContext = dbContext;
             _vnPayService = vnPayService;
-            _paymentSettings = paymentOptions.Value;
+            _appSettings = appSettings.Value;
         }
 
         public async Task<PaymentResultViewModel?> GetResultAsync(
@@ -164,12 +165,12 @@ namespace Shared.Services.Payment
                 SelectedPaymentMethod = paymentMethod.Code,
                 IsVnPay = string.Equals(
         paymentMethod.Code,
-        _paymentSettings.VnPayCode,
+        _appSettings.Payment.VnPayCode,
         StringComparison.OrdinalIgnoreCase),
 
                 IsBankTransfer = string.Equals(
         paymentMethod.Code,
-        _paymentSettings.BankTransferCode,
+        _appSettings.Payment.BankTransferCode,
         StringComparison.OrdinalIgnoreCase),
                 PaymentMethods =
                 [
@@ -286,7 +287,7 @@ namespace Shared.Services.Payment
 
                 if (!string.Equals(
                         paymentMethod.Code,
-                        _paymentSettings.VnPayCode,
+                        _appSettings.Payment.VnPayCode,
                         StringComparison.OrdinalIgnoreCase))
                 {
                     return ServiceResult<string>.Fail(
@@ -298,7 +299,7 @@ namespace Shared.Services.Payment
      !x.IsSuccess &&
      string.Equals(
          x.Gateway,
-         _paymentSettings.VnPayCode,
+         _appSettings.Payment.VnPayCode,
          StringComparison.OrdinalIgnoreCase));
 
                 if (oldStatus == PaymentStatus.Pending &&
@@ -330,7 +331,7 @@ namespace Shared.Services.Payment
                 payment.Transactions.Add(new PaymentTransaction
                 {
                     TransactionId = transactionCode,
-                    Gateway = _paymentSettings.VnPayCode,
+                    Gateway = _appSettings.Payment.VnPayCode,
                     IsSuccess = false,
                     CreatedAt = now
                 });
@@ -373,7 +374,7 @@ namespace Shared.Services.Payment
                 .FirstOrDefaultAsync(x =>
                     x.Order.OrderCode == orderCode.Trim() &&
                     !x.Order.IsDeleted &&
-                    x.PaymentMethod.Code == _paymentSettings.BankTransferCode &&
+                    x.PaymentMethod.Code == _appSettings.Payment.BankTransferCode &&
                     (userId != null
                         ? x.Order.UserId == userId
                         : x.Order.UserId == null),
@@ -382,7 +383,7 @@ namespace Shared.Services.Payment
             if (payment == null)
                 return null;
 
-            var bank = _paymentSettings.BankTransfer;
+            var bank = _appSettings.Payment.BankTransfer;
 
             return new PaymentTransferViewModel
             {

@@ -916,7 +916,7 @@
                 if (!id) return;
 
                 this.loadAddressForm(
-                    `/ profile / addresses / ${ encodeURIComponent(id) } /edit-form`,
+                    `/profile/addresses/${ encodeURIComponent(id) }/edit-form`,
 'Cập nhật địa chỉ',
     button
                 );

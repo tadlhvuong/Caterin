@@ -16,6 +16,7 @@
             isOrderCreated: false,
             requestVersion: 0,
             isCalculatingPricing: false,
+            isCartExpanded: false,
         },
 
         elements: {},
@@ -56,7 +57,9 @@
                 error: document.getElementById('checkoutError'),
                 coupon: document.getElementById('checkoutCouponCode'),
                 applyCoupon: document.getElementById('applyCheckoutCoupon'),
-                placeOrder: document.getElementById('placeOrderButton')
+                placeOrder: document.getElementById('placeOrderButton'),
+
+                toggleItems: document.getElementById('toggleCartItems'),
             };
 
             this.state.isAuthenticated =
@@ -95,6 +98,12 @@
                     event.preventDefault();
                     this.applyCoupon();
                 }
+            });
+
+            this.elements.toggleItems?.addEventListener('click', () => {
+                this.state.isCartExpanded = !this.state.isCartExpanded;
+
+                this.updateCartItemsVisibility();
             });
 
             this.elements.form.addEventListener('submit', async event => {
@@ -336,7 +345,21 @@
                 if (!pricing) {
                     throw new Error('Không nhận được dữ liệu tính giá.');
                 }
+                if (!pricing.canCheckout) {
+                    this.state.pricing = null;
+                    this.resetPricing();
+                    this.updatePlaceOrderButton();
 
+                    const warnings = pricing.warnings ?? [];
+
+                    this.showError(
+                        warnings.length
+                            ? warnings.join('\n')
+                            : 'Đơn hàng chưa đủ điều kiện thanh toán.'
+                    );
+
+                    return;
+                }
                 this.state.pricing = pricing;
 
                 this.renderPricing();
@@ -363,46 +386,102 @@
             }
         },
 
+
         renderItems() {
             const items = this.state.cartItems;
+            const initialVisibleCount = 4;
+
+            // Mỗi lần render danh sách mới, mặc định thu gọn.
+            this.state.isCartExpanded = false;
 
             this.elements.items.innerHTML = `
-                <div class="space-y-4">
-                    ${items.map(item => `
-                        <div class="flex gap-4 rounded-xl border border-gray-200 p-4">
-                            <img
-                                src="${this.escape(item.imageUrl || '/images/no-image.png')}"
-                                alt="${this.escape(item.productName)}"
-                                class="h-20 w-20 shrink-0 rounded-lg object-cover"
-                                onerror="this.src='/images/no-image.png'">
+        <div class="space-y-4">
+            ${items.map((item, index) => `
+                <div
+                    data-cart-item-index="${index}"
+                    class="${index >= initialVisibleCount ? 'hidden' : ''} flex gap-4 rounded-xl border border-gray-200 p-4">
 
-                            <div class="min-w-0 flex-1">
-                                <h3 class="font-semibold text-gray-900">
-                                    ${this.escape(item.productName)}
-                                </h3>
+                    <img
+                        src="${this.escape(item.imageUrl || '/images/no-image.png')}"
+                        alt="${this.escape(item.productName)}"
+                        loading="lazy"
+                        decoding="async"
+                        width="80"
+                        height="80"
+                        class="h-20 w-20 shrink-0 rounded-lg object-cover"
+                        onerror="this.onerror=null;this.src='/images/no-image.png'">
 
-                                <p class="mt-1 text-sm text-gray-500">
-                                    ${this.escape(item.variantName || '')}
-                                </p>
+                    <div class="min-w-0 flex-1">
+                        <h3 class="font-semibold text-gray-900">
+                            ${this.escape(item.productName)}
+                        </h3>
 
-                                <div class="mt-2 flex justify-between gap-3">
-                                    <span class="text-sm text-gray-600">
-                                        Số lượng: ${Number(item.quantity)}
-                                    </span>
+                        <p class="mt-1 text-sm text-gray-500">
+                            ${this.escape(item.variantName || '')}
+                        </p>
 
-                                    <span class="font-semibold text-[#1F9345]">
-                                        ${this.money(
+                        <div class="mt-2 flex justify-between gap-3">
+                            <span class="text-sm text-gray-600">
+                                Số lượng: ${Number(item.quantity)}
+                            </span>
+
+                            <span class="font-semibold text-[#1F9345]">
+                                ${this.money(
                 Number(item.price) *
                 Number(item.quantity)
             )}
-                                    </span>
-                                </div>
-                            </div>
+                            </span>
                         </div>
-                    `).join('')}
+                    </div>
                 </div>
-            `;
+            `).join('')}
+        </div>
+    `;
+
+            const hasMoreItems = items.length > initialVisibleCount;
+
+            this.elements.toggleItems?.classList.toggle(
+                'hidden',
+                !hasMoreItems
+            );
+
+            this.updateCartItemsVisibility();
         },
+
+        updateCartItemsVisibility() {
+            const initialVisibleCount = 4;
+            const expanded = this.state.isCartExpanded;
+
+            this.elements.items
+                ?.querySelectorAll('[data-cart-item-index]')
+                .forEach(element => {
+                    const index = Number(element.dataset.cartItemIndex);
+
+                    element.classList.toggle(
+                        'hidden',
+                        !expanded && index >= initialVisibleCount
+                    );
+                });
+
+            const button = this.elements.toggleItems;
+
+            if (!button) return;
+
+            const remaining = Math.max(
+                0,
+                this.state.cartItems.length - initialVisibleCount
+            );
+
+            button.textContent = expanded
+                ? 'Thu gọn danh sách'
+                : `Xem thêm ${remaining} sản phẩm`;
+
+            button.setAttribute(
+                'aria-expanded',
+                String(expanded)
+            );
+        },
+
 
         renderPricing() {
             const p = this.state.pricing;

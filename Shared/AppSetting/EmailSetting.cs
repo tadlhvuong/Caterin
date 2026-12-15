@@ -1,4 +1,4 @@
-﻿namespace Shared.DTOs.Identity
+﻿namespace Shared.AppSetting
 {
     public class EmailSetting
     {

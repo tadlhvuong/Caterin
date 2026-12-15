@@ -36,7 +36,7 @@ namespace Website.Controllers
         private readonly ILogger<ProfileController> _logger;
         public ProfileController(AppDbContext dbContext, UserManager<AppUser> userManager, ICurrentUserService currentUser,
             SignInManager<AppUser> signInManager, IAuthService authService, IOrderService orderService, IShippingAddressService shippingAddressService,
-IAuthenticationSchemeProvider schemeProvider, ILogSafetyService logSafetyService, ILogger<ProfileController> logger)
+            IAuthenticationSchemeProvider schemeProvider, ILogSafetyService logSafetyService, ILogger<ProfileController> logger)
         {
             _dbContext = dbContext;
             _userManager = userManager;
@@ -252,6 +252,11 @@ IAuthenticationSchemeProvider schemeProvider, ILogSafetyService logSafetyService
                 model,
                 user.Id,
                 cancellationToken);
+            _logger.LogInformation(
+    "EditAddressForm: UserId={UserId}, Succeeded={Succeeded}, Message={Message}",
+    user.Id,
+    result.Succeeded,
+    result.Message);
 
             if (!result.Succeeded)
             {

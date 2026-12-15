@@ -4,9 +4,9 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace Shared.DTOs.Payment
+namespace Shared.AppSetting
 {
-    public class PaymentSettings
+    public class PaymentSetting
     {
         public string CashOnDeliveryCode { get; set; } = "COD";
         public string VnPayCode { get; set; } = "VNPAY";

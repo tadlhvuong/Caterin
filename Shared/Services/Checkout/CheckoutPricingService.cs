@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Shared.Common;
 using Shared.Constants.Core;
 using Shared.Data.Context;
@@ -10,6 +11,7 @@ using Shared.Interfaces.Checkout;
 using Shared.Requests.Checkout;
 using Shared.Responses;
 using Shared.Responses.Checkout;
+using Shared.AppSetting;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,11 +23,14 @@ namespace Shared.Services.Checkout
     public class CheckoutPricingService : ICheckoutPricingService
     {
         private readonly AppDbContext _context;
+        private readonly AppSettings _appSettings;
         private readonly ILogger<ICheckoutPricingService> _logger;
 
-        public CheckoutPricingService(AppDbContext context, ILogger<ICheckoutPricingService> logger)
+        public CheckoutPricingService(AppDbContext context, IOptions<AppSettings> appSettings, ILogger<ICheckoutPricingService> logger)
         {
             _context = context;
+            _appSettings = appSettings.Value;
+
             _logger = logger;
         }
 
@@ -428,8 +433,15 @@ namespace Shared.Services.Checkout
             if (!weightResult.Succeeded)
             {
                 response.CanCheckout = false;
-                response.Warnings.Add(weightResult.Message);
-
+                response.Warnings.AddRange(
+      weightResult.Errors
+          .Select(x => x.Message)
+          .Where(x => !string.IsNullOrWhiteSpace(x)));
+                if (response.Warnings.Count == 0)
+                {
+                    response.Warnings.Add(
+                        "Không thể xác định khối lượng sản phẩm.");
+                }
                 return ServiceResult<CheckoutPricingResponse>.Success(response);
             }
 
@@ -492,8 +504,14 @@ namespace Shared.Services.Checkout
             if (!shippingResult.Succeeded)
             {
                 response.CanCheckout = false;
-                response.Warnings.Add(shippingResult.Message);
-
+                response.Warnings.AddRange(shippingResult.Errors
+            .Select(x => x.Message)
+            .Where(x => !string.IsNullOrWhiteSpace(x)));
+                if (response.Warnings.Count == 0)
+                {
+                    response.Warnings.Add(
+                        "Không thể tính phí vận chuyển.");
+                }
                 return ServiceResult<CheckoutPricingResponse>.Success(response);
             }
 
@@ -572,19 +590,26 @@ namespace Shared.Services.Checkout
                 return ServiceResult<Dictionary<int, int>>.Fail(
                     "Không tìm thấy sản phẩm cần tính khối lượng.");
             }
-
-            var weightAttributes = await _context.VariantAttributes
-                .AsNoTracking()
-                .Where(x =>
-                    variantIds.Contains(x.ProductVariantId) &&
-                    x.AttributeValue.Attribute.Code == "weight" &&
-                    !x.AttributeValue.Attribute.IsDeleted)
-                .Select(x => new
-                {
-                    x.ProductVariantId,
-                    x.AttributeValue.Value
-                })
-                .ToListAsync(cancellationToken);
+            var variantNames = await _context.ProductVariants
+    .AsNoTracking()
+    .Where(x => variantIds.Contains(x.Id))
+    .Select(x => new
+    {
+        x.Id,
+        ProductName = x.Product.Name
+    })
+    .ToDictionaryAsync(
+        x => x.Id,
+        x => x.ProductName,
+        cancellationToken);
+            var weightAttributes = await _context.VariantAttributes.AsNoTracking()
+             .Where(x => variantIds.Contains(x.ProductVariantId) &&
+                 EF.Functions.ILike(x.AttributeValue.Attribute.Code, _appSettings.Shipping.WeightAttributeCode) && !x.AttributeValue.Attribute.IsDeleted)
+             .Select(x => new
+             {
+                 x.ProductVariantId,
+                 x.AttributeValue.Value
+             }).ToListAsync(cancellationToken);
 
             var weights = new Dictionary<int, int>();
 
@@ -594,18 +619,23 @@ namespace Shared.Services.Checkout
                     .Where(x => x.ProductVariantId == variantId)
                     .ToList();
 
+                var productName = variantNames.TryGetValue(
+    variantId, out var name)
+        ? name
+        : $"Sản phẩm có mã biến thể {variantId}";
+
                 if (values.Count != 1)
                 {
                     return ServiceResult<Dictionary<int, int>>.Fail(
                         values.Count == 0
-                            ? $"Biến thể {variantId} chưa được khai báo khối lượng."
-                            : $"Biến thể {variantId} có nhiều giá trị khối lượng.");
+                            ? $"Sản phẩm \"{productName}\" chưa được khai báo khối lượng."
+                            : $"Sản phẩm \"{productName}\" có nhiều giá trị khối lượng.");
                 }
 
                 if (!int.TryParse(values[0].Value, out var weight) || weight <= 0)
                 {
                     return ServiceResult<Dictionary<int, int>>.Fail(
-                        $"Khối lượng của biến thể {variantId} không hợp lệ.");
+    $"Khối lượng sản phẩm \"{productName}\" không hợp lệ.");
                 }
 
                 weights.Add(variantId, weight);
@@ -613,6 +643,7 @@ namespace Shared.Services.Checkout
 
             return ServiceResult<Dictionary<int, int>>.Success(weights);
         }
+
         private async Task<ServiceResult<decimal>> CalculateShippingFeeAsync(
     string? provinceCode, int shippingMethodId,
     Dictionary<int, int> variantWeights,
@@ -663,11 +694,11 @@ namespace Shared.Services.Checkout
                     "Không xác định được khối lượng đơn hàng.");
             }
 
-            if (totalWeight > 10000)
-            {
-                return ServiceResult<decimal>.Fail(
-                    "Đơn hàng vượt quá khối lượng vận chuyển tối đa 10kg.");
-            }
+                //if (totalWeight > 10000)
+                //{
+                //    return ServiceResult<decimal>.Fail(
+                //        "Đơn hàng vượt quá khối lượng vận chuyển tối đa 10kg.");
+                //}
 
             var zone = await _context.ShippingZoneProvinces
                 .AsNoTracking()
@@ -682,12 +713,6 @@ namespace Shared.Services.Checkout
                 return ServiceResult<decimal>.Fail(
                     "Hiện chưa hỗ trợ giao hàng đến địa chỉ này.");
             }
-            _logger.LogInformation(
-    "Shipping: ProvinceCode={ProvinceCode}, ZoneId={ZoneId}, ZoneCode={ZoneCode}, TotalWeight={TotalWeight}",
-    provinceCode,
-    zone.Id,
-    zone.Code,
-    totalWeight);
             var fee = await _context.ShippingRates
     .AsNoTracking()
     .Where(x =>
@@ -700,16 +725,16 @@ namespace Shared.Services.Checkout
 
             if (!fee.HasValue)
             {
-                return ServiceResult<decimal>.Fail(
-                    "Không tìm thấy mức phí vận chuyển phù hợp.");
-            }
-            _logger.LogInformation(
-    "Shipping rate: ZoneId={ZoneId}, FromWeight={FromWeight}, ToWeight={ToWeight}, Fee={Fee}",
-    zone.Id,
-    0,
-    totalWeight,
-    fee);
+                _logger.LogWarning(
+         "Missing shipping rate. ZoneId={ZoneId}, MethodId={MethodId}, Weight={Weight}",
+         zone.Id,
+         shippingMethodId,
+         totalWeight);
 
+                return ServiceResult<decimal>.Fail(
+                    _appSettings.Shipping.MissingRateMessage);
+            }
+            
             return ServiceResult<decimal>.Success(fee.Value);
         }
 

@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using Microsoft.AspNetCore.Mvc.Rendering;
+using System.ComponentModel.DataAnnotations;
 
 namespace Website.Areas.Admin.Models.Product
 {
@@ -64,6 +65,19 @@ namespace Website.Areas.Admin.Models.Product
 
         public bool IsActive { get; set; }
 
+        // =========================================================
+        // CATEGORY / BRAND / COLLECTION
+        // =========================================================
+
+        public List<SelectListItem> Categories { get; set; } = [];
+
+        public int? BrandId { get; set; }
+
+        public List<SelectListItem> Brands { get; set; } = [];
+
+        public List<int> SelectedCollectionIds { get; set; } = [];
+
+        public List<SelectListItem> Collections { get; set; } = [];
 
         // =========================================================
         // SEO

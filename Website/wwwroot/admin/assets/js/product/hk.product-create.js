@@ -50,26 +50,6 @@
     }
 
     // =========================================================
-    // QUILL
-    // =========================================================
-
-    const commentEditor = document.querySelector(".comment-editor");
-
-    let quill = null;
-
-    if (commentEditor && typeof Quill !== "undefined") {
-        quill = new Quill(".comment-editor", {
-            modules: {
-                toolbar: ".comment-toolbar",
-            },
-
-            placeholder: "Product Description",
-
-            theme: "snow",
-        });
-    }
-
-    // =========================================================
     // ELEMENTS
     // =========================================================
 
@@ -77,7 +57,13 @@
 
     const slugInput = $("#Slug");
 
-    const skuInput = $("#SKU");
+    const skuInput = $("#Sku");
+
+    const metaTitle = $("#MetaTitle");
+    const metaDescription = $("#MetaDescription");
+    const metaKeywords = $("#MetaKeywords");
+    const canonicalUrl = $("#CanonicalUrl");
+    const noIndex = $("#NoIndex").is(":checked");
 
     $("CategoryId").select2({
         width: '100%'
@@ -102,6 +88,7 @@
     // SUBMIT CREATE
     // =========================================================
 
+
     async function submitCreate(submitAction) {
         clearValidationErrors(productForm);
 
@@ -112,24 +99,20 @@
         const state = editor.getState();
 
         const productImages = state.productImages || [];
-
         const productTags = state.tags || [];
-
         const options = state.options || [];
-
         const variants = state.variants || [];
+        const variantImageGroups =
+            state.variantImageGroups || new Map();
 
-
-        const variantImageGroups = state.variantImageGroups || new Map();
+        const hasVariants = options.length > 0;
 
         // =====================================================
         // BASIC DATA
         // =====================================================
 
         const name = nameInput.val()?.trim();
-
         const slug = slugInput.val()?.trim();
-
         const sku = skuInput.val()?.trim();
 
         // =====================================================
@@ -137,21 +120,10 @@
         // =====================================================
 
         if (productImages.length === 0) {
-            Toast.warning("Vui lòng chọn ảnh.");
-
-            handleValidationErrors(
-                {
-                    responseJSON: {
-                        errors: {
-                            Images: [
-                                "Thêm ít nhất 1 ảnh sản phẩm.",
-                            ],
-                        },
-                    },
-                },
-                productForm,
+            showValidationError(
+                "Images",
+                "Thêm ít nhất 1 ảnh sản phẩm."
             );
-
             return;
         }
 
@@ -160,19 +132,9 @@
         // =====================================================
 
         if (!name) {
-            Toast.warning("Tên không được để trống.");
-
-            handleValidationErrors(
-                {
-                    responseJSON: {
-                        errors: {
-                            Name: [
-                                "Tên không được để trống.",
-                            ],
-                        },
-                    },
-                },
-                productForm,
+            showValidationError(
+                "Name",
+                "Tên không được để trống."
             );
 
             $("#Name").trigger("focus");
@@ -184,22 +146,12 @@
         // =====================================================
 
         if (!sku) {
-            Toast.warning("SKU không được để trống.");
-
-            handleValidationErrors(
-                {
-                    responseJSON: {
-                        errors: {
-                            SKU: [
-                                "SKU không được để trống.",
-                            ],
-                        },
-                    },
-                },
-                productForm,
+            showValidationError(
+                "SKU",
+                "SKU không được để trống."
             );
 
-            $("#SKU").trigger("focus");
+            skuInput.trigger("focus");
             return;
         }
 
@@ -208,21 +160,9 @@
         // =====================================================
 
         if (!slug) {
-            Toast.warning(
-                "Đường dẫn không được để trống.",
-            );
-
-            handleValidationErrors(
-                {
-                    responseJSON: {
-                        errors: {
-                            Slug: [
-                                "Đường dẫn không được để trống.",
-                            ],
-                        },
-                    },
-                },
-                productForm,
+            showValidationError(
+                "Slug",
+                "Đường dẫn không được để trống."
             );
 
             $("#Slug").trigger("focus");
@@ -230,423 +170,106 @@
         }
 
         // =====================================================
-        // VALIDATE VARIANTS
-        // =====================================================
-
-        //const invalidVariant = variants.find(function (variant) {
-        //    if (!variant) {
-        //        return true;
-        //    }
-
-        //    if (!variant.sku?.trim()) {
-        //        return true;
-        //    }
-
-        //    if (
-        //        variant.price === "" ||
-        //        variant.price === null ||
-        //        variant.price === undefined
-        //    ) {
-        //        return true;
-        //    }
-
-        //    return false;
-        //});
-        // =====================================================
         // VALIDATE CATEGORY
         // =====================================================
 
         const categoryId = $("#CategoryId").val();
 
-        if (!categoryId || categoryId === "0" || categoryId === 0) {
-            Toast.warning(
-                "Vui lòng chọn danh mục sản phẩm.",
+        if (!categoryId || categoryId === "0") {
+            showValidationError(
+                "CategoryId",
+                "Vui lòng chọn danh mục sản phẩm."
             );
 
-            handleValidationErrors(
-                {
-                    responseJSON: {
-                        errors: {
-                            CategoryId: [
-                                "Vui lòng chọn danh mục sản phẩm.",
-                            ],
-                        },
-                    },
-                },
-                productForm,
-            );
             $("#CategoryId").trigger("focus");
-            return false;
+            return;
         }
 
         // =====================================================
-        // VALIDATE PRICE / STOCK / VARIANTS
+        // VALIDATE PRICE / STOCK / WEIGHT
         // =====================================================
 
-        if (variants.length === 0) {
+        if (hasVariants) {
             // =================================================
-            // PRODUCT KHÔNG CÓ VARIANT
-            // =================================================
-
-            const price = $("#Price").val();
-            const stock = $("#Stock").val();
-
-            // =================================================
-            // PRICE
+            // PRODUCT HAS VARIANTS
             // =================================================
 
-            if (price === null || price === undefined || price.toString().trim() === "") {
-                Toast.warning("Giá sản phẩm không được để trống.");
-
-                handleValidationErrors(
-                    {
-                        responseJSON: {
-                            errors: {
-                                Price: [
-                                    "Giá sản phẩm không được để trống.",
-                                ],
-                            },
-                        },
-                    },
-                    productForm,
+            if (variants.length === 0) {
+                Toast.warning(
+                    "Vui lòng kiểm tra lại cấu hình biến thể sản phẩm."
                 );
-
-                $("#Price").trigger("focus");
-
                 return;
             }
 
-            // =================================================
-            // STOCK
-            // =================================================
-
-            if (stock === null || stock === undefined || stock.toString().trim() === ""
-            ) {
-                Toast.warning(
-                    "Số lượng tồn kho không được để trống.",
-                );
-
-                handleValidationErrors(
-                    {
-                        responseJSON: {
-                            errors: {
-                                Stock: [
-                                    "Số lượng tồn kho không được để trống.",
-                                ],
-                            },
-                        },
-                    },
-                    productForm,
-                );
-
-                $("#Stock").trigger("focus");
-
+            if (validateVariants(variants)) {
                 return;
             }
         } else {
             // =================================================
-            // PRODUCT CÓ VARIANT
+            // PRODUCT WITHOUT VARIANTS
             // =================================================
 
-            const invalidVariant = validateVariants(
-                variants,
-                productForm,
-            );
+            const defaultVariant = state.defaultVariant || {};
 
-            if (invalidVariant) {
-                Toast.warning(
-                    "Vui lòng nhập đầy đủ SKU và giá cho các variant.",
-                );
-                return;
-            }
-        }
-        //if (invalidVariant) {
-        //    Toast.warning(
-        //        "Vui lòng nhập đầy đủ SKU và giá cho các variant.",
-        //    );
+            // PRICE
+            const price = defaultVariant.price;
 
-        //    return;
-        //}
-
-        // =========================================================
-        // VALIDATE VARIANTS
-        // =========================================================
-
-        function validateVariants(
-            variants,
-            form,
-        ) {
-            for (
-                let index = 0;
-                index < variants.length;
-                index++
+            if (
+                price === null ||
+                price === undefined ||
+                String(price).trim() === "" ||
+                !Number.isFinite(Number(price)) ||
+                Number(price) < 0
             ) {
-                const variant = variants[index];
-
-                if (!variant) {
-                    continue;
-                }
-
-                const variantNumber = index + 1;
-
-                // =====================================================
-                // FIND VARIANT ROW
-                // =====================================================
-
-                const row = findVariantTableRow(
-                    variant.key,
+                showDefaultVariantError(
+                    "DefaultVariant.Price",
+                    "Giá sản phẩm không được để trống hoặc không hợp lệ.",
+                    "#variant-default-price"
                 );
-
-                // =====================================================
-                // IMAGE
-                // =====================================================
-
-                const image = variant.image;
-                if (!image?.file) {
-                    Toast.warning(
-                        `Variant #${variantNumber}: Vui lòng tải lên ít nhất 1 ảnh.`,
-                    );
-
-                    focusVariantImage(
-                        row,
-                    );
-
-                    return true;
-                }
-
-                // =====================================================
-                // PRICE
-                // =====================================================
-
-                if (
-                    variant.price === null ||
-                    variant.price === undefined ||
-                    String(variant.price).trim() === ""
-                ) {
-                    Toast.warning(
-                        `Variant #${variantNumber}: Giá không được để trống.`,
-                    );
-
-                    handleValidationErrors(
-                        {
-                            responseJSON: {
-                                errors: {
-                                    [`Variants[${index}].Price`]: [
-                                        "Giá variant không được để trống.",
-                                    ],
-                                },
-                            },
-                        },
-                        form,
-                    );
-
-                    focusVariantInput(
-                        row,
-                        ".variant-price",
-                    );
-
-                    return true;
-                }
-
-                // =====================================================
-                // STOCK
-                // =====================================================
-
-                if (
-                    variant.stock === null ||
-                    variant.stock === undefined ||
-                    String(variant.stock).trim() === ""
-                ) {
-                    Toast.warning(
-                        `Variant #${variantNumber}: Số lượng tồn kho không được để trống.`,
-                    );
-
-                    handleValidationErrors(
-                        {
-                            responseJSON: {
-                                errors: {
-                                    [`Variants[${index}].Stock`]: [
-                                        "Số lượng tồn kho không được để trống.",
-                                    ],
-                                },
-                            },
-                        },
-                        form,
-                    );
-
-                    focusVariantInput(
-                        row,
-                        ".variant-stock",
-                    );
-
-                    return true;
-                }
-
-                // =====================================================
-                // SKU
-                // =====================================================
-
-                if (
-                    !variant.sku ||
-                    variant.sku.trim() === ""
-                ) {
-                    Toast.warning(
-                        `Variant #${variantNumber}: SKU không được để trống.`,
-                    );
-
-                    handleValidationErrors(
-                        {
-                            responseJSON: {
-                                errors: {
-                                    [`Variants[${index}].SKU`]: [
-                                        "SKU variant không được để trống.",
-                                    ],
-                                },
-                            },
-                        },
-                        form,
-                    );
-
-                    focusVariantInput(
-                        row,
-                        ".variant-sku",
-                    );
-
-                    return true;
-                }
-            }
-
-            return false;
-        }
-        // =========================================================
-        // FIND VARIANT TABLE ROW
-        // =========================================================
-
-        function findVariantTableRow(
-            variantKey,
-        ) {
-            if (!variantKey) {
-                return null;
-            }
-
-            const escapedKey =
-                typeof CSS !== "undefined" &&
-                    CSS.escape
-                    ? CSS.escape(variantKey)
-                    : variantKey.replace(
-                        /"/g,
-                        '\\"',
-                    );
-
-            const input = document.querySelector(
-                `.variant-price[data-variant-key="${escapedKey}"]`,
-            );
-
-            return input?.closest("tr") || null;
-        }
-        // =========================================================
-        // FIND VARIANT TABLE ROW
-        // =========================================================
-
-        function findVariantTableRow(
-            variantKey,
-        ) {
-            if (!variantKey) {
-                return null;
-            }
-
-            const inputs = document.querySelectorAll(
-                "[data-variant-key]",
-            );
-
-            for (const input of inputs) {
-                if (
-                    input.getAttribute(
-                        "data-variant-key",
-                    ) === variantKey
-                ) {
-                    return input.closest("tr");
-                }
-            }
-
-            return null;
-        }
-        // =========================================================
-        // FOCUS VARIANT INPUT
-        // =========================================================
-
-        function focusVariantInput(
-            row,
-            selector,
-        ) {
-            if (!row) {
                 return;
             }
 
-            const input =
-                row.querySelector(selector);
+            // STOCK
+            const stock = defaultVariant.stock;
 
-            if (!input) {
+            if (
+                stock === null ||
+                stock === undefined ||
+                String(stock).trim() === "" ||
+                !Number.isInteger(Number(stock)) ||
+                Number(stock) < 0
+            ) {
+                showDefaultVariantError(
+                    "DefaultVariant.Stock",
+                    "Số lượng tồn kho phải là số nguyên không âm.",
+                    "#variant-default-stock"
+                );
                 return;
             }
 
-            input.classList.add(
-                "is-invalid",
-            );
+            // WEIGHT
+            const weight = defaultVariant.weight;
 
-            input.focus();
-
-            input.scrollIntoView({
-                behavior: "smooth",
-                block: "center",
-            });
-
-            setTimeout(function () {
-                input.classList.remove(
-                    "is-invalid",
+            if (
+                weight === null ||
+                weight === undefined ||
+                String(weight).trim() === "" ||
+                !Number.isFinite(Number(weight)) ||
+                Number(weight) <= 0
+            ) {
+                showDefaultVariantError(
+                    "DefaultVariant.Weight",
+                    "Trọng lượng sản phẩm phải lớn hơn 0.",
+                    "#variant-default-weight"
                 );
-            }, 3000);
+                return;
+            }
         }
-        // =========================================================
-        // FOCUS VARIANT IMAGE
-        // =========================================================
-
-        function focusVariantImage(row) {
-            if (!row) {
-                return;
-            }
-
-            const container =
-                row.querySelector(
-                    ".variant-filepond-container",
-                );
-
-            if (!container) {
-                return;
-            }
-
-            container.classList.add(
-                "border",
-                "border-danger",
-            );
-
-            container.scrollIntoView({
-                behavior: "smooth",
-                block: "center",
-            });
-
-            setTimeout(function () {
-                container.classList.remove(
-                    "border",
-                    "border-danger",
-                );
-            }, 3000);
-        }
-
 
         // =====================================================
         // BUILD FORM DATA
         // =====================================================
+
         const formData = buildFormData({
             options,
             variants,
@@ -654,6 +277,8 @@
             productTags,
             variantImageGroups,
             submitAction,
+            description: state.description || "",
+            defaultVariant: state.defaultVariant
         });
 
         // =====================================================
@@ -661,8 +286,14 @@
         // =====================================================
 
         console.log(
-            "========== CREATE PRODUCT SUBMIT ==========",
+            "========== CREATE PRODUCT SUBMIT =========="
         );
+
+        console.log({
+            hasVariants,
+            options,
+            variants
+        });
 
         for (const [key, value] of formData.entries()) {
             console.log(key, value);
@@ -673,7 +304,270 @@
         // =====================================================
 
         await sendCreateRequest(formData);
+
+
+        // =====================================================
+        // VALIDATION HELPERS
+        // =====================================================
+
+        function showValidationError(field, message) {
+            Toast.warning(message);
+
+            handleValidationErrors(
+                {
+                    responseJSON: {
+                        errors: {
+                            [field]: [message]
+                        }
+                    }
+                },
+                productForm
+            );
+        }
+
+        function showDefaultVariantError(
+            field,
+            message,
+            selector
+        ) {
+            showValidationError(field, message);
+
+            $(selector).trigger("focus");
+        }
+
+        // =====================================================
+        // VALIDATE VARIANTS
+        // =====================================================
+
+        function validateVariants(variants) {
+            for (let index = 0; index < variants.length; index++) {
+                const variant = variants[index];
+
+                if (!variant) {
+                    continue;
+                }
+
+                const variantNumber = index + 1;
+
+                const row = findVariantTableRow(variant.key);
+
+                // IMAGE
+                const image = variant.image;
+
+                const hasNewImage = Boolean(image?.file);
+
+                if (!hasNewImage) {
+                    Toast.warning(
+                        `Variant #${variantNumber}: Vui lòng tải lên ít nhất 1 ảnh.`
+                    );
+
+                    focusVariantImage(row);
+                    return true;
+                }
+
+                // PRICE
+                if (
+                    variant.price === null ||
+                    variant.price === undefined ||
+                    String(variant.price).trim() === "" ||
+                    !Number.isFinite(Number(variant.price)) ||
+                    Number(variant.price) < 0
+                ) {
+                    showVariantError(
+                        index,
+                        variantNumber,
+                        "Price",
+                        "Giá variant không được để trống hoặc không hợp lệ.",
+                        row,
+                        ".variant-price"
+                    );
+
+                    return true;
+                }
+
+                // WEIGHT
+                if (
+                    variant.weight === null ||
+                    variant.weight === undefined ||
+                    String(variant.weight).trim() === "" ||
+                    !Number.isFinite(Number(variant.weight)) ||
+                    Number(variant.weight) <= 0
+                ) {
+                    showVariantError(
+                        index,
+                        variantNumber,
+                        "Weight",
+                        "Trọng lượng variant phải lớn hơn 0.",
+                        row,
+                        ".variant-weight"
+                    );
+
+                    return true;
+                }
+
+                // STOCK
+                if (
+                    variant.stock === null ||
+                    variant.stock === undefined ||
+                    String(variant.stock).trim() === "" ||
+                    !Number.isInteger(Number(variant.stock)) ||
+                    Number(variant.stock) < 0
+                ) {
+                    showVariantError(
+                        index,
+                        variantNumber,
+                        "Stock",
+                        "Số lượng tồn kho phải là số nguyên không âm.",
+                        row,
+                        ".variant-stock"
+                    );
+
+                    return true;
+                }
+
+                // SKU
+                if (
+                    !variant.sku ||
+                    String(variant.sku).trim() === ""
+                ) {
+                    showVariantError(
+                        index,
+                        variantNumber,
+                        "SKU",
+                        "SKU variant không được để trống.",
+                        row,
+                        ".variant-sku"
+                    );
+
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // =====================================================
+        // VARIANT VALIDATION ERROR
+        // =====================================================
+
+        function showVariantError(
+            index,
+            variantNumber,
+            field,
+            message,
+            row,
+            selector
+        ) {
+            Toast.warning(
+                `Variant #${variantNumber}: ${message}`
+            );
+
+            handleValidationErrors(
+                {
+                    responseJSON: {
+                        errors: {
+                            [`Variants[${index}].${field}`]: [
+                                message
+                            ]
+                        }
+                    }
+                },
+                productForm
+            );
+
+            focusVariantInput(row, selector);
+        }
+
+        // =====================================================
+        // FIND VARIANT TABLE ROW
+        // =====================================================
+
+        function findVariantTableRow(variantKey) {
+            if (!variantKey) {
+                return null;
+            }
+
+            const inputs = document.querySelectorAll(
+                "[data-variant-key]"
+            );
+
+            for (const input of inputs) {
+                if (
+                    input.getAttribute("data-variant-key") ===
+                    variantKey
+                ) {
+                    return input.closest("tr");
+                }
+            }
+
+            return null;
+        }
+
+        // =====================================================
+        // FOCUS VARIANT INPUT
+        // =====================================================
+
+        function focusVariantInput(row, selector) {
+            if (!row) {
+                return;
+            }
+
+            const input = row.querySelector(selector);
+
+            if (!input) {
+                return;
+            }
+
+            input.classList.add("is-invalid");
+
+            input.focus();
+
+            input.scrollIntoView({
+                behavior: "smooth",
+                block: "center"
+            });
+
+            setTimeout(function () {
+                input.classList.remove("is-invalid");
+            }, 3000);
+        }
+
+        // =====================================================
+        // FOCUS VARIANT IMAGE
+        // =====================================================
+
+        function focusVariantImage(row) {
+            if (!row) {
+                return;
+            }
+
+            const container = row.querySelector(
+                ".variant-filepond-container"
+            );
+
+            if (!container) {
+                return;
+            }
+
+            container.classList.add(
+                "border",
+                "border-danger"
+            );
+
+            container.scrollIntoView({
+                behavior: "smooth",
+                block: "center"
+            });
+
+            setTimeout(function () {
+                container.classList.remove(
+                    "border",
+                    "border-danger"
+                );
+            }, 3000);
+        }
     }
+
 
     // =========================================================
     // BUILD FORM DATA
@@ -700,6 +594,8 @@
         productTags,
         variantImageGroups,
         submitAction,
+        description,
+        defaultVariant,
     }) {
         /*
          * Bắt đầu từ form hiện tại.
@@ -716,6 +612,66 @@
          */
 
         const formData = new FormData(productForm);
+
+        // =====================================================
+        // CATEGORY / BRAND
+        // =====================================================
+
+        const categorySelect = productForm.querySelector(
+            '[name="CategoryId"]'
+        );
+
+        const brandSelect = productForm.querySelector(
+            '[name="BrandId"]'
+        );
+
+        if (categorySelect) {
+            formData.set("CategoryId", categorySelect.value || "0");
+        }
+
+        if (brandSelect) {
+            formData.set("BrandId", brandSelect.value || "");
+        }
+
+        // =====================================================
+        // COLLECTIONS
+        // =====================================================
+
+        const collectionSelect = productForm.querySelector(
+            '[name="SelectedCollectionIds"]'
+        );
+
+        formData.delete("SelectedCollectionIds");
+
+        if (collectionSelect) {
+            Array.from(collectionSelect.selectedOptions).forEach(option => {
+                if (option.value) {
+                    formData.append(
+                        "SelectedCollectionIds",
+                        option.value
+                    );
+                }
+            });
+        }
+
+        // =====================================================
+        // DEFAULT VARIANT
+        // =====================================================
+
+        // Product SKU là nguồn duy nhất của technical default SKU.
+        const productSku = skuInput.val()?.trim() || "";
+
+        formData.set("DefaultVariant.Sku", productSku);
+
+        const productMetaTitle = metaTitle.val()?.trim() || "";
+        const productMetaDescription = metaDescription.val()?.trim() || "";
+        const productMetaKeywords = metaKeywords.val()?.trim() || "";
+        const productCanonicalUrl = canonicalUrl.val()?.trim() || "";
+        formData.set("MetaTitle", productMetaTitle);
+        formData.set("MetaDescription", productMetaDescription);
+        formData.set("MetaKeywords", productMetaKeywords);
+        formData.set("CanonicalUrl", productCanonicalUrl);
+        formData.set("NoIndex", String(noIndex));
         // =====================================================
         // PRODUCT IMAGES
         // =====================================================
@@ -807,7 +763,12 @@
                                 variant.price !== undefined
                                 ? Number(variant.price)
                                 : null,
-
+                        weight:
+                            variant.weight !== "" &&
+                                variant.weight !== null &&
+                                variant.weight !== undefined
+                                ? Number(variant.weight)
+                                : null,
                         stock:
                             variant.stock !== "" &&
                                 variant.stock !== null &&
@@ -826,23 +787,7 @@
         // =====================================================
         // DESCRIPTION
         // =====================================================
-        function getQuillHtml(quill) {
-            if (!quill) {
-                return '';
-            }
-
-            if (quill.getText().trim() === '') {
-                return '';
-            }
-
-            return quill.root.innerHTML;
-        }
-        if (quill) {
-            const description = getQuillHtml(quill);
-
-            formData.set("Description", description);
-        }
-
+        formData.set("Description", description || "");
         // =====================================================
         // VARIANT IMAGES
         // =====================================================

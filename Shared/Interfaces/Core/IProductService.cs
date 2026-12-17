@@ -1,10 +1,13 @@
 ﻿using Microsoft.AspNetCore.Mvc.Rendering;
+using Shared.Data.Entities.Catelog;
 using Shared.DTOs.Identity;
 using Shared.DTOs.Product;
 using Shared.Enums;
 using Shared.Requests;
 using Shared.Requests.Product;
+using Shared.Requests.Product.Brand;
 using Shared.Requests.Product.Category;
+using Shared.Requests.Product.Collection;
 using Shared.Responses;
 using Shared.Responses.Datatables;
 using Shared.Responses.Product;
@@ -21,13 +24,20 @@ namespace Shared.Interfaces.Core
         /// </summary>
         /// <param name="request"></param>
         /// <returns></returns>
-        Task<PagedResult<ProductListResult>> GetProductsAsync(ProductDataTableRequest request);
+        Task<PagedResult<ProductListResult>> GetProductsAsync(ProductDataTableRequest request, CancellationToken cancellationToken);
         /// <summary>
         /// Get category list for view _ProductForm 
         /// </summary>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         Task<List<SelectListItem>> GetCreateProductCategoriesAsync(CancellationToken cancellationToken = default);
+
+        Task<List<SelectListItem>> GetCreateProductBrandsAsync(
+    CancellationToken cancellationToken = default);
+
+        Task<List<SelectListItem>> GetCreateProductCollectionsAsync(
+            CancellationToken cancellationToken = default);
+
         /// <summary>
         /// Get attribute list for view _ProductForm 
         /// </summary>
@@ -52,13 +62,18 @@ namespace Shared.Interfaces.Core
         /// </summary>
         /// <param name="slug"></param>
         /// <returns></returns>
-        Task<bool> ExistsBySKUProductAsync(string slug);
+        Task<bool> ExistsBySKUProductAsync(
+    string sku,
+    int? excludeProductId = null);
+
         /// <summary>
         /// Check product slug exits
         /// </summary>
         /// <param name="slug"></param>
         /// <returns></returns>
-        Task<bool> ExistsBySlugProductAsync(string slug);
+        Task<bool> ExistsBySlugProductAsync(
+            string slug,
+            int? excludeProductId = null);
         /// <summary>
         /// Create product
         /// </summary>
@@ -146,7 +161,6 @@ namespace Shared.Interfaces.Core
         Task<ServiceResult<int>> DeleteCategoryAsync(DeleteFormRequest request);
         #endregion ICategory
 
-
         #region IAttribute
         /// <summary>
         /// Get Attribute list
@@ -180,5 +194,39 @@ namespace Shared.Interfaces.Core
         /// <returns></returns>
         Task<ServiceResult<int>> DeleteAttributeAsync(DeleteFormRequest request, CancellationToken cancellationToken);
         #endregion IAttribute
+
+        #region IBrand
+        Task<bool> ExistsBySlugBrandAsync(string slug, int excludeId);
+
+        Task<ServiceResult<int>> SaveBrandAsync(
+            EditBrandRequest request,
+            CancellationToken cancellationToken = default);
+
+        Task<ServiceResult<int>> DeleteBrandAsync(DeleteFormRequest request);
+
+        Task<Brand> GetBrandIdAsync(int id);
+
+        Task<PagedResult<BrandListResult>> GetBrandListAsync(
+            DataTableRequest request);
+
+        Task<string> GenerateUniqueSlugBrandAsync(string name);
+        #endregion
+
+        #region ICollection
+        Task<bool> ExistsBySlugCollectionAsync(string slug, int excludeId);
+
+        Task<ServiceResult<int>> SaveCollectionAsync(
+            EditCollectionRequest request,
+            CancellationToken cancellationToken = default);
+
+        Task<ServiceResult<int>> DeleteCollectionAsync(DeleteFormRequest request);
+
+        Task<Collection> GetCollectionIdAsync(int id);
+
+        Task<PagedResult<CollectionListResult>> GetCollectionListAsync(
+            DataTableRequest request);
+
+        Task<string> GenerateUniqueSlugCollectionAsync(string name);
+        #endregion
     }
 }

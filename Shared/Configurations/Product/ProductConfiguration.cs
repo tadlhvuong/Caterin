@@ -25,19 +25,15 @@ namespace Shared.Configurations.Product
 
             builder.Property(x => x.Description).HasColumnType("text");
 
-            builder.Property(x => x.Price).HasPrecision(18, 2);
-
-            builder.Property(x => x.Weight).HasPrecision(18, 3);
-
-            builder.Property(x => x.WeightUnit).HasConversion<int>();
-
             builder.Property(x => x.IsFeatured).HasDefaultValue(false);
 
             builder.Property(x => x.DisplayOrder).HasDefaultValue(0);
 
-            builder.Property(x => x.SeoTitle).HasMaxLength(250);
+            builder.Property(x => x.MetaTitle).HasMaxLength(250);
 
-            builder.Property(x => x.SeoDescription).HasMaxLength(500);
+            builder.Property(x => x.MetaDescription).HasMaxLength(500);
+
+            builder.Property(x => x.MetaKeywords).HasMaxLength(500);
 
             builder.Property(x => x.CanonicalUrl).HasMaxLength(500);
 

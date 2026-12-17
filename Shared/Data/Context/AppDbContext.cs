@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Shared.Data.Entities.Cart;
+using Shared.Data.Entities.Catelog;
 using Shared.Data.Entities.Chat;
 using Shared.Data.Entities.Identity;
 using Shared.Data.Entities.Identity.Core;
@@ -59,6 +60,10 @@ namespace Shared.Data.Context
         public virtual DbSet<ProductReviewImage> ProductReviewImages { get; set; }
         public DbSet<ProductRating> ProductRatings { get; set; }
         public DbSet<ProductComment> ProductComments { get; set; }
+
+        public DbSet<Brand> Brands { get; set; }
+        public DbSet<Collection> Collections { get; set; }
+        public DbSet<ProductCollection> ProductCollections { get; set; }
 
         public virtual DbSet<Order> Orders { get; set; }
         public virtual DbSet<OrderItem> OrderItems { get; set; }

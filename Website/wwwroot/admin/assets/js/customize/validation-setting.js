@@ -1,142 +1,130 @@
-﻿window.handleValidationErrors = function(xhr, form) {
-    console.log('ENTER handleValidationErrors');
+﻿window.handleValidationErrors = function (xhr, form) {
+    if (!form) return;
 
     const response = xhr.responseJSON;
 
-    console.log('response =', response);
-    console.log(!response?.errors);
-    if (!response?.errors)
-    {
-        console.log('b lỗi');
+    if (!response?.errors) {
         Toast.error(
             response?.detail ||
             response?.title ||
-            'An error occurred.'
+            "An error occurred."
         );
         return;
     }
-    if (response?.errors[""]) {
-        Toast.error(response?.errors[""].join('<br>'));
-        return;
-    }
 
-    // Xóa validation cũ
-    form.querySelectorAll('.is-invalid').forEach(el => {
-        el.classList.remove('is-invalid');
-    });
+    // Xóa validation cũ trước khi hiển thị lỗi mới
+    clearValidationErrors(form);
 
-    form.querySelectorAll('.invalid-feedback').forEach(el => {
-        el.textContent = '';
-    });
-
-    // Xóa summary cũ
-    const summary = form.querySelector(
-        '[data-validation-summary]'
-    );
-
-    if (summary)
-    {
-        summary.innerHTML = '';
-        summary.classList.add('d-none');
-    }
-
+    const summary = form.querySelector("[data-validation-summary]");
     const summaryMessages = [];
 
-    Object.entries(response.errors).forEach(([field, messages]) => {
+    Object.entries(response.errors).forEach(([field, errors]) => {
+        const messages = Array.isArray(errors)
+            ? errors
+            : [String(errors)];
 
-    messages.forEach(message => {
-        summaryMessages.push(message);
-    });
+        if (!messages.length) return;
 
-    // Model-level error
-    if (!field)
-    {
-        return;
-    }
-        const filePond = form.querySelector(
-            `.filepond--root[data-filepond-field="${field}"]`
-        );
-        console.log('field:', field);
-        console.log('filePond:', filePond);
+        summaryMessages.push(...messages);
+
+        // Model-level error: không có field cụ thể
+        if (!field) return;
+
+        // FilePond
+        const filePond = Array.from(
+            form.querySelectorAll(".filepond--root[data-filepond-field]")
+        ).find(el => el.dataset.filepondField === field);
+
         if (filePond) {
-            filePond.classList.add('is-invalid');
+            filePond.classList.add("is-invalid");
             return;
         }
-    // Tìm input/select/textarea theo name
-    const input = form.querySelector(
-            `[name = "${field}"]`
-        );
 
-    if (input)
-    {
-        input.classList.add('is-invalid');
-
-        // Tìm validation message tương ứng
-        const validationMessage = form.querySelector(
-            `[data-valmsg-for= "${field}"]`
-        );
-
-        if (validationMessage) {
-            validationMessage.textContent = messages.join(' ');
-            validationMessage.classList.remove(
-                'field-validation-valid'
-            );
-            validationMessage.classList.add(
-                'field-validation-error'
-            );
+        // Repeater / Variant Weight
+        if (showRepeaterValidationError(form, field, messages)) {
+            return;
         }
-        return;
-    }
 
+        // Input / Select / Textarea thông thường
+        const input = Array.from(form.elements)
+            .find(el => el.name === field);
 
-        // ==========================================
-        // REPEATER FIELD
-        // ==========================================
+        if (input) {
+            input.classList.add("is-invalid");
 
-        showRepeaterValidationError(
-            form,
-            field,
-            messages
-        );
-});
+            // Select2: hiển thị viền đỏ trên giao diện thực tế
+            if ($(input).hasClass("select2-hidden-accessible")) {
+                $(input)
+                    .next(".select2-container")
+                    .find(".select2-selection")
+                    .addClass("is-invalid");
+            }
 
-// Validation summary
-if (summary && summaryMessages.length > 0)
-{
+            const validationMessage = Array.from(
+                form.querySelectorAll("[data-valmsg-for]")
+            ).find(el => el.dataset.valmsgFor === field);
 
-    const ul = document.createElement('ul');
-
-    summaryMessages.forEach(message => {
-        const li = document.createElement('li');
-        li.textContent = message;
-        ul.appendChild(li);
+            if (validationMessage) {
+                validationMessage.textContent = messages.join(" ");
+                validationMessage.classList.remove("field-validation-valid");
+                validationMessage.classList.add("field-validation-error");
+            }
+        }
     });
 
-    summary.appendChild(ul);
-    summary.classList.remove('d-none');
-}
+    // Validation summary
+    if (summary && summaryMessages.length > 0) {
+        const ul = document.createElement("ul");
+
+        summaryMessages.forEach(message => {
+            const li = document.createElement("li");
+            li.textContent = message;
+            ul.appendChild(li);
+        });
+
+        summary.appendChild(ul);
+        summary.classList.remove("d-none");
+    }
+
+    // Nếu không có summary thì vẫn thông báo lỗi model-level
+    if (!summary && response.errors[""]) {
+        Toast.error(response.errors[""].join(" "));
+    }
 };
 
 function clearValidationErrors(form) {
-    form.querySelectorAll('.is-invalid')
+    if (!form) return;
+
+    form.querySelectorAll(".is-invalid").forEach(element => {
+        element.classList.remove("is-invalid");
+    });
+
+    // Xóa trạng thái lỗi trên giao diện Select2
+    form.querySelectorAll(".select2-container .select2-selection")
         .forEach(element => {
-            element.classList.remove('is-invalid');
+            element.classList.remove("is-invalid");
         });
 
-    form.querySelectorAll('[data-valmsg-for]')
-        .forEach(element => {
-            element.textContent = '';
-            element.classList.remove('field-validation-error');
-            element.classList.add('field-validation-valid');
-        });
+    form.querySelectorAll("[data-valmsg-for]").forEach(element => {
+        element.textContent = "";
+        element.classList.remove("field-validation-error");
+        element.classList.add("field-validation-valid");
+    });
+
+    // Xóa summary
+    const summary = form.querySelector("[data-validation-summary]");
+
+    if (summary) {
+        summary.innerHTML = "";
+        summary.classList.add("d-none");
+    }
 }
 
 function showRepeaterValidationError(form, field, messages) {
-    console.log('repeate error');
     // Ví dụ:
     // Options[0].Name
     // Attributes[2].Value
-    // ProductOptions[1].Name
+    // Variants[0].Weight
 
     const match = field.match(
         /^(.+)\[(\d+)\]\.([^.]+)$/
@@ -147,54 +135,61 @@ function showRepeaterValidationError(form, field, messages) {
     }
 
     const repeaterName = match[1];
-    const index = parseInt(match[2]);
+    const index = Number(match[2]);
     const property = match[3];
 
-    // Tìm đúng repeater theo data-repeater-list
-    const repeater = form.querySelector(
-        `[data-repeater-list="${repeaterName}"]`
-    );
+    let item = null;
 
-    if (!repeater) {
-        return false;
+    // Ưu tiên tìm dòng variant theo index
+    if (repeaterName === "Variants") {
+        item = form.querySelector(
+            `[data-variant-index="${index}"]`
+        );
     }
 
-    // Lấy item theo index
-    const items = repeater.querySelectorAll(
-        ':scope > [data-repeater-item]'
-    );
+    // Hỗ trợ repeater thông thường
+    if (!item) {
+        const repeater = Array.from(
+            form.querySelectorAll("[data-repeater-list]")
+        ).find(el => el.dataset.repeaterList === repeaterName);
 
-    const item = items[index];
+        if (repeater) {
+            const items = repeater.querySelectorAll(
+                ":scope > [data-repeater-item]"
+            );
+
+            item = items[index];
+        }
+    }
 
     if (!item) {
         return false;
     }
 
-    // Tìm field
-    const input = item.querySelector(
-        `[name="${property}"]`
+    // Tìm input theo tên property hoặc tên đầy đủ
+    const input = Array.from(
+        item.querySelectorAll("input, select, textarea")
+    ).find(el =>
+        el.name === property ||
+        el.name === field
     );
+
     if (input) {
-        input.classList.add('is-invalid');
+        input.classList.add("is-invalid");
     }
 
-    // Tìm validation message
-    const validationMessage = item.querySelector(
-        `[data-valmsg-for="${property}"]`
+    const validationMessage = Array.from(
+        item.querySelectorAll("[data-valmsg-for]")
+    ).find(el =>
+        el.dataset.valmsgFor === property ||
+        el.dataset.valmsgFor === field
     );
 
     if (validationMessage) {
-        validationMessage.textContent =
-            messages.join(' ');
-
-        validationMessage.classList.remove(
-            'field-validation-valid'
-        );
-
-        validationMessage.classList.add(
-            'field-validation-error'
-        );
+        validationMessage.textContent = messages.join(" ");
+        validationMessage.classList.remove("field-validation-valid");
+        validationMessage.classList.add("field-validation-error");
     }
 
-    return true;
+    return !!input || !!validationMessage;
 }

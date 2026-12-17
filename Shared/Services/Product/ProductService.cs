@@ -3,8 +3,10 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Shared.Common;
 using Shared.Constants.Core;
 using Shared.Data.Context;
+using Shared.Data.Entities.Catelog;
 using Shared.Data.Entities.Inventory;
 using Shared.Data.Entities.Media;
 using Shared.Data.Entities.Product;
@@ -17,11 +19,14 @@ using Shared.Interfaces.Log;
 using Shared.Interfaces.Media;
 using Shared.Requests;
 using Shared.Requests.Product;
+using Shared.Requests.Product.Brand;
 using Shared.Requests.Product.Category;
+using Shared.Requests.Product.Collection;
 using Shared.Responses;
 using Shared.Responses.Datatables;
 using Shared.Responses.Product;
 using System.Text.Json;
+using System.Threading;
 using static Shared.Common.CommonHelper;
 using AttributeEntity = Shared.Data.Entities.Product.Attribute;
 using ProductEntity = Shared.Data.Entities.Product.Product;
@@ -47,12 +52,12 @@ namespace Shared.Services.Product
             _logSafetyService = logSafetyService;
         }
 
-        public async Task<PagedResult<ProductListResult>> GetProductsAsync(ProductDataTableRequest request)
+        public async Task<PagedResult<ProductListResult>> GetProductsAsync(ProductDataTableRequest request, CancellationToken cancellationToken)
         {
 
             var query = _dbContext.Products.AsNoTracking().AsQueryable();
 
-            var totalCount = await query.CountAsync();
+            var totalCount = await query.CountAsync(cancellationToken);
 
             if (!string.IsNullOrWhiteSpace(request.Search))
             {
@@ -84,74 +89,148 @@ namespace Shared.Services.Product
                 }
             }
 
-            var filteredCount = await query.CountAsync();
+            var filteredCount = await query.CountAsync(cancellationToken);
 
             var sortColumn = request.SortColumn?.ToLower();
 
             query = sortColumn switch
             {
-                "productname" or "name" => request.SortDirection == "desc" ? query.OrderByDescending(x => x.Name) : query.OrderBy(x => x.Name),
+                "productname" or "name" =>
+                    request.SortDirection == "desc"
+                        ? query.OrderByDescending(x => x.Name)
+                        : query.OrderBy(x => x.Name),
 
-                "sku" => request.SortDirection == "desc" ? query.OrderByDescending(x => x.Sku) : query.OrderBy(x => x.Sku),
+                "sku" =>
+                    request.SortDirection == "desc"
+                        ? query.OrderByDescending(x => x.Sku)
+                        : query.OrderBy(x => x.Sku),
 
-                "price" => request.SortDirection == "desc" ? query.OrderByDescending(x =>
-                            x.Variants.Where(v => v.IsActive).Select(v => (decimal?)v.Price).Min() ?? x.Price)
-                        : query.OrderBy(x => x.Variants.Where(v => v.IsActive).Select(v => (decimal?)v.Price).Min() ?? x.Price),
+                "price" =>
+    request.SortDirection == "desc"
+        ? query.OrderByDescending(x =>
+            x.Variants
+                .Where(v => v.IsActive && !v.IsDefault)
+                .Select(v => (decimal?)v.Price)
+                .Min()
+            ?? x.Variants
+                .Where(v => v.IsDefault)
+                .Select(v => (decimal?)v.Price)
+                .FirstOrDefault()
+            ?? 0)
+        : query.OrderBy(x =>
+            x.Variants
+                .Where(v => v.IsActive && !v.IsDefault)
+                .Select(v => (decimal?)v.Price)
+                .Min()
+            ?? x.Variants
+                .Where(v => v.IsDefault)
+                .Select(v => (decimal?)v.Price)
+                .FirstOrDefault()
+            ?? 0),
 
-                "status" => request.SortDirection == "desc" ? query.OrderByDescending(x => x.Status) : query.OrderBy(x => x.Status),
+                "status" =>
+                    request.SortDirection == "desc"
+                        ? query.OrderByDescending(x => x.Status)
+                        : query.OrderBy(x => x.Status),
 
                 _ => query.OrderByDescending(x => x.UpdatedAt ?? x.CreatedAt)
             };
 
-            var items = await query.Skip(request.Start).Take(request.Length).Select(x => new ProductListResult
-                {
-                    Id = x.Id,
+            var items = await query
+    .Skip(request.Start)
+    .Take(request.Length)
+    .Select(x => new ProductListResult
+    {
+        Id = x.Id,
 
-                    Name = x.Name,
+        Name = x.Name,
+        Slug = x.Slug,
+        ShortDescription = x.ShortDescription,
 
-                    Slug = x.Slug,
+        ImageUrl = x.ProductMedias
+            .Where(i => i.IsPrimary)
+            .Select(i =>
+                i.MediaFile.StoragePath == null
+                    ? null
+                    : i.MediaFile.StoragePath.StartsWith("/uploads/")
+                        ? i.MediaFile.StoragePath
+                        : "/uploads/" + i.MediaFile.StoragePath)
+            .FirstOrDefault(),
 
-                    ShortDescription = x.ShortDescription,
+        CategoryId = x.CategoryId,
+        CategoryName = x.Category != null
+            ? x.Category.Name
+            : string.Empty,
 
-                    ImageUrl = x.ProductMedias.Where(i => i.IsPrimary)
-                        .Select(i => i.MediaFile.StoragePath == null ? null
-                                : i.MediaFile.StoragePath.StartsWith("/uploads/") ? i.MediaFile.StoragePath : "/uploads/" + i.MediaFile.StoragePath)
-                        .FirstOrDefault(),
+        // Product-level SKU
+        Sku = x.Sku,
 
-                    CategoryId = x.CategoryId,
+        // =====================================================
+        // PRICE
+        // Real variants first, otherwise default variant
+        // =====================================================
 
-                    CategoryName = x.Category != null ? x.Category.Name : string.Empty,
+        MinPrice = x.Variants
+            .Where(v => v.IsActive && !v.IsDefault)
+            .Select(v => (decimal?)v.Price)
+            .Min()
+            ?? x.Variants
+                .Where(v => v.IsDefault)
+                .Select(v => (decimal?)v.Price)
+                .FirstOrDefault()
+            ?? 0,
 
-                    Sku = x.Sku,
+        MaxPrice = x.Variants
+            .Where(v => v.IsActive && !v.IsDefault)
+            .Select(v => (decimal?)v.Price)
+            .Max()
+            ?? x.Variants
+                .Where(v => v.IsDefault)
+                .Select(v => (decimal?)v.Price)
+                .FirstOrDefault()
+            ?? 0,
 
-                    MinPrice = x.Variants.Where(v => v.IsActive).Select(v => (decimal?)v.Price).Min() ?? x.Price,
+        // =====================================================
+        // INVENTORY
+        // Real variants first, otherwise default variant
+        // =====================================================
 
-                    MaxPrice = x.Variants.Where(v => v.IsActive).Select(v => (decimal?)v.Price).Max() ?? x.Price,
+        Quantity = x.Variants.Any(v => v.IsActive && !v.IsDefault)
+            ? x.Variants
+                .Where(v => v.IsActive && !v.IsDefault)
+                .SelectMany(v => v.InventoryStocks)
+                .Sum(s => s.AvailableQuantity)
+            : x.Variants
+                .Where(v => v.IsDefault)
+                .SelectMany(v => v.InventoryStocks)
+                .Sum(s => s.AvailableQuantity),
 
-                    Quantity = x.Variants.Where(v => v.IsActive).SelectMany(v => v.InventoryStocks).Sum(s => s.AvailableQuantity),
+        InStock = x.Variants.Any(v => v.IsActive && !v.IsDefault)
+            ? x.Variants
+                .Where(v => v.IsActive && !v.IsDefault)
+                .SelectMany(v => v.InventoryStocks)
+                .Any(s => s.AvailableQuantity > 0)
+            : x.Variants
+                .Where(v => v.IsDefault)
+                .SelectMany(v => v.InventoryStocks)
+                .Any(s => s.AvailableQuantity > 0),
 
-                    InStock = x.Variants.Where(v => v.IsActive).SelectMany(v => v.InventoryStocks).Any(s => s.AvailableQuantity > 0),
+        Status = x.Status,
+        IsFeatured = x.IsFeatured,
+        DisplayOrder = x.DisplayOrder,
+        CreatedAt = x.CreatedAt
+    })
+    .ToListAsync(cancellationToken);
 
-                    Status = x.Status,
-
-                    IsFeatured = x.IsFeatured,
-
-                    DisplayOrder = x.DisplayOrder,
-
-                    CreatedAt = x.CreatedAt
-                }).ToListAsync();
-
-            //Result
+            // Result
             return new PagedResult<ProductListResult>
             {
                 Items = items,
-
-                Page = request.Length > 0 ? request.Start / request.Length + 1 : 1,
-
+                Page = request.Length > 0
+                    ? request.Start / request.Length + 1
+                    : 1,
                 PageSize = request.Length,
-
                 TotalCount = totalCount,
-
                 FilteredCount = filteredCount
             };
         }
@@ -165,7 +244,42 @@ namespace Shared.Services.Product
                     Text = x.Name
                 }).ToListAsync(cancellationToken);
         }
+        
+        #region Product Brand / Collection
 
+        public async Task<List<SelectListItem>> GetCreateProductBrandsAsync(
+            CancellationToken cancellationToken = default)
+        {
+            return await _dbContext.Brands
+                .AsNoTracking()
+                .Where(x => !x.IsDeleted && x.IsActive)
+                .OrderBy(x => x.DisplayOrder)
+                .ThenBy(x => x.Name)
+                .Select(x => new SelectListItem
+                {
+                    Value = x.Id.ToString(),
+                    Text = x.Name
+                })
+                .ToListAsync(cancellationToken);
+        }
+
+        public async Task<List<SelectListItem>> GetCreateProductCollectionsAsync(
+            CancellationToken cancellationToken = default)
+        {
+            return await _dbContext.Collections
+                .AsNoTracking()
+                .Where(x => !x.IsDeleted && x.IsActive)
+                .OrderBy(x => x.DisplayOrder)
+                .ThenBy(x => x.Name)
+                .Select(x => new SelectListItem
+                {
+                    Value = x.Id.ToString(),
+                    Text = x.Name
+                })
+                .ToListAsync(cancellationToken);
+        }
+
+        #endregion
         public async Task<List<SelectListItem>> GetCreateAttributesAsync(CancellationToken cancellationToken = default)
         {
             return await _dbContext.Attributes.AsNoTracking().OrderBy(x => x.CreatedAt)
@@ -179,7 +293,7 @@ namespace Shared.Services.Product
         #region Create product 
         public async Task<ServiceResult<int>> CreateAsync(ProductRequest request, CancellationToken cancellationToken = default)
         {
-            var sku = request.SKU.Trim();
+            var sku = request.Sku.Trim();
             //validate SKU
             var skuExists = await _dbContext.Products.AnyAsync(x => x.Sku == sku, cancellationToken);
 
@@ -197,12 +311,6 @@ namespace Shared.Services.Product
             {
                 slug = $"{slug}-{Guid.NewGuid():N}";
             }
-            //Parse variant product
-            var productVariants = string.IsNullOrWhiteSpace(request.Variants) ? [] : JsonSerializer.Deserialize<List<ProductVariantRequest>>(request.Variants,
-                new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                })  ?? [];
 
             var status = request.Action switch
             {
@@ -214,19 +322,54 @@ namespace Shared.Services.Product
             await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
             try
-            {
+            {// Parse variant product
+                var productVariants = string.IsNullOrWhiteSpace(request.Variants)
+                    ? []
+                    : JsonSerializer.Deserialize<List<ProductVariantRequest>>(
+                        request.Variants,
+                        new JsonSerializerOptions
+                        {
+                            PropertyNameCaseInsensitive = true
+                        }) ?? [];
+
+                if (productVariants.Count == 0)
+                {
+                    if (request.DefaultVariant?.Weight is null or <= 0)
+                    {
+                        return ServiceResult<int>.Fail(
+                            "Vui lòng nhập khối lượng sản phẩm hợp lệ.");
+                    }
+                }
+                else
+                {
+                    if (productVariants.Any(x => x.Weight <= 0))
+                    {
+                        return ServiceResult<int>.Fail(
+                            "Vui lòng nhập khối lượng hợp lệ cho tất cả phân loại.");
+                    }
+
+                    ValidateVariantRequests(productVariants);
+                }
+
                 var product = new ProductEntity
                 {
                     Sku = sku,
                     Name = request.Name.Trim(),
                     Slug = slug,
-                    SeoTitle = request.MetaTitle?.Trim(),
-                    SeoDescription = request.MetaDescription?.Trim(),
                     Description = request.Description,
+
                     CategoryId = request.CategoryId,
-                    Price = productVariants is { Count: > 0 } ? null : request.Price,
+                    BrandId = request.BrandId,
+
+                    MetaTitle   = request.MetaTitle?.Trim(),
+                    MetaDescription = request.MetaDescription?.Trim(),
+                    MetaKeywords = request.MetaKeywords?.Trim(),
+                    CanonicalUrl = request.CanonicalUrl,
+                    NoIndex = request.NoIndex,
+
                     IsFeatured = request.IsFeatured,
                     Status = status,
+                    
                     CreatedAt = DateTime.UtcNow,
                 };
 
@@ -241,8 +384,9 @@ namespace Shared.Services.Product
 
                     await _dbContext.SaveChangesAsync(cancellationToken);
                 }
-                
+
                 //Create tags product
+                await AddProductCollectionsAsync(product.Id, request.SelectedCollectionIds);
                 await CreateProductTagsAsync(product, request.Tags, cancellationToken);
                 await _dbContext.SaveChangesAsync(cancellationToken);
 
@@ -257,7 +401,7 @@ namespace Shared.Services.Product
                     await _dbContext.SaveChangesAsync(cancellationToken);
                     var inventoryItems = variants.Select(variant =>
                     {
-                        var variantRequest = productVariants.First(x => x.SKU == variant.Sku);
+                        var variantRequest = productVariants.First(x => x.Sku == variant.Sku);
 
                         return new InitialInventoryItem
                         {
@@ -273,33 +417,43 @@ namespace Shared.Services.Product
                 //Create variant product ảo
                 else
                 {
+                    if (request.DefaultVariant?.Weight is null or <= 0)
+                    {
+                        return ServiceResult<int>.Fail(
+                            "Vui lòng nhập khối lượng sản phẩm hợp lệ.");
+                    }
+
                     var defaultVariant = new ProductVariant
                     {
                         ProductId = product.Id,
                         Name = product.Name,
-                        Sku = product.Sku,
-                        Price = request.Price ?? 0,
+                        Sku = request.DefaultVariant.Sku ?? product.Sku,
+                        Price = request.DefaultVariant.Price,
+                        Weight = request.DefaultVariant.Weight,
                         IsDefault = true,
                         IsActive = true,
                         DisplayOrder = 0,
                         CreatedAt = DateTime.UtcNow
                     };
+
                     await _dbContext.ProductVariants.AddAsync(defaultVariant, cancellationToken);
                     await _dbContext.SaveChangesAsync(cancellationToken);
 
-                    //Create stock
-                    await CreateInventoryForVariantsAsync(new[]
-                    {
-                        new InitialInventoryItem
+                    // Create stock
+                    await CreateInventoryForVariantsAsync(
+                        new[]
                         {
-                            ProductVariantId = defaultVariant.Id,
-                            Quantity = request.Stock ?? 0
-                        }
-                    }, product.Id, cancellationToken);
+                            new InitialInventoryItem
+                            {
+                                ProductVariantId = defaultVariant.Id,
+                                Quantity = request.DefaultVariant.Stock
+                            }
+                        },
+                        product.Id,
+                        cancellationToken);
 
                     await _dbContext.SaveChangesAsync(cancellationToken);
                 }
-
                 await transaction.CommitAsync(cancellationToken);
                 await _logSafetyService.TryLogActivityAsync(ActivityType.ProductCreated, "Product", product.Id.ToString(), $"Tạo sản phẩm '{product.Name}'");
                 return ServiceResult<int>.Success(product.Id);
@@ -316,6 +470,28 @@ namespace Shared.Services.Product
                 _logger.LogError(ex, "Unexpected error creating product. SKU: {Sku}, Name: {ProductName}", sku, request.Name);
                 return ServiceResult<int>.Fail("Đã xảy ra lỗi khi tạo sản phẩm.");
             }
+        }
+        private async Task AddProductCollectionsAsync(
+    int productId,
+    IEnumerable<int>? collectionIds)
+        {
+            var selectedIds = collectionIds?
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList() ?? [];
+
+            if (selectedIds.Count == 0)
+                return;
+
+            var newLinks = selectedIds
+                .Select(collectionId => new ProductCollection
+                {
+                    ProductId = productId,
+                    CollectionId = collectionId
+                })
+                .ToList();
+
+            await _dbContext.ProductCollections.AddRangeAsync(newLinks);
         }
         private async Task CreateProductImagesAsync(ProductEntity product, List<ProductImageRequest>? images, CancellationToken cancellationToken = default)
         {
@@ -338,6 +514,7 @@ namespace Shared.Services.Product
             }
 
         }
+        
         private async Task<MediaFile> SaveMediaFileAsync(IFormFile file, CancellationToken cancellationToken = default)
         {
             var now = DateTime.UtcNow;
@@ -399,6 +576,11 @@ namespace Shared.Services.Product
             var requestList = requests.ToList();
 
             await ValidateVariantSkusAsync(product.Id, requests, cancellationToken);
+            if (requestList.Any(x => x.Weight <= 0))
+            {
+                throw new InvalidOperationException(
+                    "Khối lượng của tất cả biến thể phải lớn hơn 0 gram.");
+            }
 
             var variants = new List<ProductVariant>(requestList.Count);
 
@@ -639,14 +821,15 @@ namespace Shared.Services.Product
             try
             {
                 UpdateBasicProduct(product, request);
+                await UpdateProductCollectionsAsync(product.Id, request.SelectedCollectionIds);
 
                 await UpdateProductImagesAsync(product, request.ProductImages, cancellationToken);
 
                 await UpdateTagsAsync(product, request.Tags, cancellationToken);
 
-                await UpdateVariantsAsync(product, options, variants, cancellationToken);
+                await UpdateVariantsAsync(product, options, variants, request.DefaultVariant, cancellationToken);
 
-                await UpdateInventoryAsync(product, request.Stock, variants, cancellationToken);
+                await UpdateInventoryAsync(product, request.Stock, request.DefaultVariant, variants, cancellationToken);
                
                 await UpdateVariantImagesAsync(product, request.VariantImages, filesToDelete, cancellationToken);
 
@@ -681,34 +864,44 @@ namespace Shared.Services.Product
                 return ServiceResult<int>.Fail(ex.Message);
             }
         }
-        
-        public async Task<ServiceResult<ProductResponse>> GetUpdateProductAsync(int id, CancellationToken cancellationToken = default)
+
+
+        public async Task<ServiceResult<ProductResponse>> GetUpdateProductAsync(
+            int id,
+            CancellationToken cancellationToken = default)
         {
             // =========================================================
             // LOAD PRODUCT
             // =========================================================
-            var product = new ProductEntity();
-            try
-            {
-                product = await _dbContext.Products
-                    .AsNoTracking()
-                    .Include(x => x.ProductMedias).ThenInclude(x => x.MediaFile)
-                    .Include(x => x.ProductTagMappings).ThenInclude(x => x.Tag)
-                    .Include(x => x.Variants.Where(v => v.IsActive)).ThenInclude(x => x.VariantAttributes).ThenInclude(x => x.AttributeValue).ThenInclude(x => x.Attribute)
-                    .Include(x => x.Variants.Where(v => v.IsActive)).ThenInclude(x => x.VariantMedias).ThenInclude(x => x.MediaFile)
-                    .Include(x => x.Variants.Where(v => v.IsActive)).ThenInclude(x => x.VariantMedias).ThenInclude(x => x.AttributeValue).ThenInclude(x => x.Attribute)
-                    .Include(x => x.Variants.Where(v => v.IsActive)).ThenInclude(x => x.InventoryStocks)
-                    .FirstOrDefaultAsync(
-                        x => x.Id == id,
-                        cancellationToken);
 
-            }
-            catch (Exception ex)
-            {
-                return ServiceResult<ProductResponse>.Fail(
-                   ex.Message.ToString());
+            var product = await _dbContext.Products
+                .AsNoTracking()
+                .AsSplitQuery()
 
-            }
+                .Include(x => x.ProductMedias)
+                    .ThenInclude(x => x.MediaFile)
+
+                .Include(x => x.ProductTagMappings)
+                    .ThenInclude(x => x.Tag)
+
+                .Include(x => x.Variants.Where(v => v.IsDefault || v.IsActive))
+                    .ThenInclude(x => x.VariantAttributes)
+                        .ThenInclude(x => x.AttributeValue)
+                            .ThenInclude(x => x.Attribute)
+
+                .Include(x => x.Variants.Where(v => v.IsDefault || v.IsActive))
+                    .ThenInclude(x => x.VariantMedias)
+                        .ThenInclude(x => x.MediaFile)
+
+                .Include(x => x.Variants.Where(v => v.IsDefault || v.IsActive))
+                    .ThenInclude(x => x.VariantMedias)
+                        .ThenInclude(x => x.AttributeValue)
+                            .ThenInclude(x => x.Attribute)
+
+                .Include(x => x.Variants.Where(v => v.IsDefault || v.IsActive))
+                    .ThenInclude(x => x.InventoryStocks)
+
+                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
             if (product == null)
             {
@@ -717,7 +910,21 @@ namespace Shared.Services.Product
             }
 
             // =========================================================
-            // RESPONSE
+            // SEPARATE DEFAULT / REAL VARIANTS
+            // =========================================================
+
+            var defaultVariant = product.Variants
+                .FirstOrDefault(x => x.IsDefault);
+
+            var realVariants = product.Variants
+                .Where(x => !x.IsDefault && x.IsActive)
+                .OrderBy(x => x.DisplayOrder)
+                .ToList();
+
+            var warehouseId = WarehouseConstants.MainWarehouseId;
+
+            // =========================================================
+            // PRODUCT RESPONSE
             // =========================================================
 
             var response = new ProductResponse
@@ -726,41 +933,86 @@ namespace Shared.Services.Product
                 SKU = product.Sku,
                 Name = product.Name,
                 Slug = product.Slug,
-                CategoryId = product.CategoryId,
-                Tags = product.ProductTagMappings.Where(x => x.Tag != null).Select(x => x.Tag.Name).ToList(),
-                Price = product.Price,
-                Weight = product.Weight,
-                IsFeatured = product.IsFeatured,
                 Description = product.Description,
+
+                CategoryId = product.CategoryId,
+                BrandId = product.BrandId,
+
+                IsFeatured = product.IsFeatured,
+                IsActive = product.Status == ProductStatus.Active,
+
                 Status = product.Status,
+
+                MetaTitle = product.MetaTitle,
+                MetaDescription = product.MetaDescription,
+                MetaKeywords = product.MetaKeywords,
+                CanonicalUrl = product.CanonicalUrl,
+                NoIndex = product.NoIndex,
+
+                Tags = product.ProductTagMappings
+                    .Where(x => x.Tag != null)
+                    .Select(x => x.Tag.Name)
+                    .ToList()
             };
+
+            // =========================================================
+            // DEFAULT VARIANT
+            // =========================================================
+
+            if (defaultVariant != null)
+            {
+                response.DefaultVariant = new ProductVariantResponse
+                {
+                    Id = defaultVariant.Id,
+                    Sku = defaultVariant.Sku,
+
+                    Price = defaultVariant.Price,
+                    CompareAtPrice = defaultVariant.CompareAtPrice,
+                    Weight = defaultVariant.Weight,
+
+                    Stock = defaultVariant.InventoryStocks
+                        .FirstOrDefault(x => x.WarehouseId == warehouseId)
+                        ?.AvailableQuantity ?? 0,
+
+                    IsDefault = true,
+                    IsActive = defaultVariant.IsActive
+                };
+            }
 
             // =========================================================
             // PRODUCT IMAGES
             // =========================================================
 
-            response.Images = product.ProductMedias.OrderBy(x => x.DisplayOrder).Select(x => new ProductImageResponse
+            response.Images = product.ProductMedias
+                .OrderBy(x => x.DisplayOrder)
+                .Select(x => new ProductImageResponse
                 {
                     Id = x.Id,
                     Url = BuildMediaUrl(x.MediaFile),
                     DisplayOrder = x.DisplayOrder,
                     IsPrimary = x.IsPrimary
-                }).ToList();
+                })
+                .ToList();
 
             // =========================================================
-            // PRODUCT STOCK
+            // COLLECTIONS
             // =========================================================
 
-            var defaultVariant = product.Variants.FirstOrDefault(x => x.IsDefault);
-            response.Stock = defaultVariant?.InventoryStocks
-                .FirstOrDefault(x => x.WarehouseId == WarehouseConstants.MainWarehouseId)?.AvailableQuantity ?? 0;
+            response.SelectedCollectionIds = await _dbContext.ProductCollections
+                .AsNoTracking()
+                .Where(x => x.ProductId == product.Id)
+                .Select(x => x.CollectionId)
+                .ToListAsync(cancellationToken);
 
             // =========================================================
-            // OPTIONS
+            // OPTIONS - REAL VARIANTS ONLY
             // =========================================================
 
-            response.Options = product.Variants.SelectMany(x => x.VariantAttributes)
-                .Where(x => x.AttributeValue != null && x.AttributeValue.Attribute != null)
+            response.Options = realVariants
+                .SelectMany(x => x.VariantAttributes)
+                .Where(x =>
+                    x.AttributeValue != null &&
+                    x.AttributeValue.Attribute != null)
                 .GroupBy(x => new
                 {
                     AttributeId = x.AttributeValue.AttributeId,
@@ -771,39 +1023,63 @@ namespace Shared.Services.Product
                 {
                     Name = group.Key.Code ?? group.Key.Name,
 
-                    Values = group.Select(x => x.AttributeValue.Value)
-                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList()
-                }).ToList();
+                    Values = group
+                        .Select(x => x.AttributeValue.Value)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList()
+                })
+                .ToList();
 
             // =========================================================
-            // VARIANTS
-            // =========================================================
-            response.Variants = product.Variants.OrderBy(x => x.DisplayOrder).Select(variant =>
-                    new ProductVariantResponse
-                    {
-                        Id = variant.Id,
-                        SKU = variant.Sku,
-                        Price = variant.Price,
-                        Stock = variant.InventoryStocks.FirstOrDefault(x => x.WarehouseId == WarehouseConstants.MainWarehouseId)?.AvailableQuantity ?? 0,
-                        IsDefault = variant.IsDefault,
-                        IsActive = variant.IsActive,
-                        Options = variant.VariantAttributes
-                                .Where(x => x.AttributeValue != null && x.AttributeValue.Attribute != null)
-                                .ToDictionary(x => x.AttributeValue.Attribute.Code, x => x.AttributeValue.Value, StringComparer.OrdinalIgnoreCase)
-                    }).ToList();
-
-            // =========================================================
-            // VARIANT IMAGES
+            // REAL VARIANTS
             // =========================================================
 
-            response.VariantImages = product.Variants.SelectMany(x => x.VariantMedias)
-                .Where(x => x.MediaFile != null && x.AttributeValue != null && x.AttributeValue.Attribute != null)
+            response.Variants = realVariants
+                .Select(variant => new ProductVariantResponse
+                {
+                    Id = variant.Id,
+                    Sku = variant.Sku,
+
+                    Price = variant.Price,
+                    CompareAtPrice = variant.CompareAtPrice,
+                    Weight = variant.Weight,
+
+                    Stock = variant.InventoryStocks
+                        .FirstOrDefault(x => x.WarehouseId == warehouseId)
+                        ?.AvailableQuantity ?? 0,
+
+                    IsDefault = false,
+                    IsActive = variant.IsActive,
+
+                    Options = variant.VariantAttributes
+                        .Where(x =>
+                            x.AttributeValue != null &&
+                            x.AttributeValue.Attribute != null)
+                        .GroupBy(x => x.AttributeValue.Attribute.Code)
+                        .ToDictionary(
+                            group => group.Key,
+                            group => group.First().AttributeValue.Value,
+                            StringComparer.OrdinalIgnoreCase)
+                })
+                .ToList();
+
+            // =========================================================
+            // VARIANT IMAGES - REAL VARIANTS ONLY
+            // =========================================================
+
+            response.VariantImages = realVariants
+                .SelectMany(x => x.VariantMedias)
+                .Where(x =>
+                    x.MediaFile != null &&
+                    x.AttributeValue != null &&
+                    x.AttributeValue.Attribute != null)
                 .Select(x => new ProductVariantImageResponse
                 {
                     Key = $"{x.AttributeValue.Attribute.Code}:{x.AttributeValue.Value}",
                     Id = x.Id,
                     Url = BuildMediaUrl(x.MediaFile)
-                }).ToList();
+                })
+                .ToList();
 
             // =========================================================
             // SUCCESS
@@ -868,18 +1144,60 @@ namespace Shared.Services.Product
                 _ => ProductStatus.Draft
             };
 
-            product.Sku = request.SKU.Trim();
+            product.Sku = request.Sku.Trim();
             product.Name = request.Name.Trim();
             product.Slug = request.Slug.Trim();
+
             product.CategoryId = request.CategoryId;
-            product.Price = request.Price;
-            product.Stock = request.Stock;
-            product.Weight = request.Weight;
+            product.BrandId = request.BrandId;
+
             product.IsFeatured = request.IsFeatured;
+
             product.Status = status;
             product.Description = request.Description;
-        }
 
+            product.MetaTitle = request.MetaTitle;
+            product.MetaDescription = request.MetaDescription;
+            product.MetaKeywords = request.MetaKeywords;
+            product.CanonicalUrl = request.CanonicalUrl;
+            product.NoIndex = request.NoIndex;
+        }
+        private async Task UpdateProductCollectionsAsync(
+     int productId,
+     IEnumerable<int>? collectionIds)
+        {
+            var selectedIds = collectionIds?
+                .Where(id => id > 0)
+                .Distinct()
+                .ToHashSet() ?? [];
+
+            var existingLinks = await _dbContext.ProductCollections
+                .Where(x => x.ProductId == productId)
+                .ToListAsync();
+
+            var existingIds = existingLinks
+                .Select(x => x.CollectionId)
+                .ToHashSet();
+
+            // Xóa những Collection không còn được chọn
+            var removedLinks = existingLinks
+                .Where(x => !selectedIds.Contains(x.CollectionId))
+                .ToList();
+
+            _dbContext.ProductCollections.RemoveRange(removedLinks);
+
+            // Chỉ thêm những Collection chưa có liên kết
+            var newLinks = selectedIds
+                .Except(existingIds)
+                .Select(collectionId => new ProductCollection
+                {
+                    ProductId = productId,
+                    CollectionId = collectionId
+                })
+                .ToList();
+
+            await _dbContext.ProductCollections.AddRangeAsync(newLinks);
+        }
         private async Task UpdateProductImagesAsync(ProductEntity product, List<ProductImageRequest> requests, CancellationToken cancellationToken)
         {
             // =========================================================
@@ -1118,19 +1436,35 @@ namespace Shared.Services.Product
                 await _dbContext.ProductTagMappings.AddRangeAsync(mappingsToAdd, cancellationToken);
             }
         }
-        private async Task UpdateVariantsAsync(ProductEntity product, List<ProductOptionRequest> options, List<ProductVariantRequest> requests, CancellationToken cancellationToken)
+
+        private async Task UpdateVariantsAsync(
+     ProductEntity product,
+     List<ProductOptionRequest> options,
+     List<ProductVariantRequest> requests,
+     ProductVariantRequest defaultVariantRequest,
+     CancellationToken cancellationToken)
         {
+            var hasRealVariants = requests.Count > 0;
+
             // =========================================================
             // VALIDATE
             // =========================================================
 
             ValidateVariantRequests(requests);
-            await ValidateVariantSkusAsync(product.Id, requests, cancellationToken);
 
-            var defaultVariant = product.Variants.FirstOrDefault(x => x.IsDefault);
+            await ValidateVariantSkusAsync(
+                product.Id,
+                requests,
+                cancellationToken);
 
-            var existingVariants = product.Variants.Where(x => !x.IsDefault && x.IsActive).ToList();
-            var hasRealVariants = requests.Count > 0;
+            var defaultVariant = product.Variants
+                .FirstOrDefault(x => x.IsDefault);
+
+            // Lấy tất cả variant thực, kể cả variant đã inactive.
+            var existingVariants = product.Variants
+                .Where(x => !x.IsDefault)
+                .ToList();
+
             // =========================================================
             // NO VARIANT
             // =========================================================
@@ -1139,16 +1473,28 @@ namespace Shared.Services.Product
             {
                 if (defaultVariant == null)
                 {
-                    throw new InvalidOperationException("Không tìm thấy variant mặc định của sản phẩm.");
+                    throw new InvalidOperationException(
+                        "Không tìm thấy variant mặc định của sản phẩm.");
                 }
 
+                if (defaultVariantRequest == null)
+                {
+                    throw new InvalidOperationException(
+                        "Thông tin variant mặc định không hợp lệ.");
+                }
+
+                // SKU, Price, Weight được quản lý tại ProductVariant.
+                defaultVariant.Name = product.Name;
+                defaultVariant.Sku = defaultVariantRequest.Sku;
+                defaultVariant.Price = defaultVariantRequest.Price;
+                defaultVariant.Weight = defaultVariantRequest.Weight;
+
                 defaultVariant.IsActive = true;
-                defaultVariant.Price = product.Price ?? 0;
+                defaultVariant.IsDefault = true;
+                defaultVariant.DisplayOrder = 0;
 
-                // -----------------------------------------
-                // Deactivate all real variants
-                // -----------------------------------------
-
+                defaultVariant.UpdatedAt = DateTime.UtcNow;
+                // Ngừng sử dụng tất cả variant thực.
                 foreach (var variant in existingVariants)
                 {
                     variant.IsActive = false;
@@ -1157,23 +1503,27 @@ namespace Shared.Services.Product
 
                 return;
             }
+
             // =========================================================
             // PRODUCT HAS REAL VARIANTS
             // =========================================================
 
-            // Default technical variant is no longer used
+            // Variant mặc định chỉ còn vai trò kỹ thuật.
             if (defaultVariant != null)
             {
                 defaultVariant.IsActive = false;
                 defaultVariant.IsDefault = true;
             }
 
-
             // =========================================================
-            // EXISTING REQUEST VARIANT IDS
+            // REQUEST VARIANT IDS
             // =========================================================
 
-            var requestIds = requests.Where(x => x.Id.HasValue).Select(x => x.Id!.Value).ToHashSet();
+            var requestIds = requests
+                .Where(x => x.Id.HasValue)
+                .Select(x => x.Id!.Value)
+                .ToHashSet();
+
             // =========================================================
             // DETERMINE MAIN OPTION
             // =========================================================
@@ -1182,37 +1532,46 @@ namespace Shared.Services.Product
 
             if (mainOption == null || string.IsNullOrWhiteSpace(mainOption.Name))
             {
-                throw new InvalidOperationException("Không xác định được option chính của variant.");
+                throw new InvalidOperationException(
+                    "Không xác định được option chính của variant.");
             }
 
             var mainOptionName = mainOption.Name.Trim();
 
+            // =========================================================
+            // REQUESTED MAIN VALUES
+            // =========================================================
+
+            var requestedMainValues = requests
+                .Select(x => GetOptionValue(x.Options, mainOptionName))
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             // =========================================================
-            // DETERMINE REQUESTED MAIN VALUES
+            // UPDATE / CREATE VARIANTS
             // =========================================================
 
-            var requestedMainValues = requests.Select(x => GetOptionValue(x.Options, mainOptionName))
-                .Where(x => !string.IsNullOrWhiteSpace(x)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-
-            // =========================================================
-            // UPDATE / CREATE REQUESTED VARIANTS
-            // =========================================================
             for (var i = 0; i < requests.Count; i++)
             {
                 var request = requests[i];
 
                 if (request.Id.HasValue)
                 {
-                    await UpdateExistingVariantAsync(product, request, i, cancellationToken);
-
-                    continue;
+                    await UpdateExistingVariantAsync(
+                        product,
+                        request,
+                        i,
+                        cancellationToken);
                 }
-
-                await CreateNewVariantAsync(product, request, i, cancellationToken);
+                else
+                {
+                    await CreateNewVariantAsync(
+                        product,
+                        request,
+                        i,
+                        cancellationToken);
+                }
             }
-
 
             // =========================================================
             // DEACTIVATE VARIANTS NO LONGER EXIST
@@ -1220,25 +1579,30 @@ namespace Shared.Services.Product
 
             foreach (var variant in existingVariants)
             {
-                // Variant vẫn tồn tại trong request
+                // Variant vẫn còn trong request.
                 if (requestIds.Contains(variant.Id))
                 {
                     continue;
                 }
 
-                var mainValue = GetMainVariantValue(variant, mainOptionName);
+                var mainValue = GetMainVariantValue(
+                    variant,
+                    mainOptionName);
 
                 if (string.IsNullOrWhiteSpace(mainValue))
                 {
                     variant.IsActive = false;
                     variant.IsDefault = false;
-
                     continue;
                 }
 
                 if (!requestedMainValues.Contains(mainValue))
                 {
-                    await DeactivateVariantGroupAsync(product, mainOptionName, mainValue, cancellationToken);
+                    await DeactivateVariantGroupAsync(
+                        product,
+                        mainOptionName,
+                        mainValue,
+                        cancellationToken);
                 }
                 else
                 {
@@ -1247,23 +1611,43 @@ namespace Shared.Services.Product
                 }
             }
         }
-        private async Task UpdateInventoryAsync(ProductEntity product, int? productStock, List<ProductVariantRequest> variants, CancellationToken cancellationToken)
+        private async Task UpdateInventoryAsync(ProductEntity product, int? productStock, ProductVariantRequest defaultVariantRequest, List<ProductVariantRequest> variants, CancellationToken cancellationToken)
         {
             var warehouseId = WarehouseConstants.MainWarehouseId;
+            var now = DateTime.UtcNow;
 
+            // Sản phẩm không có variants phân loại
             if (variants.Count == 0)
             {
-                var defaultVariant = product.Variants.FirstOrDefault(x => x.IsActive && x.IsDefault);
+                var defaultVariant = product.Variants
+                    .FirstOrDefault(x => x.IsActive && x.IsDefault);
+
                 if (defaultVariant == null)
                 {
-                    throw new InvalidOperationException($"Product {product.Id} không có default variant.");
+                    throw new InvalidOperationException(
+                        $"Product {product.Id} không có default variant.");
                 }
 
-                var stock = defaultVariant?.InventoryStocks.FirstOrDefault(x => x.WarehouseId == warehouseId);
+                if (defaultVariantRequest == null)
+                {
+                    throw new InvalidOperationException(
+                        "Thông tin default variant không hợp lệ.");
+                }
 
-                var oldStock = stock?.AvailableQuantity;
-                var quantity = productStock ?? 0;
-                var delta = quantity - (oldStock ?? 0);
+                // Đảm bảo request đang cập nhật đúng variant mặc định
+                if (defaultVariantRequest.Id.HasValue &&
+                    defaultVariantRequest.Id.Value != defaultVariant.Id)
+                {
+                    throw new InvalidOperationException(
+                        "Default variant không hợp lệ.");
+                }
+
+                var stock = defaultVariant.InventoryStocks
+                    .FirstOrDefault(x => x.WarehouseId == warehouseId);
+
+                var quantity = defaultVariantRequest.Stock;
+                var oldStock = stock?.AvailableQuantity ?? 0;
+                var delta = quantity - oldStock;
 
                 if (stock == null)
                 {
@@ -1274,92 +1658,111 @@ namespace Shared.Services.Product
                         AvailableQuantity = quantity,
                         ReservedQuantity = 0,
                         MinStock = 0,
-                        CreateAt = DateTime.UtcNow,
-                        UpdatedAt = DateTime.UtcNow,
+                        CreateAt = now,
+                        UpdatedAt = now
                     };
 
-                    await _dbContext.InventoryStocks.AddAsync(stock, cancellationToken);
+                    await _dbContext.InventoryStocks.AddAsync(
+                        stock, cancellationToken);
                 }
                 else
                 {
                     stock.AvailableQuantity = quantity;
-                    stock.UpdatedAt = DateTime.UtcNow;
+                    stock.UpdatedAt = now;
                 }
+
                 if (delta != 0)
                 {
-                    //Stock thay đổi mới thêm transaction
-                    await _dbContext.InventoryTransactions.AddAsync(new InventoryTransaction()
-                    {
-                        WarehouseId = warehouseId,
-                        ProductVariantId = defaultVariant.Id,
-                        Type = InventoryTransactionType.Adjustment,
-                        ReferenceId = product.Id,
-                        Note = "Cập nhật sản phẩm",
-                        CreatedAt = DateTime.UtcNow
-
-                    }, cancellationToken);
+                    await _dbContext.InventoryTransactions.AddAsync(
+                        new InventoryTransaction
+                        {
+                            WarehouseId = warehouseId,
+                            ProductVariantId = defaultVariant.Id,
+                            Type = InventoryTransactionType.Adjustment,
+                            ReferenceId = product.Id,
+                            Note = "Cập nhật sản phẩm",
+                            CreatedAt = now
+                        },
+                        cancellationToken);
                 }
 
                 return;
             }
 
-            var variantIds = product.Variants.Where(x => x.IsActive).Select(x => x.Id).ToList();
+            // Sản phẩm có variants phân loại
+            var variantIds = product.Variants
+                .Where(x => x.IsActive)
+                .Select(x => x.Id)
+                .ToList();
 
             var stocks = await _dbContext.InventoryStocks
-                .Where(x => x.WarehouseId == warehouseId && variantIds.Contains(x.ProductVariantId))
+                .Where(x =>
+                    x.WarehouseId == warehouseId &&
+                    variantIds.Contains(x.ProductVariantId))
                 .ToListAsync(cancellationToken);
 
             foreach (var variantRequest in variants)
             {
-                var variant = variantRequest.Id.HasValue ? product.Variants.FirstOrDefault(x => x.Id == variantRequest.Id.Value)
-                    : product.Variants.FirstOrDefault(x => string.Equals(x.Sku, variantRequest.SKU.Trim(), StringComparison.OrdinalIgnoreCase));
+                var variant = variantRequest.Id.HasValue
+                    ? product.Variants.FirstOrDefault(
+                        x => x.Id == variantRequest.Id.Value)
+                    : product.Variants.FirstOrDefault(
+                        x => string.Equals(
+                            x.Sku,
+                            variantRequest.Sku?.Trim(),
+                            StringComparison.OrdinalIgnoreCase));
 
                 if (variant == null)
                 {
                     continue;
                 }
 
-                var stock = stocks.FirstOrDefault(x => x.ProductVariantId == variant.Id);
+                var stock = stocks.FirstOrDefault(
+                    x => x.ProductVariantId == variant.Id);
 
-                var oldStock = stock?.AvailableQuantity;
                 var quantity = variantRequest.Stock;
-                var delta = quantity - (oldStock ?? 0);
+                var oldStock = stock?.AvailableQuantity ?? 0;
+                var delta = quantity - oldStock;
 
                 if (stock == null)
                 {
                     stock = new InventoryStock
                     {
                         WarehouseId = warehouseId,
+                        ProductVariantId = variant.Id,
                         AvailableQuantity = quantity,
                         ReservedQuantity = 0,
-                        ProductVariant = variant,
                         MinStock = 0,
-                        UpdatedAt = DateTime.UtcNow
+                        CreateAt = now,
+                        UpdatedAt = now
                     };
 
-                    await _dbContext.InventoryStocks.AddAsync(stock, cancellationToken);
+                    await _dbContext.InventoryStocks.AddAsync(
+                        stock, cancellationToken);
                 }
                 else
                 {
                     stock.AvailableQuantity = quantity;
-                    stock.UpdatedAt = DateTime.UtcNow;
+                    stock.UpdatedAt = now;
                 }
+
                 if (delta != 0)
                 {
-                    //Stock thay đổi mới thêm transaction
-                    await _dbContext.InventoryTransactions.AddAsync(new InventoryTransaction()
-                    {
-                        WarehouseId = warehouseId,
-                        ProductVariant = variant,
-                        Type = InventoryTransactionType.Adjustment,
-                        ReferenceId = product.Id,
-                        Note = "Cập nhật sản phẩm",
-                        CreatedAt = DateTime.UtcNow
-
-                    }, cancellationToken);
+                    await _dbContext.InventoryTransactions.AddAsync(
+                        new InventoryTransaction
+                        {
+                            WarehouseId = warehouseId,
+                            ProductVariantId = variant.Id,
+                            Type = InventoryTransactionType.Adjustment,
+                            ReferenceId = product.Id,
+                            Note = "Cập nhật sản phẩm",
+                            CreatedAt = now
+                        },
+                        cancellationToken);
                 }
             }
         }
+        
         private static string? GetOptionValue(Dictionary<string, string>? options, string optionName)
         {
             if (options == null || options.Count == 0 || string.IsNullOrWhiteSpace(optionName))
@@ -1432,29 +1835,29 @@ namespace Shared.Services.Product
                 if (request == null)
                     throw new InvalidOperationException("Dữ liệu variant không hợp lệ.");
 
-                if (string.IsNullOrWhiteSpace(request.SKU))
+                if (string.IsNullOrWhiteSpace(request.Sku))
                     throw new InvalidOperationException("SKU variant không được để trống.");
 
                 if (request.Price < 0)
-                    throw new InvalidOperationException($"Giá của variant '{request.SKU}' không hợp lệ.");
+                    throw new InvalidOperationException($"Giá của variant '{request.Sku}' không hợp lệ.");
 
                 if (request.Stock < 0)
-                    throw new InvalidOperationException($"Tồn kho của variant '{request.SKU}' không hợp lệ.");
+                    throw new InvalidOperationException($"Tồn kho của variant '{request.Sku}' không hợp lệ.");
 
                 if (request.Options == null ||  request.Options.Count == 0)
-                    throw new InvalidOperationException($"Variant '{request.SKU}' phải có option.");
+                    throw new InvalidOperationException($"Variant '{request.Sku}' phải có option.");
 
                 foreach (var option in request.Options)
                 {
                     if (string.IsNullOrWhiteSpace(option.Key))
-                        throw new InvalidOperationException($"Variant '{request.SKU}' có tên option không hợp lệ.");
+                        throw new InvalidOperationException($"Variant '{request.Sku}' có tên option không hợp lệ.");
 
                     if (string.IsNullOrWhiteSpace(option.Value))
-                        throw new InvalidOperationException($"Variant '{request.SKU}' có giá trị option không hợp lệ.");
+                        throw new InvalidOperationException($"Variant '{request.Sku}' có giá trị option không hợp lệ.");
                 }
             }
             //CHECK DUPLICATE SKU
-            var duplicateSku = requests.Where(x => !string.IsNullOrWhiteSpace(x.SKU)).GroupBy(x => x.SKU.Trim(), StringComparer.OrdinalIgnoreCase)
+            var duplicateSku = requests.Where(x => !string.IsNullOrWhiteSpace(x.Sku)).GroupBy(x => x.Sku.Trim(), StringComparer.OrdinalIgnoreCase)
                 .FirstOrDefault(x => x.Count() > 1);
 
             if (duplicateSku != null)
@@ -1468,7 +1871,7 @@ namespace Shared.Services.Product
         private async Task<ProductVariant> CreateNewVariantAsync(ProductEntity product, ProductVariantRequest request, int displayOrder,
         CancellationToken cancellationToken = default)
         {
-            var sku = request.SKU?.Trim();
+            var sku = request.Sku?.Trim();
 
             if (string.IsNullOrWhiteSpace(sku))
                 throw new InvalidOperationException("SKU variant không được để trống.");
@@ -1484,6 +1887,7 @@ namespace Shared.Services.Product
                 existingVariant.IsDefault = false;
                 existingVariant.Name = BuildVariantName(request.Options);
                 existingVariant.Price = request.Price;
+                existingVariant.Weight = request.Weight;
                 existingVariant.DisplayOrder = displayOrder;
 
                 await UpdateVariantAttributesAsync(existingVariant, request.Options, cancellationToken);
@@ -1509,26 +1913,42 @@ namespace Shared.Services.Product
             await AddVariantAttributesAsync(variant, options, cancellationToken);
         }
 
-        private async Task UpdateExistingVariantAsync(ProductEntity product, ProductVariantRequest request, int displayOrder, CancellationToken cancellationToken = default)
+        private async Task UpdateExistingVariantAsync(
+    ProductEntity product,
+    ProductVariantRequest request,
+    int displayOrder,
+    CancellationToken cancellationToken = default)
         {
             if (!request.Id.HasValue)
                 throw new InvalidOperationException("Variant ID không hợp lệ.");
 
-            var variant = product.Variants.FirstOrDefault(x => x.Id == request.Id.Value);
+            var variant = product.Variants
+                .FirstOrDefault(x => x.Id == request.Id.Value);
 
             if (variant == null)
-                throw new InvalidOperationException($"Variant ID {request.Id.Value} không thuộc sản phẩm.");
+            {
+                throw new InvalidOperationException(
+                    $"Variant ID {request.Id.Value} không thuộc sản phẩm.");
+            }
 
             variant.Name = BuildVariantName(request.Options);
-            variant.Sku = request.SKU.Trim();
+            variant.Sku = request.Sku.Trim().ToUpperInvariant();
             variant.Price = request.Price;
+            variant.Weight = request.Weight;
+            variant.DisplayOrder = displayOrder;
 
-            // Real variant
             variant.IsDefault = false;
             variant.IsActive = true;
 
-            await UpdateVariantAttributesAsync(variant, request.Options, cancellationToken);
+            // Nếu entity có UpdatedAt
+            variant.UpdatedAt = CommonHelper.GetVietnamNow();
+
+            await UpdateVariantAttributesAsync(
+                variant,
+                request.Options,
+                cancellationToken);
         }
+
         private async Task UpdateVariantImagesAsync(ProductEntity product, List<ProductVariantImageRequest> requests, List<MediaFile> filesToDelete,
         CancellationToken cancellationToken)
         {
@@ -1565,6 +1985,7 @@ namespace Shared.Services.Product
                 await AddNewVariantImageAsync(product, request, cancellationToken);
             }
         }
+        
         private async Task<List<ProductVariantMedia>> GetExistingVariantImagesAsync(ProductEntity product, CancellationToken cancellationToken)
         {
             return await _dbContext.ProductVariantMedias.Include(x => x.MediaFile).Include(x => x.AttributeValue)
@@ -1680,7 +2101,7 @@ namespace Shared.Services.Product
         }
         private async Task<ServiceResult<int>> ValidateUpdateProductAsync(ProductEntity product, ProductRequest request, CancellationToken cancellationToken)
         {
-            var sku = request.SKU.Trim();
+            var sku = request.Sku.Trim();
 
             var skuExists = await _dbContext.Products.AnyAsync(x => x.Id != product.Id && x.Sku == sku, cancellationToken);
 
@@ -1786,23 +2207,38 @@ namespace Shared.Services.Product
             }
         }
 
-        public async Task<bool> ExistsBySKUProductAsync(string sku)
+        public async Task<bool> ExistsBySKUProductAsync(
+    string sku,
+    int? excludeProductId = null)
         {
-            try
-            {
-                await _dbContext.Products.AnyAsync(x => x.Sku == sku && !x.IsDeleted);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine(ex);
-                throw;
-            }
-            return await _dbContext.Products.AnyAsync(x => x.Sku == sku && !x.IsDeleted);
+            if (string.IsNullOrWhiteSpace(sku))
+                return false;
+
+            sku = sku.Trim();
+
+            return await _dbContext.Products
+                .AsNoTracking()
+                .AnyAsync(x =>
+                    x.Sku == sku &&
+                    !x.IsDeleted &&
+                    (!excludeProductId.HasValue || x.Id != excludeProductId.Value));
         }
-        
-        public async Task<bool> ExistsBySlugProductAsync(string slug)
+
+        public async Task<bool> ExistsBySlugProductAsync(
+            string slug,
+            int? excludeProductId = null)
         {
-            return await _dbContext.Products.AnyAsync(x => x.Slug == slug && !x.IsDeleted);
+            if (string.IsNullOrWhiteSpace(slug))
+                return false;
+
+            slug = slug.Trim();
+
+            return await _dbContext.Products
+                .AsNoTracking()
+                .AnyAsync(x =>
+                    x.Slug == slug &&
+                    !x.IsDeleted &&
+                    (!excludeProductId.HasValue || x.Id != excludeProductId.Value));
         }
         
         public async Task<string> GenerateUniqueSlugProductAsync(string name)
@@ -1821,50 +2257,75 @@ namespace Shared.Services.Product
             return slug;
         }
 
-        private async Task ValidateVariantSkusAsync(int productId, ICollection<ProductVariantRequest> requests, CancellationToken cancellationToken = default)
+        private async Task ValidateVariantSkusAsync(
+    int productId,
+    ICollection<ProductVariantRequest> requests,
+    CancellationToken cancellationToken = default)
         {
             if (requests == null || requests.Count == 0)
                 return;
 
+            // Chuẩn hóa SKU trước khi kiểm tra
             var items = requests
                 .Select(x => new
                 {
                     x.Id,
-                    Sku = x.SKU?.Trim()
-                }).ToList();
+                    Sku = x.Sku?.Trim()
+                })
+                .ToList();
 
-            // CHECK EMPTY
             if (items.Any(x => string.IsNullOrWhiteSpace(x.Sku)))
                 throw new InvalidOperationException("SKU variant không được để trống.");
 
-            // CHECK DUPLICATE INSIDE REQUEST
-            var duplicateSkus = items.GroupBy(x => x.Sku!, StringComparer.OrdinalIgnoreCase).Where(x => x.Count() > 1)
-                .Select(x => x.Key).ToList();
+            // Kiểm tra SKU trùng trong request
+            var duplicateSkus = items
+                .GroupBy(x => x.Sku!, StringComparer.OrdinalIgnoreCase)
+                .Where(x => x.Count() > 1)
+                .Select(x => x.Key)
+                .ToList();
 
             if (duplicateSkus.Count > 0)
-                throw new InvalidOperationException($"SKU variant bị trùng: {string.Join(", ", duplicateSkus)}.");
+            {
+                throw new InvalidOperationException(
+                    $"SKU variant bị trùng: {string.Join(", ", duplicateSkus)}.");
+            }
 
-            var requestSkus = items.Select(x => x.Sku!).ToList();
-
-            // LOAD EXISTING ACTIVE VARIANTS
+            // Load SKU của tất cả variant thuộc sản phẩm,
+            // bao gồm cả variant đã inactive.
             var existingVariants = await _dbContext.ProductVariants
-                .Where(x => x.ProductId == productId && x.IsActive && requestSkus.Contains(x.Sku))
+                .AsNoTracking()
+                .Where(x => x.ProductId == productId)
                 .Select(x => new
                 {
                     x.Id,
                     x.Sku
-                }).ToListAsync(cancellationToken);
+                })
+                .ToListAsync(cancellationToken);
 
-            // CHECK CONFLICT
+            var existingSkuMap = existingVariants
+                .Where(x => !string.IsNullOrWhiteSpace(x.Sku))
+                .ToDictionary(
+                    x => x.Id,
+                    x => x.Sku.Trim(),
+                    EqualityComparer<int>.Default);
+
             foreach (var item in items)
             {
-                var conflict = existingVariants.Any(x => x.Id != item.Id && string.Equals(x.Sku, item.Sku, StringComparison.OrdinalIgnoreCase));
+                var conflict = existingSkuMap.Any(x =>
+                    x.Key != item.Id &&
+                    string.Equals(
+                        x.Value,
+                        item.Sku,
+                        StringComparison.OrdinalIgnoreCase));
 
                 if (conflict)
-                    throw new InvalidOperationException($"SKU variant '{item.Sku}' đã tồn tại trong sản phẩm.");
+                {
+                    throw new InvalidOperationException(
+                        $"SKU variant '{item.Sku}' đã tồn tại trong sản phẩm.");
+                }
             }
         }
-        
+
         private static ProductVariant BuildVariant(ProductEntity product, ProductVariantRequest request, int displayOrder = 0)
         {
             return new ProductVariant
@@ -1873,9 +2334,11 @@ namespace Shared.Services.Product
 
                 Name = BuildVariantName(request.Options),
 
-                Sku = request.SKU.Trim(),
+                Sku = request.Sku.Trim(),
 
                 Price = request.Price,
+
+                Weight = request.Weight,
 
                 IsDefault = false,
 
@@ -1886,11 +2349,10 @@ namespace Shared.Services.Product
                 CreatedAt = DateTime.UtcNow,
 
                 VariantAttributes = [],
-
                 VariantMedias = []
             };
         }
-        
+
         private async Task AddVariantAttributesAsync(ProductVariant variant, Dictionary<string, string>? options, CancellationToken cancellationToken = default)
         {
             if (options == null || options.Count == 0)
@@ -2313,6 +2775,405 @@ namespace Shared.Services.Product
         }
         #endregion
 
+        #region Brand
+        public async Task<bool> ExistsBySlugBrandAsync(string slug, int excludeId)
+        {
+            slug = slug.Trim();
+
+            return await _dbContext.Brands
+                .AsNoTracking()
+                .AnyAsync(x =>
+                    x.Slug == slug &&
+                    !x.IsDeleted &&
+                    x.Id != excludeId);
+        }
+
+        public async Task<ServiceResult<int>> SaveBrandAsync(
+    EditBrandRequest request,
+    CancellationToken cancellationToken = default)
+        {
+            var name = request.Name.Trim();
+            var slug = request.Slug.Trim();
+
+            if (request.Id == 0)
+            {
+                var brand = new Brand
+                {
+                    Name = name,
+                    Slug = slug,
+                    Description = request.Description,
+                    LogoUrl = request.LogoUrl,
+                    SeoTitle = request.SeoTitle,
+                    SeoDescription = request.SeoDescription,
+                    SeoKeywords = request.SeoKeywords,
+                    NoIndex = request.NoIndex,
+                    IsActive = request.IsActive,
+                    IsDeleted = false,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                await _dbContext.Brands.AddAsync(brand, cancellationToken);
+                await _dbContext.SaveChangesAsync(cancellationToken);
+
+                return ServiceResult<int>.Success(brand.Id);
+            }
+
+            var existingBrand = await _dbContext.Brands
+                .FirstOrDefaultAsync(
+                    x => x.Id == request.Id && !x.IsDeleted,
+                    cancellationToken);
+
+            if (existingBrand == null)
+            {
+                return ServiceResult<int>.Fail(
+                    "Không tìm thấy thương hiệu.");
+            }
+
+            existingBrand.Name = name;
+            existingBrand.Slug = slug;
+            existingBrand.Description = request.Description;
+            existingBrand.LogoUrl = request.LogoUrl;
+            existingBrand.SeoTitle = request.SeoTitle;
+            existingBrand.SeoDescription = request.SeoDescription;
+            existingBrand.SeoKeywords = request.SeoKeywords;
+            existingBrand.NoIndex = request.NoIndex;
+            existingBrand.IsActive = request.IsActive;
+            existingBrand.UpdatedAt = DateTime.UtcNow;
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            return ServiceResult<int>.Success(existingBrand.Id);
+        }
+
+        public async Task<ServiceResult<int>> DeleteBrandAsync(
+    DeleteFormRequest request)
+        {
+            var brand = await _dbContext.Brands
+                .FirstOrDefaultAsync(x =>
+                    x.Id == request.Id &&
+                    !x.IsDeleted);
+
+            if (brand == null)
+            {
+                return ServiceResult<int>.Fail(
+                    "Không tìm thấy thương hiệu.");
+            }
+
+            brand.IsDeleted = true;
+            brand.UpdatedAt = DateTime.UtcNow;
+
+            await _dbContext.SaveChangesAsync();
+
+            return ServiceResult<int>.Success(brand.Id);
+        }
+
+        public async Task<Brand> GetBrandIdAsync(int id)
+        {
+            return await _dbContext.Brands
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x =>
+                    x.Id == id &&
+                    !x.IsDeleted)
+                ?? throw new KeyNotFoundException(
+                    "Không tìm thấy thương hiệu.");
+        }
+
+        public async Task<PagedResult<BrandListResult>> GetBrandListAsync(
+    DataTableRequest request)
+        {
+            var query = _dbContext.Brands
+                .AsNoTracking()
+                .Where(x => !x.IsDeleted);
+
+            var totalCount = await query.CountAsync();
+
+            if (!string.IsNullOrWhiteSpace(request.Search))
+            {
+                var search = request.Search.Trim();
+
+                query = query.Where(x =>
+                    x.Name.Contains(search) ||
+                    x.Slug.Contains(search));
+            }
+
+            var filteredCount = await query.CountAsync();
+
+            query = (request.SortColumn?.ToLower(), request.SortDirection?.ToLower()) switch
+            {
+                ("name", "desc") => query.OrderByDescending(x => x.Name),
+                ("name", _) => query.OrderBy(x => x.Name),
+
+                ("slug", "desc") => query.OrderByDescending(x => x.Slug),
+                ("slug", _) => query.OrderBy(x => x.Slug),
+
+                ("isactive", "desc") => query.OrderByDescending(x => x.IsActive),
+                ("isactive", _) => query.OrderBy(x => x.IsActive),
+
+                ("productcount", "desc") => query.OrderByDescending(
+                    x => x.Products.Count(p => !p.IsDeleted)),
+                ("productcount", _) => query.OrderBy(
+                    x => x.Products.Count(p => !p.IsDeleted)),
+
+                ("id", "desc") => query.OrderByDescending(x => x.Id),
+                _ => query.OrderByDescending(x => x.Id)
+            };
+
+            var pageSize = request.Length > 0 ? request.Length : 10;
+            var page = request.Start / pageSize + 1;
+
+            var items = await query
+                .Skip(request.Start)
+                .Take(pageSize)
+                .Select(x => new BrandListResult
+                {
+                    Id = x.Id,
+                    Name = x.Name,
+                    Slug = x.Slug,
+                    IsActive = x.IsActive,
+                    ProductCount = x.Products.Count(p => !p.IsDeleted)
+                })
+                .ToListAsync();
+
+            return new PagedResult<BrandListResult>
+            {
+                Items = items,
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = totalCount,
+                FilteredCount = filteredCount
+            };
+        }
+
+        public async Task<string> GenerateUniqueSlugBrandAsync(string name)
+        {
+            var baseSlug = SlugHelper.Generate(name);
+            var slug = baseSlug;
+            var count = 1;
+
+            while (await _dbContext.Brands.AnyAsync(x =>
+                x.Slug == slug &&
+                !x.IsDeleted))
+            {
+                slug = $"{baseSlug}-{count++}";
+            }
+
+            return slug;
+        }
+
+
+        #endregion
+
+        #region Collection
+        public async Task<bool> ExistsBySlugCollectionAsync(
+    string slug,
+    int excludeId)
+        {
+            slug = slug.Trim();
+
+            return await _dbContext.Collections
+                .AsNoTracking()
+                .AnyAsync(x =>
+                    x.Slug == slug &&
+                    !x.IsDeleted &&
+                    x.Id != excludeId);
+        }
+
+        public async Task<ServiceResult<int>> SaveCollectionAsync(
+    EditCollectionRequest request,
+    CancellationToken cancellationToken = default)
+        {
+            var name = request.Name.Trim();
+            var slug = request.Slug.Trim();
+
+            if (request.Id == 0)
+            {
+                var collection = new Collection
+                {
+                    Name = name,
+                    Slug = slug,
+                    Description = request.Description,
+                    ImageUrl = request.ImageUrl,
+                    SeoTitle = request.SeoTitle,
+                    SeoDescription = request.SeoDescription,
+                    SeoKeywords = request.SeoKeywords,
+                    NoIndex = request.NoIndex,
+                    IsActive = request.IsActive,
+                    IsDeleted = false,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                await _dbContext.Collections.AddAsync(
+                    collection,
+                    cancellationToken);
+
+                await _dbContext.SaveChangesAsync(cancellationToken);
+
+                return ServiceResult<int>.Success(collection.Id);
+            }
+
+            var existingCollection = await _dbContext.Collections
+                .FirstOrDefaultAsync(
+                    x => x.Id == request.Id && !x.IsDeleted,
+                    cancellationToken);
+
+            if (existingCollection == null)
+            {
+                return ServiceResult<int>.Fail(
+                    "Không tìm thấy bộ sưu tập.");
+            }
+
+            existingCollection.Name = name;
+            existingCollection.Slug = slug;
+            existingCollection.Description = request.Description;
+            existingCollection.ImageUrl = request.ImageUrl;
+            existingCollection.SeoTitle = request.SeoTitle;
+            existingCollection.SeoDescription = request.SeoDescription;
+            existingCollection.SeoKeywords = request.SeoKeywords;
+            existingCollection.NoIndex = request.NoIndex;
+            existingCollection.IsActive = request.IsActive;
+            existingCollection.UpdatedAt = DateTime.UtcNow;
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            return ServiceResult<int>.Success(existingCollection.Id);
+        }
+        public async Task<ServiceResult<int>> DeleteCollectionAsync(
+    DeleteFormRequest request)
+        {
+            var collection = await _dbContext.Collections
+                .FirstOrDefaultAsync(x =>
+                    x.Id == request.Id &&
+                    !x.IsDeleted);
+
+            if (collection == null)
+            {
+                return ServiceResult<int>.Fail(
+                    "Không tìm thấy bộ sưu tập.");
+            }
+
+            collection.IsDeleted = true;
+            collection.UpdatedAt = DateTime.UtcNow;
+
+            await _dbContext.SaveChangesAsync();
+
+            return ServiceResult<int>.Success(collection.Id);
+        }
+
+        public async Task<Collection> GetCollectionIdAsync(int id)
+        {
+            var collection = await _dbContext.Collections
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x =>
+                    x.Id == id &&
+                    !x.IsDeleted);
+
+            return collection ?? throw new KeyNotFoundException(
+                "Không tìm thấy bộ sưu tập.");
+        }
+
+        public async Task<PagedResult<CollectionListResult>> GetCollectionListAsync(
+    DataTableRequest request)
+        {
+            var query = _dbContext.Collections
+                .AsNoTracking()
+                .Where(x => !x.IsDeleted);
+
+            var totalCount = await query.CountAsync();
+
+            if (!string.IsNullOrWhiteSpace(request.Search))
+            {
+                var search = request.Search.Trim();
+
+                query = query.Where(x =>
+                    x.Name.Contains(search) ||
+                    x.Slug.Contains(search));
+            }
+
+            var filteredCount = await query.CountAsync();
+
+            query = (
+                request.SortColumn?.ToLower(),
+                request.SortDirection?.ToLower()
+            ) switch
+            {
+                ("name", "desc") =>
+                    query.OrderByDescending(x => x.Name),
+
+                ("name", _) =>
+                    query.OrderBy(x => x.Name),
+
+                ("slug", "desc") =>
+                    query.OrderByDescending(x => x.Slug),
+
+                ("slug", _) =>
+                    query.OrderBy(x => x.Slug),
+
+                ("isactive", "desc") =>
+                    query.OrderByDescending(x => x.IsActive),
+
+                ("isactive", _) =>
+                    query.OrderBy(x => x.IsActive),
+
+                ("productcount", "desc") =>
+                    query.OrderByDescending(x =>
+                        x.ProductCollections.Count(pc => !pc.Product.IsDeleted)),
+
+                ("productcount", _) =>
+                    query.OrderBy(x =>
+                        x.ProductCollections.Count(pc => !pc.Product.IsDeleted)),
+
+                ("id", "desc") =>
+                    query.OrderByDescending(x => x.Id),
+
+                _ => query.OrderByDescending(x => x.Id)
+            };
+
+            var pageSize = request.Length > 0 ? request.Length : 10;
+            var start = Math.Max(request.Start, 0);
+            var page = start / pageSize + 1;
+
+            var items = await query
+                .Skip(start)
+                .Take(pageSize)
+                .Select(x => new CollectionListResult
+                {
+                    Id = x.Id,
+                    Name = x.Name,
+                    Slug = x.Slug,
+                    IsActive = x.IsActive,
+                    ProductCount = x.ProductCollections.Count(pc =>
+                        !pc.Product.IsDeleted)
+                })
+                .ToListAsync();
+
+            return new PagedResult<CollectionListResult>
+            {
+                Items = items,
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = totalCount,
+                FilteredCount = filteredCount
+            };
+        }
+
+        public async Task<string> GenerateUniqueSlugCollectionAsync(string name)
+        {
+            var baseSlug = SlugHelper.Generate(name);
+            var slug = baseSlug;
+            var count = 1;
+
+            while (await _dbContext.Collections.AnyAsync(x =>
+                x.Slug == slug &&
+                !x.IsDeleted))
+            {
+                slug = $"{baseSlug}-{count++}";
+            }
+
+            return slug;
+        }
+
+
+        #endregion
 
         #region HOMEPage 
         public async Task<List<FeaturedProductResult>> GetProductsDemoAsync(

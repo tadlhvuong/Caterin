@@ -1,0 +1,304 @@
+﻿@using Website.Areas.Admin.Models.Product
+@model CollectionViewModel
+
+@{
+    ViewData["Title"] = "Collection Management";
+}
+
+
+@section Styles {
+    <link rel="stylesheet" href="~/admin/assets/vendor/css/quill.snow.css" />
+}
+
+<div class="container-xxl flex-grow-1 container-p-y">
+
+    <!-- Header -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4">
+        <div>
+            <h4 class="mb-1">Collections</h4>
+            <p class="mb-0">Manage product collections.</p>
+        </div>
+
+        <div class="d-flex gap-3 mt-3 mt-md-0">
+            <button type="button"
+                    class="btn btn-primary"
+                    data-bs-toggle="offcanvas"
+                    data-bs-target="#offcanvasEcommerceCollectionList"
+                    onclick="prepareCreateCollection()">
+                <i class="ti ti-plus me-1"></i>
+                Add Collection
+            </button>
+        </div>
+    </div>
+
+    <!-- Collection Table -->
+    <div class="card">
+        <div class="card-datatable table-responsive">
+            <table class="datatables-collection-list table border-top">
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th>Collection</th>
+                        <th>Slug</th>
+                        <th>Status</th>
+                        <th>Products</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- Create / Edit Collection -->
+<div class="offcanvas offcanvas-end"
+     tabindex="-1"
+     id="offcanvasEcommerceCollectionList"
+     aria-labelledby="collectionOffcanvasTitle">
+
+    <div class="offcanvas-header py-4">
+        <h5 class="offcanvas-title" id="collectionOffcanvasTitle">
+            Add Collection
+        </h5>
+
+        <button type="button"
+                class="btn-close"
+                data-bs-dismiss="offcanvas"
+                aria-label="Close">
+        </button>
+    </div>
+
+    <div class="offcanvas-body border-top">
+
+        <form class="pt-0"
+              id="form-create-collection"
+              method="post">
+
+            @Html.AntiForgeryToken()
+
+            <input type="hidden" id="Id" name="Id" value="0" />
+
+            <!-- Name -->
+            <div class="mb-3">
+                <label class="form-label" for="Name">
+                    Collection Name <span class="text-danger">*</span>
+                </label>
+
+                <input type="text"
+                       class="form-control"
+                       id="Name"
+                       name="Name"
+                       maxlength="100"
+                       placeholder="Enter collection name" />
+
+                <span class="text-danger field-validation-valid"
+                      data-valmsg-for="Name"
+                      data-valmsg-replace="true">
+                </span>
+            </div>
+
+            <!-- Slug -->
+            <div class="mb-3">
+                <label class="form-label" for="Slug">
+                    Slug <span class="text-danger">*</span>
+                </label>
+
+                <div class="input-group">
+                    <input type="text"
+                           class="form-control"
+                           id="Slug"
+                           name="Slug"
+                           maxlength="100"
+                           placeholder="collection-slug" />
+
+                    <button type="button"
+                            class="btn btn-outline-primary"
+                            id="btn-generate-slug">
+                        Generate
+                    </button>
+                </div>
+
+                <span class="text-danger field-validation-valid"
+                      data-valmsg-for="Slug"
+                      data-valmsg-replace="true">
+                </span>
+            </div>
+
+            <!-- Image -->
+            <div class="mb-3">
+                <label class="form-label" for="ImageUrl">
+                    Collection Image URL
+                </label>
+
+                <input type="text"
+                       class="form-control"
+                       id="ImageUrl"
+                       name="ImageUrl"
+                       maxlength="500"
+                       placeholder="Enter image URL" />
+
+                <div class="form-text">
+                    Select or paste the image URL from Media Manager.
+                </div>
+
+                <div class="mt-2"
+                     id="collection-image-preview-container"
+                     style="display:none;">
+
+                    <img id="collection-image-preview"
+                         src=""
+                         alt="Collection image preview"
+                         class="rounded border"
+                         style="width:120px;height:120px;object-fit:cover;" />
+                </div>
+            </div>
+
+            <!-- Description -->
+            <div class="mb-3">
+                <label class="form-label">Description</label>
+                <div class="form-control p-0 py-1">
+                    <div class="comment-editor border-0" id="Description"></div>
+                    <div class="comment-toolbar border-0 rounded">
+                        <div class="d-flex justify-content-end">
+                            <span class="ql-formats me-0">
+                                <button class="ql-bold"></button>
+                                <button class="ql-italic"></button>
+                                <button class="ql-underline"></button>
+                                <button class="ql-list" value="ordered"></button>
+                                <button class="ql-list" value="bullet"></button>
+                                <button class="ql-link"></button>
+                                <button class="ql-image"></button>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SEO Toggle -->
+            <div class="mb-3">
+                <div class="form-check form-switch">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="toggleSeoSettings" />
+
+                    <label class="form-check-label"
+                           for="toggleSeoSettings">
+                        SEO Settings
+                    </label>
+                </div>
+            </div>
+
+            <!-- SEO Fields -->
+            <div id="seoSettingsContainer"
+                 class="border rounded p-3 mb-4"
+                 style="display:none;">
+
+                <h6 class="mb-3">Search Engine Optimization</h6>
+
+                <div class="mb-3">
+                    <label class="form-label" for="SeoTitle">
+                        SEO Title
+                    </label>
+
+                    <input type="text"
+                           class="form-control"
+                           id="SeoTitle"
+                           name="SeoTitle"
+                           maxlength="180"
+                           placeholder="Enter SEO title" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="SeoDescription">
+                        SEO Description
+                    </label>
+
+                    <textarea class="form-control"
+                              id="SeoDescription"
+                              name="SeoDescription"
+                              maxlength="320"
+                              rows="3"
+                              placeholder="Enter SEO description"></textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="SeoKeywords">
+                        SEO Keywords
+                    </label>
+
+                    <textarea class="form-control"
+                              id="SeoKeywords"
+                              name="SeoKeywords"
+                              maxlength="500"
+                              rows="2"
+                              placeholder="Enter SEO keywords"></textarea>
+                </div>
+
+                <div class="form-check form-switch">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="NoIndex"
+                           name="NoIndex"
+                           value="true" />
+
+                    <input type="hidden"
+                           name="NoIndex"
+                           value="false" />
+
+                    <label class="form-check-label" for="NoIndex">
+                        No Index
+                    </label>
+
+                    <div class="form-text">
+                        Prevent search engines from indexing this collection page.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Status -->
+            <div class="mb-4">
+                <label class="form-label" for="IsActive">
+                    Status
+                </label>
+
+                <select class="form-select" id="IsActive" name="IsActive">
+                    @foreach (var status in Model.Statuses)
+                    {
+                        <option value="@status.Value"
+                                selected="@(status.Value == "true" ? "selected" : null)">
+                            @status.Text
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <!-- Actions -->
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit"
+                        class="btn btn-primary"
+                        id="btn-submit-collection">
+                    Save
+                </button>
+
+                <button type="button"
+                        class="btn btn-label-secondary"
+                        id="btn-reset-collection">
+                    Reset
+                </button>
+
+                <button type="button"
+                        class="btn btn-label-danger"
+                        data-bs-dismiss="offcanvas">
+                    Cancel
+                </button>
+            </div>
+
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/admin/assets/vendor/js/quill.js"></script>
+    <script src="~/admin/assets/js/product//hk.collection-list.js" asp-append-version="true"></script>
+}

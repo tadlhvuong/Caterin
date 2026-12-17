@@ -111,6 +111,17 @@
                         <div data-i18n="Attribute List">Attribute List</div>
                     </a>
                 </li>
+                <li class="menu-item @(Html.IsActive("Product", "Brand", "Admin") ? "active" : "")">
+                    <a asp-controller="Product" asp-action="Brand" class="menu-link">
+                        <div data-i18n="Brand List">Brand List</div>
+                    </a>
+                </li>
+
+                <li class="menu-item @(Html.IsActive("Product", "Collection", "Admin") ? "active" : "")">
+                    <a asp-controller="Product" asp-action="Collection" class="menu-link">
+                        <div data-i18n="Collection List">Collection List</div>
+                    </a>
+                </li>
             </ul>
         </li>
         <li class="menu-item @(Html.IsActive("Customer", "", "Admin") ? "active open" : "")">

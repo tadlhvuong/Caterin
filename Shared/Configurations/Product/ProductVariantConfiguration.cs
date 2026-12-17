@@ -28,6 +28,7 @@ namespace Shared.Configurations.Product
             builder.Property(x => x.Price).IsRequired().HasPrecision(18, 2);
 
             builder.Property(x => x.CompareAtPrice).HasPrecision(18, 2);
+            builder.Property(x => x.Weight).HasPrecision(18, 2);
 
             builder.HasMany(x => x.InventoryStocks).WithOne(x => x.ProductVariant)
                 .HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);

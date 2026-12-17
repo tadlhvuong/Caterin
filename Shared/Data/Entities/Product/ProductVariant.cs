@@ -34,6 +34,9 @@ namespace Shared.Data.Entities.Product
         [Range(0, double.MaxValue)]
         public decimal? CompareAtPrice { get; set; }
 
+        [Range(0.001, double.MaxValue)]
+        public decimal Weight { get; set; }
+
         public bool IsDefault { get; set; }
 
         public bool IsActive { get; set; }

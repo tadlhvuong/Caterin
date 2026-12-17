@@ -8,10 +8,13 @@ using Shared.Interfaces.Core;
 using Shared.Interfaces.Log;
 using Shared.Requests;
 using Shared.Requests.Product;
+using Shared.Requests.Product.Brand;
 using Shared.Requests.Product.Category;
+using Shared.Requests.Product.Collection;
 using Shared.Responses.Datatables;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
+using System.Threading;
 using Website.Areas.Admin.Models.Product;
 using AttributeEntity = Shared.Data.Entities.Product.Attribute;
 
@@ -49,9 +52,9 @@ namespace Website.Areas.Admin.Controllers
 
         [HttpPost("get-products")]
         [PermissionAction(ActionType.View)]
-        public async Task<IActionResult> GetProducts([FromBody] ProductDataTableRequest request)
+        public async Task<IActionResult> GetProducts([FromBody] ProductDataTableRequest request, CancellationToken cancellationToken)
         {
-            var result = await _productService.GetProductsAsync(request);
+            var result = await _productService.GetProductsAsync(request, cancellationToken);
 
             return Json(new
             {
@@ -96,64 +99,48 @@ namespace Website.Areas.Admin.Controllers
         [PermissionAction(ActionType.Create)]
         public ActionResult Create()
         {
-            return View();
+            return View(new ProductRequest());
         }
         [HttpPost("create")]
         [PermissionAction(ActionType.Create)]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create([FromForm] ProductRequest request, CancellationToken cancellationToken)
+        public async Task<IActionResult> Create(
+    [FromForm] ProductRequest request,
+    CancellationToken cancellationToken)
         {
             if (!ModelState.IsValid)
                 return ValidationProblem(ModelState);
 
-            var existsSKU = await _productService.ExistsBySKUProductAsync(request.SKU);
-            if (existsSKU)
-            {
-                ModelState.AddModelError(nameof(request.SKU), $"{request.SKU} đã tồn tại.");
-                return ValidationProblem(ModelState);
-            }
-
-            var existsSlug = await _productService.ExistsBySlugProductAsync(request.Slug);
-            if (existsSlug)
-            {
-                ModelState.AddModelError(nameof(request.Slug), $"{request.Slug} đã tồn tại.");
-                return ValidationProblem(ModelState);
-            }
-            var result = await _productService.CreateAsync(request, cancellationToken);
+            var result = await _productService.CreateAsync(
+                request, cancellationToken);
 
             if (!result.Succeeded)
             {
                 foreach (var error in result.Errors)
                 {
-
-                    ModelState.AddModelError(error.Field ?? string.Empty, error.Message);
+                    ModelState.AddModelError(
+                        error.Field ?? string.Empty,
+                        error.Message);
                 }
+
                 return ValidationProblem(ModelState);
             }
 
-            if (request.Action == "Draft")
-            {
-                TempData["Success"] = "Đã lưu sản phẩm vào bản nháp.";
-            }
-            else
-            {
-                TempData["Success"] = "Sản phẩm đã được đăng.";
-            }
+            var message = request.Action == "Draft"
+                ? "Đã lưu sản phẩm vào bản nháp."
+                : "Sản phẩm đã được đăng.";
 
-            //return Json(new
-            //{
-            //    success = true,
-            //    message = model.Id == 0 ? "Category created successfully." : "Category updated successfully.",
-            //    id = result.Data
-            //});
             return Json(new
             {
                 success = true,
-                message = TempData["Success"],
-                redirectUrl = Url.Action(nameof(Index), "Product", new { area = "Admin" })
+                message,
+                redirectUrl = Url.Action(
+                    nameof(Index),
+                    "Product",
+                    new { area = "Admin" })
             });
         }
-        
+
         [HttpGet("get-create-product-categories")]
         [PermissionAction(ActionType.View)]
         public async Task<IActionResult> GetCreateProductCategories(CancellationToken cancellationToken)
@@ -167,6 +154,32 @@ namespace Website.Areas.Admin.Controllers
             });
         }
 
+        [HttpGet("get-create-product-brands")]
+        [PermissionAction(ActionType.View)]
+        public async Task<IActionResult> GetCreateProductBrands(
+            CancellationToken cancellationToken)
+        {
+            var brands = await _productService.GetCreateProductBrandsAsync(cancellationToken);
+
+            return Json(new
+            {
+                success = true,
+                data = brands
+            });
+        }
+        [HttpGet("get-create-product-collections")]
+        [PermissionAction(ActionType.View)]
+        public async Task<IActionResult> GetCreateProductCollections(
+    CancellationToken cancellationToken)
+        {
+            var collections = await _productService.GetCreateProductCollectionsAsync(cancellationToken);
+
+            return Json(new
+            {
+                success = true,
+                data = collections
+            });
+        }
         [HttpGet("get-create-attributes")]
         [PermissionAction(ActionType.View)]
         public async Task<IActionResult> GetCreateAttributes(CancellationToken cancellationToken)
@@ -217,38 +230,43 @@ namespace Website.Areas.Admin.Controllers
         [HttpPost("edit")]
         [ValidateAntiForgeryToken]
         [PermissionAction(ActionType.Edit)]
-        public async Task<IActionResult> Update([FromForm] ProductRequest request, CancellationToken cancellationToken)
+        public async Task<IActionResult> Update(
+      [FromForm] ProductRequest request,
+      CancellationToken cancellationToken)
         {
             if (!ModelState.IsValid)
                 return ValidationProblem(ModelState);
 
-            // UPDATE PRODUCT
-            var result = await _productService.UpdateAsync(request, cancellationToken);
+            var result = await _productService.UpdateAsync(
+                request, cancellationToken);
 
             if (!result.Succeeded)
             {
                 foreach (var error in result.Errors)
                 {
-
                     ModelState.AddModelError(
                         error.Field ?? string.Empty,
                         error.Message);
                 }
+
                 return ValidationProblem(ModelState);
             }
-            if (request.Action == "Draft")
+
+            var message = request.Action?.ToLowerInvariant() switch
             {
-                TempData["Success"] = "Đã lưu sản phẩm vào bản nháp.";
-            }
-            else
-            {
-                TempData["Success"] = "Sản phẩm đã được đăng.";
-            }
+                "draft" => "Đã lưu sản phẩm vào bản nháp.",
+                "publish" => "Sản phẩm đã được đăng.",
+                _ => result.Message ?? "Cập nhật sản phẩm thành công."
+            };
+
             return Json(new
             {
                 success = true,
-                message = result.Message ?? "Cập nhật sản phẩm thành công.",
-                redirectUrl = Url.Action(nameof(Index), "Product", new { area = "Admin" })
+                message,
+                redirectUrl = Url.Action(
+                    nameof(Index),
+                    "Product",
+                    new { area = "Admin" })
             });
         }
 
@@ -603,5 +621,394 @@ namespace Website.Areas.Admin.Controllers
             });
         }
         #endregion Attribute
+
+
+        #region Brand
+
+        [HttpGet("brand")]
+        [PermissionAction(ActionType.View)]
+        public async Task<IActionResult> Brand()
+        {
+            var model = new BrandViewModel
+            {
+                Statuses =
+                [
+                    new SelectListItem
+            {
+                Value = "true",
+                Text = "Active"
+            },
+            new SelectListItem
+            {
+                Value = "false",
+                Text = "Inactive"
+            }
+                ],
+                EditBrand = new EditBrandRequest()
+            };
+
+            ViewData["Statuses"] = new List<SelectListItem>
+    {
+        new SelectListItem
+        {
+            Value = "true",
+            Text = "Active"
+        },
+        new SelectListItem
+        {
+            Value = "false",
+            Text = "Inactive"
+        }
+    };
+
+            return View(model);
+        }
+
+        [HttpPost("edit-brand")]
+        [ValidateAntiForgeryToken]
+        [PermissionAction(ActionType.Edit)]
+        public async Task<IActionResult> EditBrand(
+            EditBrandRequest model,
+            CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid)
+                return ValidationProblem(ModelState);
+
+            var existsSlug = await _productService.ExistsBySlugBrandAsync(
+                model.Slug,
+                model.Id);
+
+            if (existsSlug)
+            {
+                ModelState.AddModelError(
+                    nameof(model.Slug),
+                    $"{model.Slug} đã tồn tại.");
+
+                return ValidationProblem(ModelState);
+            }
+
+            var result = await _productService.SaveBrandAsync(
+                model,
+                cancellationToken);
+
+            if (!result.Succeeded)
+            {
+                foreach (var error in result.Errors)
+                {
+                    ModelState.AddModelError(
+                        error.Field ?? string.Empty,
+                        error.Message);
+                }
+
+                return ValidationProblem(ModelState);
+            }
+
+            return Json(new
+            {
+                success = true,
+                message = model.Id == 0
+                    ? "Thêm thành công"
+                    : "Cập nhật thành công",
+                id = result.Data
+            });
+        }
+
+        [HttpPost("delete-brand")]
+        [PermissionAction(ActionType.Delete)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteBrand(
+            [FromBody] DeleteFormRequest request)
+        {
+            if (request.Id <= 0)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Thương hiệu không hợp lệ."
+                });
+            }
+
+            var result = await _productService.DeleteBrandAsync(request);
+
+            if (!result.Succeeded)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = result.Errors.FirstOrDefault()?.Message
+                        ?? "Không thể xóa thương hiệu."
+                });
+            }
+
+            var name = _dbContext.Brands
+                .FirstOrDefault(x => x.Id == result.Data)?.Name;
+
+            return Ok(new
+            {
+                success = true,
+                message = name + " đã được xóa thành công.",
+                data = result.Data
+            });
+        }
+
+        [HttpGet("get-brand/{id:int}")]
+        [PermissionAction(ActionType.View)]
+        public async Task<IActionResult> GetBrand(int id)
+        {
+            var brand = await _productService.GetBrandIdAsync(id);
+
+            return Ok(new
+            {
+                success = true,
+                data = new
+                {
+                    id = brand.Id,
+                    name = brand.Name,
+                    slug = brand.Slug,
+                    description = brand.Description,
+                    logoUrl = brand.LogoUrl,
+                    seoTitle = brand.SeoTitle,
+                    seoDescription = brand.SeoDescription,
+                    seoKeyword = brand.SeoKeywords,
+                    noIndex = brand.NoIndex,
+                    isActive = brand.IsActive
+                }
+            });
+        }
+
+        [HttpPost("get-brands")]
+        [ValidateAntiForgeryToken]
+        [PermissionAction(ActionType.View)]
+        public async Task<IActionResult> GetBrandList(
+            [FromBody] DataTableRequest request)
+        {
+            var result = await _productService.GetBrandListAsync(request);
+
+            return Json(new
+            {
+                draw = request.Draw,
+                recordsTotal = result.TotalCount,
+                recordsFiltered = result.FilteredCount,
+                data = result.Items
+            });
+        }
+
+        [HttpGet("generate-slug-brand")]
+        [PermissionAction(ActionType.View)]
+        public async Task<IActionResult> GenerateSlugBrand(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Brand name is required."
+                });
+            }
+
+            var slug = await _productService.GenerateUniqueSlugBrandAsync(name);
+
+            return Json(new
+            {
+                success = true,
+                slug
+            });
+        }
+
+        #endregion Brand
+
+        #region Collection
+
+        [HttpGet("collection")]
+        [PermissionAction(ActionType.View)]
+        public async Task<IActionResult> ProductCollection()
+        {
+            var model = new CollectionViewModel
+            {
+                Statuses =
+                [
+                    new SelectListItem
+            {
+                Value = "true",
+                Text = "Active"
+            },
+            new SelectListItem
+            {
+                Value = "false",
+                Text = "Inactive"
+            }
+                ],
+                EditCollection = new EditCollectionRequest()
+            };
+
+            ViewData["Statuses"] = new List<SelectListItem>
+    {
+        new SelectListItem
+        {
+            Value = "true",
+            Text = "Active"
+        },
+        new SelectListItem
+        {
+            Value = "false",
+            Text = "Inactive"
+        }
+    };
+
+            return View(model);
+        }
+
+        [HttpPost("edit-collection")]
+        [ValidateAntiForgeryToken]
+        [PermissionAction(ActionType.Edit)]
+        public async Task<IActionResult> EditCollection(
+            EditCollectionRequest model,
+            CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid)
+                return ValidationProblem(ModelState);
+
+            var existsSlug = await _productService.ExistsBySlugCollectionAsync(
+                model.Slug,
+                model.Id);
+
+            if (existsSlug)
+            {
+                ModelState.AddModelError(
+                    nameof(model.Slug),
+                    $"{model.Slug} đã tồn tại.");
+
+                return ValidationProblem(ModelState);
+            }
+
+            var result = await _productService.SaveCollectionAsync(
+                model,
+                cancellationToken);
+
+            if (!result.Succeeded)
+            {
+                foreach (var error in result.Errors)
+                {
+                    ModelState.AddModelError(
+                        error.Field ?? string.Empty,
+                        error.Message);
+                }
+
+                return ValidationProblem(ModelState);
+            }
+
+            return Json(new
+            {
+                success = true,
+                message = model.Id == 0
+                    ? "Thêm thành công"
+                    : "Cập nhật thành công",
+                id = result.Data
+            });
+        }
+
+        [HttpPost("delete-collection")]
+        [PermissionAction(ActionType.Delete)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteCollection(
+            [FromBody] DeleteFormRequest request)
+        {
+            if (request.Id <= 0)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Bộ sưu tập không hợp lệ."
+                });
+            }
+
+            var result = await _productService.DeleteCollectionAsync(request);
+
+            if (!result.Succeeded)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = result.Errors.FirstOrDefault()?.Message
+                        ?? "Không thể xóa bộ sưu tập."
+                });
+            }
+
+            var name = _dbContext.Collections
+                .FirstOrDefault(x => x.Id == result.Data)?.Name;
+
+            return Ok(new
+            {
+                success = true,
+                message = name + " đã được xóa thành công.",
+                data = result.Data
+            });
+        }
+
+        [HttpGet("get-collection/{id:int}")]
+        [PermissionAction(ActionType.View)]
+        public async Task<IActionResult> GetCollection(int id)
+        {
+            var collection = await _productService.GetCollectionIdAsync(id);
+
+            return Ok(new
+            {
+                success = true,
+                data = new
+                {
+                    id = collection.Id,
+                    name = collection.Name,
+                    slug = collection.Slug,
+                    description = collection.Description,
+                    imageUrl = collection.ImageUrl,
+                    seoTitle = collection.SeoTitle,
+                    seoDescription = collection.SeoDescription,
+                    seoKeyword = collection.SeoKeywords,
+                    noIndex = collection.NoIndex,
+                    isActive = collection.IsActive
+                }
+            });
+        }
+
+        [HttpPost("get-collections")]
+        [ValidateAntiForgeryToken]
+        [PermissionAction(ActionType.View)]
+        public async Task<IActionResult> GetCollectionList(
+            [FromBody] DataTableRequest request)
+        {
+            var result = await _productService.GetCollectionListAsync(request);
+
+            return Json(new
+            {
+                draw = request.Draw,
+                recordsTotal = result.TotalCount,
+                recordsFiltered = result.FilteredCount,
+                data = result.Items
+            });
+        }
+
+        [HttpGet("generate-slug-collection")]
+        [PermissionAction(ActionType.View)]
+        public async Task<IActionResult> GenerateSlugCollection(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Collection name is required."
+                });
+            }
+
+            var slug = await _productService.GenerateUniqueSlugCollectionAsync(name);
+
+            return Json(new
+            {
+                success = true,
+                slug
+            });
+        }
+
+        #endregion Collection
     }
 }

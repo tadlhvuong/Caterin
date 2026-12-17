@@ -22,8 +22,6 @@ $(function () {
         },
     };
 
-
-
     const commentEditor = document.querySelector('.comment-editor');
     let commentQuill = null;
     if (commentEditor) {
@@ -335,7 +333,7 @@ $(function () {
     function prepareCreateCategory() {
         resetCategoryForm();
 
-        $('#offcanvasEcommerceCategoryListLabel')
+        $('#offcanvasTitle')
             .text('Add Category');
 
         $('.data-submit')

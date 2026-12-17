@@ -98,7 +98,7 @@ namespace Shared.Services.Wishlist
         }
 
         public async Task<WishlistResult> GetAsync(
-    CancellationToken cancellationToken = default)
+     CancellationToken cancellationToken = default)
         {
             var userId = GetCurrentUserId();
 
@@ -115,17 +115,29 @@ namespace Shared.Services.Wishlist
                         ProductId = x.ProductId,
                         Name = x.Product.Name,
                         Slug = x.Product.Slug,
-                        Price = x.Product.Price,
+
+                        Price = x.Product.Variants
+                            .Where(v => v.IsActive && !v.IsDefault)
+                            .Select(v => (decimal?)v.Price)
+                            .Min()
+                            ?? x.Product.Variants
+                                .Where(v => v.IsDefault)
+                                .Select(v => (decimal?)v.Price)
+                                .FirstOrDefault()
+                            ?? 0,
+
                         Status = x.Product.Status,
                         CreatedAt = x.CreatedAt,
 
                         Image = x.Product.ProductMedias
                             .OrderByDescending(m => m.IsPrimary)
-                            .ThenBy(m => m.DisplayOrder).ThenBy(m => m.Id)
+                            .ThenBy(m => m.DisplayOrder)
+                            .ThenBy(m => m.Id)
                             .Select(m => m.MediaFile.StoragePath)
                             .FirstOrDefault()
                     })
                     .ToListAsync(cancellationToken);
+
                 foreach (var item in items)
                 {
                     if (!string.IsNullOrWhiteSpace(item.Image) &&
@@ -136,6 +148,7 @@ namespace Shared.Services.Wishlist
                         item.Image = "/uploads/" + item.Image.TrimStart('/');
                     }
                 }
+
                 return new WishlistResult
                 {
                     TotalItems = items.Count,
@@ -144,11 +157,7 @@ namespace Shared.Services.Wishlist
             }
             catch (Exception ex)
             {
-                LogWishlistException(
-                    ex,
-                    "Get",
-                    userId);
-
+                LogWishlistException(ex, "Get", userId);
                 throw;
             }
         }

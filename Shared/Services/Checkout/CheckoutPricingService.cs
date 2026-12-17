@@ -581,68 +581,56 @@ namespace Shared.Services.Checkout
 
             return ServiceResult<CheckoutPricingResponse>.Success(response);
         }
+
         private async Task<ServiceResult<Dictionary<int, int>>> GetVariantWeightsAsync(
-    List<int> variantIds,
-    CancellationToken cancellationToken = default)
+     List<int> variantIds,
+     CancellationToken cancellationToken = default)
         {
             if (variantIds == null || variantIds.Count == 0)
             {
                 return ServiceResult<Dictionary<int, int>>.Fail(
                     "Không tìm thấy sản phẩm cần tính khối lượng.");
             }
-            var variantNames = await _context.ProductVariants
-    .AsNoTracking()
-    .Where(x => variantIds.Contains(x.Id))
-    .Select(x => new
-    {
-        x.Id,
-        ProductName = x.Product.Name
-    })
-    .ToDictionaryAsync(
-        x => x.Id,
-        x => x.ProductName,
-        cancellationToken);
-            var weightAttributes = await _context.VariantAttributes.AsNoTracking()
-             .Where(x => variantIds.Contains(x.ProductVariantId) &&
-                 EF.Functions.ILike(x.AttributeValue.Attribute.Code, _appSettings.Shipping.WeightAttributeCode) && !x.AttributeValue.Attribute.IsDeleted)
-             .Select(x => new
-             {
-                 x.ProductVariantId,
-                 x.AttributeValue.Value
-             }).ToListAsync(cancellationToken);
 
-            var weights = new Dictionary<int, int>();
+            var distinctVariantIds = variantIds.Distinct().ToList();
 
-            foreach (var variantId in variantIds.Distinct())
+            var variants = await _context.ProductVariants
+                .AsNoTracking()
+                .Where(x => distinctVariantIds.Contains(x.Id))
+                .Select(x => new
+                {
+                    x.Id,
+                    ProductName = x.Product.Name,
+                    x.Weight
+                })
+                .ToDictionaryAsync(
+                    x => x.Id,
+                    cancellationToken);
+
+            var weights = new Dictionary<int, int>(distinctVariantIds.Count);
+
+            foreach (var variantId in distinctVariantIds)
             {
-                var values = weightAttributes
-                    .Where(x => x.ProductVariantId == variantId)
-                    .ToList();
-
-                var productName = variantNames.TryGetValue(
-    variantId, out var name)
-        ? name
-        : $"Sản phẩm có mã biến thể {variantId}";
-
-                if (values.Count != 1)
+                if (!variants.TryGetValue(variantId, out var variant))
                 {
                     return ServiceResult<Dictionary<int, int>>.Fail(
-                        values.Count == 0
-                            ? $"Sản phẩm \"{productName}\" chưa được khai báo khối lượng."
-                            : $"Sản phẩm \"{productName}\" có nhiều giá trị khối lượng.");
+                        $"Không tìm thấy sản phẩm có mã biến thể {variantId}.");
                 }
 
-                if (!int.TryParse(values[0].Value, out var weight) || weight <= 0)
+                if (variant.Weight <= 0 ||
+                    variant.Weight != decimal.Truncate(variant.Weight) ||
+                    variant.Weight > int.MaxValue)
                 {
                     return ServiceResult<Dictionary<int, int>>.Fail(
-    $"Khối lượng sản phẩm \"{productName}\" không hợp lệ.");
+                        $"Sản phẩm \"{variant.ProductName}\" chưa được khai báo khối lượng hợp lệ.");
                 }
 
-                weights.Add(variantId, weight);
+                weights.Add(variantId, (int)variant.Weight);
             }
 
             return ServiceResult<Dictionary<int, int>>.Success(weights);
         }
+
 
         private async Task<ServiceResult<decimal>> CalculateShippingFeeAsync(
     string? provinceCode, int shippingMethodId,

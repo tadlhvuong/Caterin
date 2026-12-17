@@ -1,0 +1,311 @@
+﻿
+/* =====================================================
+       SELECT2 - FORM CONTROL
+    ===================================================== */
+.form-control:not(.tagify) {
+    padding: 0.426rem 0.9375rem !important;
+}
+/* Giữ nguyên select gốc */
+.select2-hidden-accessible {
+    border: 0 !important;
+    clip: rect(0 0 0 0) !important;
+    clip-path: inset(50%) !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+    position: absolute !important;
+    width: 1px !important;
+    white-space: nowrap !important;
+}
+
+/* Select2 single */
+.select2-container--default .select2-selection--single {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: calc(1.625em + 0.852rem + 2px);
+    padding: 0.426rem 0.9375rem;
+    font-size: 0.9375rem;
+    font-weight: 400;
+    line-height: 1.625;
+    color: #444050;
+    background-color: transparent;
+    background-clip: padding-box;
+    border: var(--bs-border-width) solid #d1d0d4;
+    border-radius: var(--bs-border-radius);
+    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+    /* Text */
+    .select2-container--default .select2-selection--single .select2-selection__rendered {
+        padding: 0;
+        line-height: 1.625;
+        color: inherit;
+    }
+
+    /* Arrow */
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 100%;
+        top: 0;
+        right: 0.5rem;
+    }
+
+/* Focus */
+/* .select2-container--default.select2-container--focus .select2-selection--single,
+    .select2-container--default.select2-container--open .select2-selection--single {
+        border-color: #8cc63f;
+        outline: 0;
+        box-shadow: 0 0 0 0.2rem rgba(140, 198, 63, 0.2);
+    } */
+
+/* Multiple */
+.select2-container--default .select2-selection--multiple {
+    min-height: calc(1.625em + 0.852rem + 2px);
+    /*padding: 0 !important;*/
+    /*padding-top: 0.2rem;*/
+    font-size: 0.9375rem;
+    color: #444050;
+    background-color: transparent;
+    border: var(--bs-border-width) solid #d1d0d4;
+    border-radius: var(--bs-border-radius);
+}
+
+/* Full width */
+/*.select2-container {
+    width: 100% !important;
+}*/
+
+/* =====================================================
+       SELECT2 MULTIPLE - CATERIN ECO UI
+    ===================================================== */
+
+/* Remove list style */
+.select2-container--default
+.select2-selection--multiple
+.select2-selection__rendered li {
+    list-style: none;
+}
+
+/* Multiple container */
+.select2-container--default
+.select2-selection--multiple {
+    background-color: #fff;
+    border: 1px solid #d1d0d4;
+    border-radius: var(--bs-border-radius);
+}
+
+
+    /* Multiple choice */
+    .select2-container--default
+    .select2-selection--multiple
+    .select2-selection__choice {
+        position: relative;
+        float: left;
+        padding: 1px 8px !important;
+        padding-right: 8px !important;
+        margin-right: 5px;
+        margin-top: 5px;
+        background-color: #edf7e5;
+        border: 1px solid #c9e5b5;
+        border-radius: 5px;
+        color: #1f9345;
+        font-size: 0.9375rem;
+        font-weight: 500;
+        line-height: calc(1.5em + 1px);
+    }
+
+    /* Remove button - right side */
+    .select2-container--default
+    .select2-selection--multiple
+    .select2-selection__choice__remove {
+        float: right;
+        position: static;
+        display: inline-block;
+        margin: 0 0 0 8px !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        color: #249e63;
+        font-size: 1.1rem;
+        font-weight: 600;
+        line-height: inherit;
+        cursor: pointer;
+    }
+
+        .select2-container--default
+        .select2-selection--multiple
+        .select2-selection__choice__remove:hover {
+            color: #dc3545;
+        }
+
+
+.select2-container--default
+.select2-selection--multiple
+.select2-selection__choice__remove:hover {
+    color: #dc3545;
+    background: transparent;
+}
+
+    /* Focus */
+    /*  .select2-container--default.select2-container--focus
+    .select2-selection--multiple,
+    .select2-container--default.select2-container--open
+    .select2-selection--multiple {
+        border-color: #8cc63f;
+        box-shadow: 0 0 0 0.2rem rgba(140, 198, 63, 0.15);
+    } */
+
+    /* Search input */
+    .select2-container--default
+    .select2-selection--multiple
+    .select2-search--inline
+    .select2-search__field {
+        font-size: 0.9375rem;
+        color: #999;
+        margin-top: 10px;
+        margin-left: 6px;
+    }
+
+/* =====================================================
+       SELECT2 DROPDOWN - CATERIN
+    ===================================================== */
+
+/* Dropdown results */
+.select2-container--default
+.select2-results > .select2-results__options {
+    max-height: 200px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+}
+
+/* Remove list style */
+.select2-results__options {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+/* Webkit scrollbar */
+.select2-container--default
+.select2-results > .select2-results__options::-webkit-scrollbar {
+    width: 6px;
+}
+
+.select2-container--default
+.select2-results > .select2-results__options::-webkit-scrollbar-track {
+    background: #f1f7eb;
+    border-radius: 10px;
+}
+
+.select2-container--default
+.select2-results > .select2-results__options::-webkit-scrollbar-thumb {
+    border-radius: 10px;
+}
+
+x
+/* Dropdown item */
+.select2-container--default
+.select2-results__option {
+    padding: 7px 12px;
+    font-size: 0.9375rem;
+    color: #444050;
+}
+
+/* Hover */
+.select2-container--default
+.select2-results__option--highlighted.select2-results__option--selectable {
+    background-color: #edf7e5;
+}
+
+/* Selected */
+.select2-container--default
+.select2-results__option--selected {
+    background-color: #edf7e5;
+}
+/* Single selection */
+.select2-container--default
+.select2-selection--single {
+    position: relative;
+}
+
+    /* Text */
+    .select2-container--default
+    .select2-selection--single
+    .select2-selection__rendered {
+        padding-right: 3.5rem !important;
+    }
+
+    /* Clear button */
+    .select2-container--default
+    .select2-selection--single
+    .select2-selection__clear {
+        display: block !important;
+        position: absolute;
+        right: 2rem;
+        top: 50%;
+        transform: translateY(-50%);
+        margin: 0;
+        padding: 0 4px;
+        z-index: 1;
+        color: #dc3545;
+        cursor: pointer;
+    }
+
+    /* Arrow */
+    .select2-container--default
+    .select2-selection--single
+    .select2-selection__arrow {
+        right: 0.5rem;
+        z-index: 2;
+    }
+
+/* Multiple: vẫn hiển thị remove */
+.select2-container--default
+.select2-selection--multiple
+.select2-selection__choice__remove {
+    display: inline-block;
+}
+
+/* Clear button */
+.select2-container--default
+.select2-selection--multiple
+.select2-selection__clear {
+    color: #dc3545;
+    margin-top: 8px;
+}
+/* =====================================================
+   SELECT2 SEARCH - CATERIN
+===================================================== */
+
+/* Search input */
+.select2-container--default
+.select2-search--dropdown
+.select2-search__field {
+    width: 100%;
+    padding: 0.426rem 0.75rem;
+    font-size: 0.9375rem;
+    font-weight: 400;
+    line-height: 1.625;
+    color: #444050;
+    background-color: #fff;
+    border: 1px solid #d1d0d4;
+    border-radius: var(--bs-border-radius);
+    outline: none;
+    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+    /* Focus */
+    .select2-container--default
+    .select2-search--dropdown
+    .select2-search__field:focus {
+        border-color: #8cc63f;
+        outline: 0;
+        box-shadow: 0 0 0 0.2rem rgba(140, 198, 63, 0.15);
+    }
+
+/* Search container */
+.select2-container--default
+.select2-search--dropdown {
+    padding: 5px;
+}

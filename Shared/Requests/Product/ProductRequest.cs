@@ -1,9 +1,10 @@
 ﻿using Microsoft.AspNetCore.Mvc.Rendering;
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 
 namespace Shared.Requests.Product
 {
-    public class ProductRequest
+    public class ProductRequest : IValidatableObject
     {
         public int Id { get; set; }
 
@@ -59,7 +60,7 @@ namespace Shared.Requests.Product
         public bool NoIndex { get; set; }
         public string? Description { get; set; }
 
-        public ProductVariantRequest? DefaultVariant { get; set; } = new();
+        public ProductVariantRequest? DefaultVariant { get; set; }
         public List<ProductImageRequest> ProductImages { get; set; } = [];
         public string? Tags { get; set; }
 
@@ -70,5 +71,68 @@ namespace Shared.Requests.Product
         public List<ProductVariantImageRequest> VariantImages { get; set; } = [];
 
         public string Action { get; set; } = "draft";  //isActive
+        public IEnumerable<ValidationResult> Validate(
+     ValidationContext validationContext)
+        {
+            bool hasVariants = false;
+            bool invalidJson = false;
+
+            if (!string.IsNullOrWhiteSpace(Variants))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(Variants);
+
+                    hasVariants =
+                        doc.RootElement.ValueKind == JsonValueKind.Array &&
+                        doc.RootElement.GetArrayLength() > 0;
+                }
+                catch (JsonException)
+                {
+                    invalidJson = true;
+                }
+            }
+
+            if (invalidJson)
+            {
+                yield return new ValidationResult(
+                    "Dữ liệu biến thể không hợp lệ.",
+                    [nameof(Variants)]);
+
+                yield break;
+            }
+
+            if (hasVariants)
+                yield break;
+
+            if (DefaultVariant == null)
+            {
+                yield return new ValidationResult(
+                    "Vui lòng nhập thông tin sản phẩm.",
+                    [nameof(DefaultVariant)]);
+
+                yield break;
+            }
+
+            if (DefaultVariant.Price <= 0)
+                yield return new ValidationResult(
+                    "Giá sản phẩm phải lớn hơn 0.",
+                    ["DefaultVariant.Price"]);
+
+            if (DefaultVariant.Weight <= 0)
+                yield return new ValidationResult(
+                    "Khối lượng sản phẩm phải lớn hơn 0.",
+                    ["DefaultVariant.Weight"]);
+
+            if (DefaultVariant.Stock < 0)
+                yield return new ValidationResult(
+                    "Tồn kho không hợp lệ.",
+                    ["DefaultVariant.Stock"]);
+
+            if (string.IsNullOrWhiteSpace(DefaultVariant.Sku))
+                yield return new ValidationResult(
+                    "SKU không được để trống.",
+                    ["DefaultVariant.Sku"]);
+        }
     }
 }

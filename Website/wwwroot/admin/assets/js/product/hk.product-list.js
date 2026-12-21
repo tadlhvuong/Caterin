@@ -43,7 +43,23 @@ $(function () {
             title: 'Còn hàng'
         }
     };
+    function truncateProductName(name, maxLength) {
+        if (!name) return '';
 
+        name = name.trim();
+
+        if (name.length <= maxLength) {
+            return name;
+        }
+
+        return name.substring(0, Math.max(3, maxLength)).trimEnd() + '...';
+    }
+
+    function getProductNameLimit() {
+        if (window.innerWidth < 576) return 20;
+        if (window.innerWidth < 768) return 30;
+        return 60;
+    }
   // Variable declaration for table
     var dt_product_table = $('.datatables-products');
 
@@ -110,7 +126,7 @@ $(function () {
                     className: 'control',
                     searchable: false,
                     orderable: false,
-                    responsivePriority: 2,
+                    responsivePriority: 0,
                     targets: 0,
                     render: function () {
                         return '';
@@ -122,7 +138,7 @@ $(function () {
                     orderable: false,
                     searchable: false,
                     checkboxes: true,
-                    responsivePriority: 3,
+                    responsivePriority: 2,
 
                     render: function () {
                         return '<input type="checkbox" class="dt-checkboxes form-check-input">';
@@ -137,70 +153,62 @@ $(function () {
                     responsivePriority: 1,
 
                     render: function (data, type, full) {
-                        var name = full.name;
-                        var id = full.id;
-                        var brand = "Thêm sau";
-                        var image = full.imageUrl;
-                        var output;
+                        const name = full.name || '';
+                        const id = full.id;
+                        const sku = full.sku || '';
+                        const image = full.imageUrl;
+                        const editUrl = '/admin/product/edit/' + id;
+
+                        let output;
 
                         if (image) {
-
                             output =
-                                '<img src="' +
-                                image +
-                                '" alt="Product-' +
-                                id +
+                                '<img src="' + image +
+                                '" alt="Product-' + id +
                                 '" class="rounded-2">';
-
                         } else {
-
-                            var stateNum = Math.floor(Math.random() * 7);
-
-                            var states = [
-                                'success',
-                                'danger',
-                                'warning',
-                                'info',
-                                'dark',
-                                'primary',
-                                'secondary'
-                            ];
-
-                            var state = states[stateNum];
-
-                            var initials = (name.match(/\b\w/g) || []);
-
-                            initials =
-                                (
-                                    (initials.shift() || '') +
-                                    (initials.pop() || '')
-                                ).toUpperCase();
+                            const initials = name
+                                .trim()
+                                .split(/\s+/)
+                                .slice(0, 2)
+                                .map(word => word.charAt(0))
+                                .join('')
+                                .toUpperCase();
 
                             output =
-                                '<span class="avatar-initial rounded-2 bg-label-' +
-                                state +
-                                '">' +
+                                '<span class="avatar-initial rounded-2 bg-label-secondary">' +
                                 initials +
                                 '</span>';
                         }
 
+                        // DataTables responsive: giữ nội dung dạng text.
+                        if (type === 'sort' || type === 'type') {
+                            return name;
+                        }
+                        const displayName = truncateProductName(
+                            name,
+                            getProductNameLimit()
+                        );
+
                         return (
                             '<div class="d-flex justify-content-start align-items-center product-name">' +
 
-                            '<div class="avatar-wrapper">' +
-                            '<div class="avatar me-4 rounded-2 bg-label-secondary">' +
+                            '<a href="' + editUrl + '" class="avatar-wrapper text-decoration-none me-3 flex-shrink-0">' +
+                            '<div class="avatar rounded-2 bg-label-secondary">' +
                             output +
                             '</div>' +
-                            '</div>' +
+                            '</a>' +
 
-                            '<div class="d-flex flex-column">' +
+                            '<div class="d-flex flex-column min-w-0 product-info">' +
 
-                            '<h6 class="text-nowrap mb-0">' +
-                            name +
-                            '</h6>' +
+                            '<a href="' + editUrl + '" ' +
+                            'class="text-heading fw-medium product-title" ' +
+                            'title="' + name.replace(/"/g, '&quot;') + '">' +
+                            displayName +
+                            '</a>' +
 
-                            '<small class="text-truncate d-none d-sm-block">' +
-                            (brand ?? '') +
+                            '<small class="text-muted text-truncate">' +
+                            sku +
                             '</small>' +
 
                             '</div>' +
@@ -237,6 +245,7 @@ $(function () {
                 },
                 {
                     targets: 5,
+                    responsivePriority: 5,
 
                     render: function (data, type, row) {
 
@@ -247,7 +256,6 @@ $(function () {
 
                 {
                     targets: 6,
-                    responsivePriority: 5,
 
                     render: function (data, type, full) {
                         return '<span>' + (full.quantity ?? 0) + '</span>';
@@ -256,6 +264,7 @@ $(function () {
 
                 {
                     targets: -2,
+                    responsivePriority: 4,
 
                     render: function (data, type, full) {
 
@@ -277,40 +286,35 @@ $(function () {
                     title: 'Actions',
                     searchable: false,
                     orderable: false,
-                    responsivePriority: 4,
+                    responsivePriority: 3,
 
                     render: function (data, type, full) {
-                        const suspendText = full.status === 1 ? 'Suspend' : 'Unsuspend';
+                        const isActive = full.status === 1;
+                        const suspendText = isActive ? 'Suspend' : 'Activate';
+
                         return (
                             '<div class="d-inline-block text-nowrap">' +
 
+                            // Edit
                             '<a href="/admin/product/edit/' +
                             full.id +
-                            '" ' +
-                            'class="btn btn-sm btn-icon btn-text-secondary rounded-pill waves-effect waves-light">' +
+                            '" class="btn btn-sm btn-icon btn-text-secondary rounded-pill waves-effect waves-light" title="Edit">' +
                             '<i class="ti ti-edit ti-md"></i>' +
                             '</a>' +
 
-                            '<button class="btn btn-sm btn-icon btn-text-secondary rounded-pill waves-effect waves-light dropdown-toggle hide-arrow" ' +
-                            'data-bs-toggle="dropdown">' +
-                            '<i class="ti ti-dots-vertical ti-md"></i>' +
+                            // Duplicate
+                            '<button type="button" ' +
+                            'class="btn btn-sm btn-icon btn-text-secondary rounded-pill waves-effect waves-light product-duplicate" ' +
+                            'data-id="' + full.id + '" title="Duplicate">' +
+                            '<i class="ti ti-copy ti-md"></i>' +
                             '</button>' +
 
-                            '<div class="dropdown-menu dropdown-menu-end m-0">' +
-
-                            '<a href="/admin/product/details/' +
-                            full.id +
-                            '" class="dropdown-item">' +
-                            'View' +
-                            '</a>' +
-
-                            '<a href="javascript:void(0);" ' +
-                            'class="dropdown-item product-suspend" ' +
-                            'data-id="' + full.id + '">' +
-                            suspendText +
-                            '</a>' +
-
-                            '</div>' +
+                            // Suspend / Activate
+                            '<button type="button" ' +
+                            'class="btn btn-sm btn-icon btn-text-secondary rounded-pill waves-effect waves-light product-suspend" ' +
+                            'data-id="' + full.id + '" title="' + suspendText + '">' +
+                            '<i class="ti ti-' + (isActive ? 'player-pause' : 'player-play') + ' ti-md"></i>' +
+                            '</button>' +
 
                             '</div>'
                         );
@@ -561,13 +565,13 @@ $('.datatables-products tbody').on(
 
 
     //checkbox all
-    $('#select-all-products').on('change', function () {
-        console.log('select all');
-        const checked = this.checked;
+    //$('#select-all-products').on('change', function () {
+    //    console.log('select all');
+    //    const checked = this.checked;
 
-        $('.datatables-products tbody .dt-checkboxes')
-            .prop('checked', checked);
-    });
+    //    $('.datatables-products tbody .dt-checkboxes')
+    //        .prop('checked', checked);
+    //});
     $('.datatables-products tbody').on('change', '.dt-checkboxes', function () {
         const total = $('.datatables-products tbody .dt-checkboxes').length;
         const checked = $('.datatables-products tbody .dt-checkboxes:checked').length;

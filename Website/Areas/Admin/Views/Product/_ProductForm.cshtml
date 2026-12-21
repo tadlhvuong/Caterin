@@ -53,11 +53,36 @@
                 <h5 class="card-tile mb-0">Thông tin cơ bản</h5>
             </div>
             <div class="card-body">
-                <div class="mb-6">
-                    <label class="mb-0 card-title">Hình ảnh sản phẩm</label><span> Chọn tối đa 10 ảnh. mỗi ảnh không quá 5MB</span>
-                    <div id="product-image-container">
-                        <!-- FILEPOND -->
-                        <input type="file" id="productImages" data-filepond multiple accept="image/jpeg,image/png,image/webp">
+                <div class="mb-6 product-image-section">
+                    <div class="mb-2">
+                        <label class="mb-0 card-title">Hình ảnh sản phẩm</label>
+                        <span class="text-muted">
+                            Chọn tối đa 10 ảnh, mỗi ảnh không quá 5MB.
+                        </span>
+                    </div>
+
+                    <div id="product-image-container" class="product-image-container">
+                        <!-- Grid hiển thị ảnh -->
+                        <div id="product-image-grid" class="product-image-grid">
+                            <!-- Thumbnail được render bằng JavaScript -->
+                            <button type="button"
+                                    id="product-image-add"
+                                    class="product-image-add"
+                                    aria-label="Thêm ảnh">
+                                <span class="product-image-add-icon">+</span>
+                                <span>Thêm ảnh</span>
+                            </button>
+                        </div>
+
+                        <!-- FilePond chỉ dùng để quản lý file -->
+                        <div class="product-filepond-hidden">
+                            <input type="file"
+                                   id="productImages"
+                                   name="productImages"
+                                   data-filepond
+                                   multiple
+                                   accept="image/jpeg,image/png,image/webp">
+                        </div>
                     </div>
                 </div>
                 <div class="mb-6">
@@ -481,3 +506,114 @@
     <!-- /Second column -->
 </div>
 
+<div id="cropModal"
+     class="crop-modal">
+
+    <div class="crop-dialog">
+
+
+        <!-- HEADER -->
+
+        <div class="crop-header">
+
+            <h3 id="cropTitle">
+                Chỉnh sửa ảnh  <span></span>
+            </h3>
+
+
+            <button type="button"
+                    id="closeCrop"
+                    class="crop-close">
+
+                ×
+
+            </button>
+
+        </div>
+
+
+        <!-- CROP -->
+
+        <div class="crop-area">
+
+            <img id="cropImage"
+                 src=""
+                 alt="Crop">
+
+        </div>
+
+
+        <!-- TOOLBAR -->
+
+        <div class="crop-toolbar">
+
+
+            <button type="button"
+                    id="rotateLeft">
+
+                ↶ Xoay trái
+
+            </button>
+
+
+            <button type="button"
+                    id="rotateRight">
+
+                ↷ Xoay phải
+
+            </button>
+
+
+            <button type="button"
+                    id="zoomIn">
+
+                ＋ Zoom
+
+            </button>
+
+
+            <button type="button"
+                    id="zoomOut">
+
+                − Zoom
+
+            </button>
+
+
+            <button type="button"
+                    id="resetCrop">
+
+                Reset
+
+            </button>
+
+        </div>
+
+
+        <!-- FOOTER -->
+
+        <div class="crop-footer">
+
+
+            <button type="button"
+                    id="cancelCrop"
+                    class="btn btn-cancel">
+
+                Hủy
+
+            </button>
+
+
+            <button type="button"
+                    id="saveCrop"
+                    class="btn btn-save">
+
+                Lưu thay đổi
+
+            </button>
+
+        </div>
+
+    </div>
+
+</div>

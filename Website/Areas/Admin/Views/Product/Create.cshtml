@@ -26,8 +26,10 @@
     <!-- =====================================================
         CROPPER.JS
     ====================================================== -->
-
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css">
+
+    <link rel="stylesheet" href="~/admin/assets/css/filepond-custom.css">
 
     <link rel="stylesheet" href="~/admin/assets/css/hk.product-form-custom.css">
     
@@ -49,117 +51,7 @@
         CROP MODAL
     ========================================================= -->
 
-<div id="cropModal"
-     class="crop-modal">
 
-    <div class="crop-dialog">
-
-
-        <!-- HEADER -->
-
-        <div class="crop-header">
-
-            <h3 id="cropTitle">
-                Chỉnh sửa ảnh  <span></span>
-            </h3>
-
-
-            <button type="button"
-                    id="closeCrop"
-                    class="crop-close">
-
-                ×
-
-            </button>
-
-        </div>
-
-
-        <!-- CROP -->
-
-        <div class="crop-area">
-
-            <img id="cropImage"
-                 src=""
-                 alt="Crop">
-
-        </div>
-
-
-        <!-- TOOLBAR -->
-
-        <div class="crop-toolbar">
-
-
-            <button type="button"
-                    id="rotateLeft">
-
-                ↶ Xoay trái
-
-            </button>
-
-
-            <button type="button"
-                    id="rotateRight">
-
-                ↷ Xoay phải
-
-            </button>
-
-
-            <button type="button"
-                    id="zoomIn">
-
-                ＋ Zoom
-
-            </button>
-
-
-            <button type="button"
-                    id="zoomOut">
-
-                − Zoom
-
-            </button>
-
-
-            <button type="button"
-                    id="resetCrop">
-
-                Reset
-
-            </button>
-
-        </div>
-
-
-        <!-- FOOTER -->
-
-        <div class="crop-footer">
-
-
-            <button type="button"
-                    id="cancelCrop"
-                    class="btn btn-cancel">
-
-                Hủy
-
-            </button>
-
-
-            <button type="button"
-                    id="saveCrop"
-                    class="btn btn-save">
-
-                Lưu thay đổi
-
-            </button>
-
-        </div>
-
-    </div>
-
-</div>
 
 @section Scripts {
     <script src="~/admin/assets/vendor/js/quill.js"></script>
@@ -187,11 +79,8 @@
 
 
     <script src="https://cdn.jsdelivr.net/npm/@@yaireo/dragsort@@1.3.1/dist/dragsort.js"></script>
-    @{
-        var culture = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-    }
+  
     <script src="~/admin/assets/vendor/select2/js/select2.full.min.js"></script>
-    <script src="~/admin/assets/vendor/select2/js/i18n/@(culture).js"></script>
 
     <script src="~/admin/assets/js/product/hk.product-editor.js"></script>
     <script src="~/admin/assets/js/product/hk.product-create.js"></script>

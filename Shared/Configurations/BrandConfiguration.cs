@@ -39,6 +39,11 @@ namespace Shared.Configurations
             builder.Property(x => x.SeoKeywords)
                 .HasMaxLength(500);
 
+
+            builder.Property(x => x.CreatedAt).HasColumnType("timestamp with time zone");
+
+            builder.Property(x => x.UpdatedAt).HasColumnType("timestamp with time zone");
+
             builder.HasIndex(x => x.Slug)
                 .IsUnique()
                 .HasFilter("\"IsDeleted\" = false");

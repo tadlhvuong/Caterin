@@ -6,6 +6,42 @@
 }
 @section Styles {
     <link rel="stylesheet" href="~/admin/assets/vendor/libs/datatables-responsive-bs5/responsive.bootstrap5.css" />
+    <style>
+        .product-name {
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .product-info {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .product-title {
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        @@media (max-width: 767.98px) {
+            .product-title
+
+        {
+            max-width: 30ch;
+        }
+
+        }
+
+        @@media (max-width: 575.98px) {
+            .product-title
+
+        {
+            max-width: 25ch;
+        }
+
+        }
+    </style>
 }
 
 <div class="container-xxl flex-grow-1 container-p-y">

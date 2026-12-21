@@ -31,7 +31,7 @@ namespace Shared.Middlewares
                     "worker-src 'self' blob:;" +
                     "img-src 'self'  blob: https://*.googleapis.com https://*.gstatic.com data: https:; " +
                    "font-src 'self' https://fonts.gstatic.com https:; " +
-                    "connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://unpkg.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://provinces.open-api.vn/;" +
+                    "connect-src 'self' blob: https://accounts.google.com https://oauth2.googleapis.com https://unpkg.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://provinces.open-api.vn/;" +
                    "object-src 'none';" +
                    "frame-ancestors 'none'; " +
                     "form-action 'self' https://accounts.google.com https://www.facebook.com;" +

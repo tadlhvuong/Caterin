@@ -10,6 +10,6 @@
         public decimal Weight { get; set; }
         public int Stock { get; set; }
 
-        public string Sku { get; set; }
+        public string? Sku { get; set; }
     }
 }

@@ -230,10 +230,36 @@ namespace Website.Areas.Admin.Controllers
         [HttpPost("edit")]
         [ValidateAntiForgeryToken]
         [PermissionAction(ActionType.Edit)]
-        public async Task<IActionResult> Update(
-      [FromForm] ProductRequest request,
-      CancellationToken cancellationToken)
+            public async Task<IActionResult> Update(
+          [FromForm] ProductRequest request,
+          CancellationToken cancellationToken)
         {
+            var form = await Request.ReadFormAsync();
+
+            Console.WriteLine("Form keys:");
+            foreach (var key in form.Keys.Where(x =>
+                x.StartsWith("ProductImages", StringComparison.OrdinalIgnoreCase)))
+            {
+                Console.WriteLine($"{key} = {form[key]}");
+            }
+
+            Console.WriteLine("Files:");
+            foreach (var file in form.Files)
+            {
+                Console.WriteLine($"{file.Name} = {file.FileName}");
+            }
+
+            Console.WriteLine($"Bound count: {request.ProductImages?.Count ?? -1}");
+            Console.WriteLine($"ModelState valid: {ModelState.IsValid}");
+
+            foreach (var error in ModelState)
+            {
+                if (error.Value?.Errors.Count > 0)
+                {
+                    Console.WriteLine($"{error.Key}: {string.Join(", ", error.Value.Errors.Select(e => e.ErrorMessage))}");
+                }
+            }
+
             if (!ModelState.IsValid)
                 return ValidationProblem(ModelState);
 

@@ -296,7 +296,7 @@ namespace Shared.Services.Product
             var sku = request.Sku.Trim();
             //validate SKU
             var skuExists = await _dbContext.Products.AnyAsync(x => x.Sku == sku, cancellationToken);
-
+            var nowUtc = DateTime.Now;
             if (skuExists)
             {
                 return ServiceResult<int>.Fail($"SKU '{sku}' đã tồn tại.");
@@ -395,7 +395,7 @@ namespace Shared.Services.Product
                 {
                     var variants = await CreateVariantsAsync(product, productVariants, cancellationToken);
                     //Create variant attribute 
-                    await CreateVariantAttributesAsync(variants, productVariants, cancellationToken);
+                    await CreateVariantAttributesAsync(variants, productVariants, nowUtc, cancellationToken);
                     //Create variant image
                     await CreateVariantImagesAsync(variants, request.VariantImages, cancellationToken);
                     await _dbContext.SaveChangesAsync(cancellationToken);
@@ -597,7 +597,7 @@ namespace Shared.Services.Product
 
             return variants;
         }
-        private async Task CreateVariantAttributesAsync(IEnumerable<ProductVariant> variants, ICollection<ProductVariantRequest> requests,
+        private async Task CreateVariantAttributesAsync(IEnumerable<ProductVariant> variants, ICollection<ProductVariantRequest> requests, DateTime nowUtc,
         CancellationToken cancellationToken = default)
         {
             var variantList = variants.ToList();
@@ -615,7 +615,7 @@ namespace Shared.Services.Product
 
             for (var i = 0; i < variantList.Count; i++)
             {
-                await AddVariantAttributesAsync(variantList[i], requestList[i].Options, cancellationToken);
+                await AddVariantAttributesAsync(variantList[i], requestList[i].Options, nowUtc, cancellationToken);
             }
         }
         private async Task CreateVariantImagesAsync(IEnumerable<ProductVariant> variants, IEnumerable<ProductVariantImageRequest>? variantImages,
@@ -815,22 +815,22 @@ namespace Shared.Services.Product
             }
             //Xóa file vật lý nên cần lưu file để xóa sau khi transaction commit thành công
             var filesToDelete = new List<MediaFile>();
-
+            var nowUtc = DateTime.UtcNow;
             await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
             try
             {
-                UpdateBasicProduct(product, request);
+                UpdateBasicProduct(product, request, nowUtc);
                 await UpdateProductCollectionsAsync(product.Id, request.SelectedCollectionIds);
 
                 await UpdateProductImagesAsync(product, request.ProductImages, cancellationToken);
 
-                await UpdateTagsAsync(product, request.Tags, cancellationToken);
+                await UpdateTagsAsync(product, request.Tags, nowUtc, cancellationToken);
 
-                await UpdateVariantsAsync(product, options, variants, request.DefaultVariant, cancellationToken);
+                await UpdateVariantsAsync(product, options, variants, request.DefaultVariant, nowUtc, cancellationToken);
 
                 await UpdateInventoryAsync(product, request.Stock, request.DefaultVariant, variants, cancellationToken);
-               
+
                 await UpdateVariantImagesAsync(product, request.VariantImages, filesToDelete, cancellationToken);
 
                 await _dbContext.SaveChangesAsync(cancellationToken);
@@ -983,7 +983,7 @@ namespace Shared.Services.Product
             // PRODUCT IMAGES
             // =========================================================
 
-            response.Images = product.ProductMedias
+            response.ProductImages = product.ProductMedias
                 .OrderBy(x => x.DisplayOrder)
                 .Select(x => new ProductImageResponse
                 {
@@ -1135,7 +1135,7 @@ namespace Shared.Services.Product
                 throw new InvalidOperationException("Dữ liệu variant không hợp lệ.", ex);
             }
         }
-        private static void UpdateBasicProduct(ProductEntity product, ProductRequest request)
+        private static void UpdateBasicProduct(ProductEntity product, ProductRequest request, DateTime nowUtc)
         {
             var status = request.Action switch
             {
@@ -1161,6 +1161,8 @@ namespace Shared.Services.Product
             product.MetaKeywords = request.MetaKeywords;
             product.CanonicalUrl = request.CanonicalUrl;
             product.NoIndex = request.NoIndex;
+
+            product.UpdatedAt = nowUtc;
         }
         private async Task UpdateProductCollectionsAsync(
      int productId,
@@ -1337,7 +1339,8 @@ namespace Shared.Services.Product
                 firstImage.IsPrimary = true;
             }
         }
-        private async Task UpdateTagsAsync(ProductEntity product, string? tags, CancellationToken cancellationToken)
+        
+        private async Task UpdateTagsAsync(ProductEntity product, string? tags, DateTime nowUtc, CancellationToken cancellationToken)
         {
             var tagValues = string.IsNullOrWhiteSpace(tags) ? [] : JsonSerializer.Deserialize<List<string>>(tags) ?? [];
 
@@ -1375,7 +1378,8 @@ namespace Shared.Services.Product
                 var tag = new ProductTag
                 {
                     Name = tagName,
-                    Slug = await GenerateUniqueSlugCategoryAsync(tagName)
+                    Slug = await GenerateUniqueSlugCategoryAsync(tagName),
+                    CreatedAt = nowUtc
                 };
 
                 await _dbContext.ProductTags.AddAsync(tag, cancellationToken);
@@ -1437,12 +1441,8 @@ namespace Shared.Services.Product
             }
         }
 
-        private async Task UpdateVariantsAsync(
-     ProductEntity product,
-     List<ProductOptionRequest> options,
-     List<ProductVariantRequest> requests,
-     ProductVariantRequest defaultVariantRequest,
-     CancellationToken cancellationToken)
+        private async Task UpdateVariantsAsync(ProductEntity product, List<ProductOptionRequest> options, List<ProductVariantRequest> requests,
+            ProductVariantRequest? defaultVariantRequest, DateTime nowUtc, CancellationToken cancellationToken)
         {
             var hasRealVariants = requests.Count > 0;
 
@@ -1493,7 +1493,7 @@ namespace Shared.Services.Product
                 defaultVariant.IsDefault = true;
                 defaultVariant.DisplayOrder = 0;
 
-                defaultVariant.UpdatedAt = DateTime.UtcNow;
+                defaultVariant.UpdatedAt = nowUtc;
                 // Ngừng sử dụng tất cả variant thực.
                 foreach (var variant in existingVariants)
                 {
@@ -1560,7 +1560,7 @@ namespace Shared.Services.Product
                     await UpdateExistingVariantAsync(
                         product,
                         request,
-                        i,
+                        i, nowUtc,
                         cancellationToken);
                 }
                 else
@@ -1568,7 +1568,7 @@ namespace Shared.Services.Product
                     await CreateNewVariantAsync(
                         product,
                         request,
-                        i,
+                        i, nowUtc,
                         cancellationToken);
                 }
             }
@@ -1868,7 +1868,7 @@ namespace Shared.Services.Product
             if (duplicateIds != null)
                 throw new InvalidOperationException($"Variant ID '{duplicateIds.Key}' bị trùng.");
         }
-        private async Task<ProductVariant> CreateNewVariantAsync(ProductEntity product, ProductVariantRequest request, int displayOrder,
+        private async Task<ProductVariant> CreateNewVariantAsync(ProductEntity product, ProductVariantRequest request, int displayOrder, DateTime nowUtc,
         CancellationToken cancellationToken = default)
         {
             var sku = request.Sku?.Trim();
@@ -1889,8 +1889,8 @@ namespace Shared.Services.Product
                 existingVariant.Price = request.Price;
                 existingVariant.Weight = request.Weight;
                 existingVariant.DisplayOrder = displayOrder;
-
-                await UpdateVariantAttributesAsync(existingVariant, request.Options, cancellationToken);
+                existingVariant.UpdatedAt = nowUtc;
+                await UpdateVariantAttributesAsync(existingVariant, request.Options, nowUtc, cancellationToken);
 
                 return existingVariant;
             }
@@ -1898,25 +1898,25 @@ namespace Shared.Services.Product
             var variant = BuildVariant(product, request, displayOrder);
             product.Variants.Add(variant);
 
-            await AddVariantAttributesAsync(variant, request.Options, cancellationToken);
+            await AddVariantAttributesAsync(variant, request.Options, nowUtc, cancellationToken);
 
             return variant;
         }
 
-        private async Task UpdateVariantAttributesAsync(ProductVariant variant, Dictionary<string, string>? options, CancellationToken cancellationToken = default)
+        private async Task UpdateVariantAttributesAsync(ProductVariant variant, Dictionary<string, string>? options, DateTime nowUtc, CancellationToken cancellationToken = default)
         {
             var existingAttributes = variant.VariantAttributes.ToList();
 
             if (existingAttributes.Count > 0)
                 _dbContext.VariantAttributes.RemoveRange(existingAttributes);
 
-            await AddVariantAttributesAsync(variant, options, cancellationToken);
+            await AddVariantAttributesAsync(variant, options, nowUtc, cancellationToken);
         }
 
         private async Task UpdateExistingVariantAsync(
     ProductEntity product,
     ProductVariantRequest request,
-    int displayOrder,
+    int displayOrder, DateTime nowUtc,
     CancellationToken cancellationToken = default)
         {
             if (!request.Id.HasValue)
@@ -1941,11 +1941,11 @@ namespace Shared.Services.Product
             variant.IsActive = true;
 
             // Nếu entity có UpdatedAt
-            variant.UpdatedAt = CommonHelper.GetVietnamNow();
+            variant.UpdatedAt = nowUtc;
 
             await UpdateVariantAttributesAsync(
                 variant,
-                request.Options,
+                request.Options, nowUtc,
                 cancellationToken);
         }
 
@@ -2353,7 +2353,7 @@ namespace Shared.Services.Product
             };
         }
 
-        private async Task AddVariantAttributesAsync(ProductVariant variant, Dictionary<string, string>? options, CancellationToken cancellationToken = default)
+        private async Task AddVariantAttributesAsync(ProductVariant variant, Dictionary<string, string>? options, DateTime nowUtc, CancellationToken cancellationToken = default)
         {
             if (options == null || options.Count == 0)
                 return;
@@ -2390,7 +2390,7 @@ namespace Shared.Services.Product
                     {
                         Attribute = attribute,
                         Value = valueName,
-                        CreatedAt = DateTime.UtcNow
+                        CreatedAt = nowUtc
                     };
 
                     attribute.Values.Add(attributeValue);
@@ -2400,7 +2400,7 @@ namespace Shared.Services.Product
                     new VariantAttribute
                     {
                         ProductVariant = variant,
-                        AttributeValue = attributeValue
+                        AttributeValue = attributeValue,
                     });
             }
         }

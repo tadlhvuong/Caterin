@@ -31,14 +31,14 @@ namespace Shared.Responses.Product
         public ProductStatus Status { get; set; }
 
         // Default variant - used when product has no real variants
-        public ProductVariantResponse DefaultVariant { get; set; } = new();
+        public ProductVariantResponse? DefaultVariant { get; set; }
 
         // Real variants
         public List<ProductOptionResponse> Options { get; set; } = [];
         public List<ProductVariantResponse> Variants { get; set; } = [];
 
         // Media
-        public List<ProductImageResponse> Images { get; set; } = [];
+        public List<ProductImageResponse> ProductImages { get; set; } = [];
         public List<ProductVariantImageResponse> VariantImages { get; set; } = [];
     }
 }

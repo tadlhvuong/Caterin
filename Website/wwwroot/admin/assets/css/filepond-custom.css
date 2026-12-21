@@ -1,0 +1,237 @@
+﻿
+/* =====================================================
+   PRODUCT IMAGE GRID
+===================================================== */
+
+.product-image-container {
+    position: relative;
+}
+
+.product-image-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 60px);
+    gap: 10px;
+    align-items: start;
+}
+
+/* =====================================================
+   HIDDEN FILEPOND
+===================================================== */
+
+.product-filepond-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+}
+
+    .product-filepond-hidden .filepond--root {
+        margin: 0 !important;
+    }
+
+/* =====================================================
+   IMAGE ITEM
+===================================================== */
+
+.product-image-item {
+    position: relative;
+    width: 60px;
+    height: 60px;
+    overflow: hidden;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    background: #f8f9fa;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+    .product-image-item:active {
+        cursor: grabbing;
+    }
+
+    .product-image-item.is-dragging {
+        opacity: 0.35;
+    }
+
+    .product-image-item.is-primary::after {
+        content: "Ảnh chính";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 1;
+        padding: 2px 0;
+        color: #fff;
+        background: rgba(31, 147, 69, 0.9);
+        font-size: 8px;
+        line-height: 12px;
+        text-align: center;
+    }
+
+/* =====================================================
+   IMAGE PREVIEW
+===================================================== */
+
+.product-image-preview {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+    .product-image-preview img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+/* =====================================================
+   IMAGE LOADING
+===================================================== */
+
+.product-image-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+
+    .product-image-loading.d-none {
+        display: none !important;
+    }
+
+.product-image-spinner {
+    display: block;
+    width: 24px;
+    height: 24px;
+    border: 3px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: product-image-spin 0.7s linear infinite;
+}
+
+@keyframes product-image-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* =====================================================
+   IMAGE ACTIONS
+===================================================== */
+
+.product-image-actions {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    z-index: 4;
+    display: flex;
+    gap: 2px;
+}
+
+.product-image-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 19px;
+    height: 19px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.65);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+    .product-image-action::before {
+        font-size: 15px;
+    }
+
+    .product-image-action:hover {
+        background: #249e63;
+    }
+
+    .product-image-action.delete:hover {
+        background: #dc3545;
+    }
+
+/* =====================================================
+   ADD IMAGE TILE
+===================================================== */
+
+.product-image-add {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 60px;
+    height: 60px;
+    padding: 0;
+    border: 1px dashed #8CC63F;
+    border-radius: 6px;
+    color: #249e63;
+    background: #f8fff8;
+    font-size: 10px;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+    .product-image-add:hover {
+        border-color: #1F9345;
+        background: #effbef;
+    }
+
+.product-image-add-icon {
+    font-size: 25px;
+    line-height: 25px;
+    font-weight: 300;
+}
+
+.product-image-add.is-disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* =====================================================
+   RESPONSIVE
+===================================================== */
+
+@media (max-width: 767.98px) {
+    .product-image-action[data-action="edit"] {
+        display: none !important;
+    }
+}
+.product-image-grid.is-restoring {
+    position: relative;
+    pointer-events: none;
+    opacity: 0.65;
+}
+
+    .product-image-grid.is-restoring::after {
+        content: "";
+        position: absolute;
+        top: 18px;
+        left: 18px;
+        width: 24px;
+        height: 24px;
+        border: 3px solid rgba(36, 158, 99, 0.2);
+        border-top-color: #249e63;
+        border-radius: 50%;
+        animation: product-image-spin 0.7s linear infinite;
+        z-index: 10;
+    }

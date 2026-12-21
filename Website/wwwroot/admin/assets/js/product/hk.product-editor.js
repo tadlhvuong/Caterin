@@ -1,35 +1,28 @@
 ﻿/**
  * ============================================================
- * PRODUCT EDITOR - SHARED PRODUCT UI
+ * PRODUCT EDITOR
  * ============================================================
  *
- * Dùng chung cho:
+ * Dùng chung cho Create và Update Product.
  *
- * - create-product.js
- * - update-product.js
+ * Trách nhiệm:
+ * - Khởi tạo và quản lý UI của Product.
+ * - Quản lý Product Images, Cropper, Tags, Quill.
+ * - Quản lý Category, Brand, Collection, Attributes.
+ * - Quản lý Options, Variants, Variant Images.
+ * - Cung cấp state cho Create/Update submit riêng.
  *
- * Không chứa:
+ * Không xử lý:
+ * - Submit Create / Update.
+ * - Gọi API lưu sản phẩm.
+ * - Redirect.
+ * - Tự tải dữ liệu Product khi Update.
  *
- * - Create submit
- * - Update submit
- * - AJAX submit
- * - Redirect
- * - Product API loading
- *
- * Chứa:
- *
- * - Product Images FilePond
- * - Product Images Cropper
- * - Product Tags Tagify
- * - Product Categories
- * - Product Attributes
- * - Option Repeater
- * - Option Tagify
- * - Tagify Sortable
- * - Variant generation
- * - Variant DataTable
- * - Variant Image Groups
- * - Variant FilePond
+ * API:
+ * ProductEditor.init(config)
+ * ProductEditor.restore(product)
+ * ProductEditor.getState()
+ * ProductEditor.destroy()
  *
  * ============================================================
  */
@@ -37,54 +30,93 @@
 (function (window, $) {
     "use strict";
 
-    // ============================================================
-    // PRODUCT EDITOR
-    // ============================================================
+    if (!$) {
+        throw new Error("ProductEditor requires jQuery.");
+    }
 
     const ProductEditor = (function () {
+
+        // ========================================================
+        // CONSTANTS
+        // ========================================================
+
+        const MAX_PRODUCT_IMAGES = 10;
+        const MAX_IMAGE_SIZE = "5MB";
+
+        const ACCEPTED_IMAGE_TYPES = [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+        ];
+
         // ========================================================
         // PRIVATE STATE
         // ========================================================
 
         let initialized = false;
-
         let mode = "create";
-
         let elements = {};
+
+        let isRestoring = false;
         let isRestoringOptions = false;
+        let isRestoringProductImages = false;
+        let isSavingCrop = false;
+        let cropTriggerElement = null;
+
         // ========================================================
-        // PRODUCT IMAGE
+        // PRODUCT IMAGES
         // ========================================================
 
         let productImagePond = null;
-
         let productImages = [];
 
+        // FilePond ID -> Object URL
+        const productImagePreviewUrls = new Map();
         // ========================================================
-        // PRODUCT IMAGE CROP
+        // PRODUCT IMAGE SORTABLE
         // ========================================================
 
-        let currentFile = null;
+        let productImageSortable = null;
+
+        // ========================================================
+        // CROPPER
+        // ========================================================
 
         let cropper = null;
-
-        let objectUrl = null;
-
-        let isSavingCrop = false;
+        let currentCropFile = null;
+        let cropObjectUrl = null;
 
         // ========================================================
         // PRODUCT TAGS
         // ========================================================
 
         let productTags = null;
-        console.log("AAA");
+
         // ========================================================
         // QUILL
         // ========================================================
 
         let quill = null;
+
+        // ========================================================
+        // SELECT2
+        // ========================================================
+
+        const select2Elements = new Set();
+
+        // ========================================================
+        // ATTRIBUTES
+        // ========================================================
+
         let attributesCache = [];
         let attributesLoaded = false;
+
+        // ========================================================
+        // OPTION REPEATER
+        // ========================================================
+
+        let optionRepeaterInitialized = false;
+
         // ========================================================
         // VARIANT DATATABLE
         // ========================================================
@@ -96,14 +128,12 @@
         // ========================================================
 
         /*
-         * Key:
+         * Key ví dụ:
          *
-         * Color:red
-         * Color:blue
+         * Color:Red
+         * Color:Blue
          *
-         * KHÔNG dùng:
-         *
-         * Color:red|Size:M
+         * Mỗi nhóm option đầu tiên có một ảnh riêng.
          */
 
         const variantFilePonds = new Map();
@@ -113,336 +143,369 @@
         // ========================================================
 
         /*
-         * Mỗi image group chỉ có 1 image.
+         * Cấu trúc:
          *
-         * Color:red
-         *     -> red.jpg
-         *
-         * Color:blue
-         *     -> blue.jpg
+         * Map {
+         *   "Color:Red" => {
+         *      image: {
+         *          id,
+         *          url,
+         *          file,
+         *          name,
+         *          size,
+         *          type,
+         *          serverId
+         *      }
+         *   }
+         * }
          */
 
         const variantImageGroups = new Map();
 
         // ========================================================
-        // PRODUCT VARIANT STATE
+        // VARIANT STATE
         // ========================================================
 
         const productVariantState = {
             options: [],
-            variants: [],
+            variants: []
         };
 
         // ========================================================
-        // INIT
+        // FILEPOND PLUGIN REGISTRATION
         // ========================================================
 
-        async function init({
-            mode: initMode = "create",
-            form = null,
-            productId = null,
-            product = null,
-            elements: customElements = {},
-            data: initialData = null,
-        }) {
-            if (initialized) {
-                destroy();
-            }
-
-            mode = initMode;
-
-            elements = normalizeElements({
-                ...customElements,
-                form: customElements.form || form,
-            });
-
-            $('.select2').not(".option-name").select2({
-                width: '100%',
-                allowClear: true
-            });
-            initializeQuill();
-            const data = normalizeData(initialData || product || {});
-
-            registerFilePondPlugins();
-
-            initializeProductTags(data.tags);
-            const $collections = $(elements.collections);
-
-            //if ($collections.hasClass("select2-hidden-accessible")) {
-            //    $collections.select2("destroy");
-            //}
-            //$collections.select2({
-            //    width: "100%",
-            //    placeholder: "Chọn bộ sưu tập",
-            //    closeOnSelect: false,
-            //    allowClear: true,
-            //    language: {
-            //        noResults: () => "Không tìm thấy bộ sưu tập"
-            //    }
-            //});
-            await loadProductCategories(data.categoryId);
-            await loadProductBrands(data.brandId);
-            await loadProductCollections(data.selectedCollectionIds);
-            await loadAttributes();
-            initializeQuill();
-            initializeSEO(form);
-            console.log("init");
-            console.log(product?.images);
-           await initProductImageFilePond({
-                mode: initMode,
-                images: data.images,
-            });
-
-
-            initializeCropperEvents();
-
-            initializeOptionRepeater();
-
-            initializeGlobalEvents();
-
-            /*
-             * Restore product data.
-             *
-             * Create:
-             *
-             *     images   = []
-             *     options  = []
-             *     variants = []
-             *
-             * Update:
-             *
-             *     restore existing product
-             */
-            console.log("editor update");
-            console.log(product);
-            await restoreProductData(initMode, data);
-
-            initialized = true;
-
-            return api;
-        }
-
-
-        function initializeSEO(form) {
-            if (!form) return;
-
-            const seoToggle = form.querySelector("#toggleSeoSettings");
-            const seoContainer = form.querySelector("#seoSettingsContainer");
-
-            if (!seoToggle || !seoContainer) return;
-
-            const hasSeoData =
-                !!form.querySelector('[name="MetaTitle"]')?.value.trim() ||
-                !!form.querySelector('[name="MetaDescription"]')?.value.trim() ||
-                !!form.querySelector('[name="MetaKeywords"]')?.value.trim() ||
-                !!form.querySelector('[name="NoIndex"]')?.checked;
-
-            seoToggle.checked = hasSeoData;
-            seoContainer.classList.toggle("d-none", !hasSeoData);
-
-            seoToggle.addEventListener("change", function () {
-                seoContainer.classList.toggle("d-none", !this.checked);
-            });
-        }
+        let filePondPluginsRegistered = false;
 
         // ========================================================
-        // NORMALIZE ELEMENTS
+        // ELEMENT NORMALIZATION
         // ========================================================
 
-        function normalizeElements(source) {
-            return {
-                form: resolveElement(source.form, "#createProduct") || resolveElement(source.form, "#updateProduct"),
-
-                productImages: resolveElement(source.productImages, "#productImages"),
-
-                tags: resolveElement(source.tags, "#Tags"),
-
-                category: resolveElement(source.category, "#CategoryId"),
-                brand: resolveElement(source.category, "#BrandId"),
-                collections: resolveElement(source.category, "#SelectedCollectionIds"),
-
-                metaTitle: resolveElement(source.metaTitle, "#MetaTitle"),
-                metaDescription: resolveElement(source.metaDescription, "#MetaDescription"),
-                metaKeywords: resolveElement(source.metaKeywords, "#MetaKeywords"),
-                canonicalUrl: resolveElement(source.canonicalUrl, "#CanonicalUrl"),
-                noIndex: resolveElement(source.noIndex, "#NoIndex"),
-
-                optionsRepeater: resolveElement(
-                    source.optionsRepeater,
-                    ".form-repeater",
-                ),
-
-                variantsTable: resolveElement(source.variantsTable, "#product-variants-table"),
-
-                cropModal: resolveElement(source.cropModal, "#cropModal"),
-
-                cropImage: resolveElement(source.cropImage, "#cropImage"),
-
-                saveCrop: resolveElement(source.saveCrop, "#saveCrop"),
-
-                cropTitle: resolveElement(source.cropTitle, "#cropTitle"),
-
-                commentEditor: resolveElement(source.commentEditor, ".comment-editor"),
-                commentToolbar: resolveElement(source.commentEditor, ".comment-toolbar"),
-
-                btnApplyAll: resolveElement(source.btnApplyAll, "#btn-apply-all"),
-                variantDefaultId: resolveElement(
-                    source.variantDefaultId,
-                    "#variant-default-id"
-                ),
-
-                variantDefaultSku: resolveElement(
-                    source.variantDefaultSku,
-                    "#variant-default-sku"
-                ),
-                variantDefaultPrice: resolveElement(
-                    source.variantDefaultPrice,
-                    "#variant-default-price",
-                ),
-
-                variantDefaultStock: resolveElement(
-                    source.variantDefaultStock,
-                    "#variant-default-stock",
-                ),
-                variantDefaultWeight: resolveElement(
-                    source.variantDefaulWeight,
-                    "#variant-default-weight",
-                ),
-            };
-        }
-
-        // ========================================================
-        // RESOLVE ELEMENT
-        // ========================================================
-
-        function resolveElement(element, fallback) {
+        function resolveElement(element, fallback, root = document) {
             if (element instanceof HTMLElement) {
                 return element;
             }
 
-            if (element && typeof element === "string") {
-                return document.querySelector(element);
+            if (typeof element === "string" && element.trim()) {
+                try {
+                    return root.querySelector(element) ||
+                        document.querySelector(element);
+                } catch {
+                    return null;
+                }
             }
 
             if (fallback) {
-                return document.querySelector(fallback);
+                try {
+                    return root.querySelector(fallback) ||
+                        document.querySelector(fallback);
+                } catch {
+                    return null;
+                }
             }
 
             return null;
         }
 
+        function normalizeElements(source = {}) {
+            const form =
+                resolveElement(source.form, null) ||
+                document.querySelector("#createProduct") ||
+                document.querySelector("#updateProduct");
+
+            const root = form || document;
+
+            return {
+                form,
+
+                productImages: resolveElement(
+                    source.productImages,
+                    "#productImages",
+                    root
+                ),
+
+                tags: resolveElement(
+                    source.tags,
+                    "#Tags",
+                    root
+                ),
+
+                category: resolveElement(
+                    source.category,
+                    "#CategoryId",
+                    root
+                ),
+
+                brand: resolveElement(
+                    source.brand,
+                    "#BrandId",
+                    root
+                ),
+
+                collections: resolveElement(
+                    source.collections,
+                    "#SelectedCollectionIds",
+                    root
+                ),
+
+                metaTitle: resolveElement(
+                    source.metaTitle,
+                    "#MetaTitle",
+                    root
+                ),
+
+                metaDescription: resolveElement(
+                    source.metaDescription,
+                    "#MetaDescription",
+                    root
+                ),
+
+                metaKeywords: resolveElement(
+                    source.metaKeywords,
+                    "#MetaKeywords",
+                    root
+                ),
+
+                canonicalUrl: resolveElement(
+                    source.canonicalUrl,
+                    "#CanonicalUrl",
+                    root
+                ),
+
+                noIndex: resolveElement(
+                    source.noIndex,
+                    "#NoIndex",
+                    root
+                ),
+
+                optionsRepeater: resolveElement(
+                    source.optionsRepeater,
+                    ".form-repeater",
+                    root
+                ),
+
+                variantsTable: resolveElement(
+                    source.variantsTable,
+                    "#product-variants-table",
+                    root
+                ),
+
+                variantDefaultId: resolveElement(
+                    source.variantDefaultId,
+                    "#variant-default-id",
+                    root
+                ),
+
+                variantDefaultSku: resolveElement(
+                    source.variantDefaultSku,
+                    "#variant-default-sku",
+                    root
+                ),
+
+                variantDefaultPrice: resolveElement(
+                    source.variantDefaultPrice,
+                    "#variant-default-price",
+                    root
+                ),
+
+                variantDefaultStock: resolveElement(
+                    source.variantDefaultStock,
+                    "#variant-default-stock",
+                    root
+                ),
+
+                variantDefaultWeight: resolveElement(
+                    source.variantDefaultWeight,
+                    "#variant-default-weight",
+                    root
+                ),
+
+                btnApplyAll: resolveElement(
+                    source.btnApplyAll,
+                    "#btn-apply-all",
+                    root
+                ),
+
+                cropModal: resolveElement(source.cropModal, "#cropModal", root),
+                cropImage: resolveElement(source.cropImage, "#cropImage", root),
+                cropTitle: resolveElement(source.cropTitle, "#cropTitle", root),
+
+                closeCrop: resolveElement(source.closeCrop, "#closeCrop", root),
+                cancelCrop: resolveElement(source.cancelCrop, "#cancelCrop", root),
+                saveCrop: resolveElement(source.saveCrop, "#saveCrop", root),
+
+                rotateLeft: resolveElement(source.rotateLeft, "#rotateLeft", root),
+                rotateRight: resolveElement(source.rotateRight, "#rotateRight", root),
+                zoomIn: resolveElement(source.zoomIn, "#zoomIn", root),
+                zoomOut: resolveElement(source.zoomOut, "#zoomOut", root),
+                resetCrop: resolveElement(source.resetCrop, "#resetCrop", root),
+
+                commentEditor: resolveElement(
+                    source.commentEditor,
+                    ".comment-editor",
+                    root
+                ),
+
+                commentToolbar: resolveElement(
+                    source.commentToolbar,
+                    ".comment-toolbar",
+                    root
+                )
+            };
+        }
+
         // ========================================================
-        // NORMALIZE DATA
+        // DATA NORMALIZATION
         // ========================================================
 
-        function normalizeData(data) {
-            const sourceDefaultVariant =
+        function firstArray(...values) {
+            return values.find(Array.isArray) || [];
+        }
+
+        function normalizeData(data = {}) {
+            const defaultVariant =
                 data.defaultVariant ??
                 data.DefaultVariant ??
                 {};
+
             return {
-                categoryId: data.categoryId ?? data.CategoryId ?? null,
-                brandId: data.brandId ?? data.BrandId ?? null,
+                id: data.id ?? data.Id ?? 0,
+
+                categoryId:
+                    data.categoryId ??
+                    data.CategoryId ??
+                    null,
+
+                brandId:
+                    data.brandId ??
+                    data.BrandId ??
+                    null,
 
                 selectedCollectionIds:
                     data.selectedCollectionIds ??
                     data.SelectedCollectionIds ??
+                    data.collectionIds ??
+                    data.CollectionIds ??
                     [],
-                tags: Array.isArray(data.tags)
-                    ? data.tags
-                    : Array.isArray(data.Tags)
-                        ? data.Tags
-                        : [],
 
-                images: Array.isArray(data.images)
-                    ? data.images
-                    : Array.isArray(data.Images)
-                        ? data.Images
-                        : [],
+                tags: firstArray(
+                    data.tags,
+                    data.Tags
+                ),
 
-                options: Array.isArray(data.options)
-                    ? data.options
-                    : Array.isArray(data.Options)
-                        ? data.Options
-                        : [],
+                productImages: firstArray(
+                    data.productImages,
+                    data.ProductImages,
+                    data.images,
+                    data.Images
+                ),
 
-                variants: Array.isArray(data.variants)
-                    ? data.variants
-                    : Array.isArray(data.Variants)
-                        ? data.Variants
-                        : [],
+                options: firstArray(
+                    data.options,
+                    data.Options
+                ),
+
+                variants: firstArray(
+                    data.variants,
+                    data.Variants
+                ),
+
+                variantImages: firstArray(
+                    data.variantImages,
+                    data.VariantImages
+                ),
 
                 defaultVariant: {
                     id:
-                        sourceDefaultVariant.id ??
-                        sourceDefaultVariant.Id ??
+                        defaultVariant.id ??
+                        defaultVariant.Id ??
                         null,
 
                     sku:
-                        sourceDefaultVariant.sku ??
-                        sourceDefaultVariant.SKU ??
+                        defaultVariant.sku ??
+                        defaultVariant.SKU ??
                         data.sku ??
                         data.Sku ??
                         "",
 
                     price:
-                        sourceDefaultVariant.price ??
-                        sourceDefaultVariant.Price ??
+                        defaultVariant.price ??
+                        defaultVariant.Price ??
                         "",
 
                     weight:
-                        sourceDefaultVariant.weight ??
-                        sourceDefaultVariant.Weight ??
+                        defaultVariant.weight ??
+                        defaultVariant.Weight ??
                         "",
 
                     stock:
-                        sourceDefaultVariant.stock ??
-                        sourceDefaultVariant.Stock ??
+                        defaultVariant.stock ??
+                        defaultVariant.Stock ??
+                        defaultVariant.availableQuantity ??
+                        defaultVariant.AvailableQuantity ??
                         0,
 
                     isActive:
-                        sourceDefaultVariant.isActive ??
-                        sourceDefaultVariant.IsActive ??
+                        defaultVariant.isActive ??
+                        defaultVariant.IsActive ??
                         true,
 
                     options:
-                        sourceDefaultVariant.options ??
-                        sourceDefaultVariant.Options ??
+                        defaultVariant.options ??
+                        defaultVariant.Options ??
                         {}
                 },
 
-                description: data.description ?? data.Description ?? "",
+                description:
+                    data.description ??
+                    data.Description ??
+                    "",
 
-                variantImages: Array.isArray(data.variantImages)
-                    ? data.variantImages
-                    : Array.isArray(data.VariantImages)
-                        ? data.VariantImages
-                        : [],
+                metaTitle:
+                    data.metaTitle ??
+                    data.MetaTitle ??
+                    "",
 
+                metaDescription:
+                    data.metaDescription ??
+                    data.MetaDescription ??
+                    "",
 
-                metaTitle: data.metaTitle ?? data.metaTitle ?? null,
-                metaDescription: data.metaDescription ?? data.metaDescription ?? null,
-                metaKeywords: data.metaKeywords ?? data.metaKeywords ?? null,
-                canonicalUrl: data.canonicalUrl ?? data.canonicalUrl ?? null,
-                noIndex: data.metaTitle ?? data.metaTitle ?? false,
+                metaKeywords:
+                    data.metaKeywords ??
+                    data.MetaKeywords ??
+                    "",
+
+                canonicalUrl:
+                    data.canonicalUrl ??
+                    data.CanonicalUrl ??
+                    "",
+
+                noIndex:
+                    data.noIndex ??
+                    data.NoIndex ??
+                    false
             };
         }
 
         // ========================================================
-        // REGISTER FILEPOND PLUGINS
+        // FILEPOND PLUGINS
         // ========================================================
 
         function registerFilePondPlugins() {
+            if (filePondPluginsRegistered) {
+                return;
+            }
+
             if (
                 typeof FilePond === "undefined" ||
                 typeof FilePond.registerPlugin !== "function"
             ) {
-                console.error("FilePond is not loaded.");
-
-                return;
+                throw new Error("FilePond chưa được tải.");
             }
 
             const plugins = [];
+
             if (typeof FilePondPluginFileValidateType !== "undefined") {
                 plugins.push(FilePondPluginFileValidateType);
             }
@@ -467,182 +530,416 @@
                 plugins.push(FilePondPluginFileReorder);
             }
 
-            if (plugins.length) {
+            if (plugins.length > 0) {
                 FilePond.registerPlugin(...plugins);
             }
+
+            filePondPluginsRegistered = true;
         }
 
         // ========================================================
-        // PRODUCT TAGS
+        // INIT
         // ========================================================
-        function getProductTagsValue() {
-            if (!productTags?.value) {
-                return [];
+
+        async function init(config = {}) {
+            if (initialized) {
+                destroy();
             }
 
-            return productTags.value
-                .map(function (tag) {
-                    return String(tag.value).trim();
-                })
-                .filter(Boolean);
+            const {
+                mode: requestedMode = "create",
+                form = null,
+                elements: customElements = {},
+                data: initialData = {}
+            } = config;
+
+            mode = requestedMode === "update"
+                ? "update"
+                : "create";
+
+            elements = normalizeElements({
+                ...customElements,
+                form: customElements.form || form
+            });
+
+            if (!elements.form) {
+                throw new Error(
+                    "Không tìm thấy Product form. Hãy truyền config.form."
+                );
+            }
+
+            const data = normalizeData(initialData);
+
+            registerFilePondPlugins();
+
+            initializeFormSelect2();
+
+            initializeProductTags(data.tags);
+
+            await loadProductCategories(data.categoryId);
+            await loadProductBrands(data.brandId);
+            await loadProductCollections(data.selectedCollectionIds);
+            await loadAttributes();
+
+            initializeQuill();
+
+            setSeoValues(data);
+
+            initializeProductImageFilePond();
+
+            bindCropperEvents();
+
+            bindGenerateSlug();
+
+            initializeOptionRepeater();
+
+            initializeGlobalEvents();
+
+            initialized = true;
+
+            if (
+                mode === "update" &&
+                initialData &&
+                Object.keys(initialData).length > 0
+            ) {
+                await restore(initialData);
+            }
+
+            return api;
         }
-        function initializeProductTags(values = []) {
-            if (!elements.tags) {
+
+        // ========================================================
+        // RESTORE
+        // ========================================================
+
+        async function restore(product = {}) {
+            if (!initialized) {
+                throw new Error(
+                    "ProductEditor chưa được khởi tạo. Hãy gọi init() trước."
+                );
+            }
+
+            const data = normalizeData(product);
+            console.log("RESTORE");
+            console.log(data);
+            isRestoring = true;
+            mode = "update";
+
+            try {
+                await loadProductCategories(data.categoryId);
+                await loadProductBrands(data.brandId);
+                await loadProductCollections(data.selectedCollectionIds);
+
+                initializeProductTags(data.tags);
+
+                setSeoValues(data);
+
+                await restoreProductImages(data.productImages);
+
+                await restoreProductData(mode, data);
+
+            } finally {
+                isRestoring = false;
+            }
+
+            return api;
+        }
+
+        // ========================================================
+        // FORM SELECT2
+        // ========================================================
+
+        function initializeFormSelect2() {
+            if (!elements.form || !$.fn.select2) {
                 return;
             }
 
-            /*
-             * Nếu đã có instance từ ngoài,
-             * không tạo thêm.
-             */
+            $(elements.form)
+                .find("select.select2")
+                .not(".option-name")
+                .each(function () {
+                    const $select = $(this);
 
-            if (elements.tags._productTagify) {
+                    if ($select.hasClass("select2-hidden-accessible")) {
+                        $select.select2("destroy");
+                    }
+
+                    $select.select2({
+                        width: "100%",
+                        allowClear: true
+                    });
+
+                    select2Elements.add(this);
+                });
+        }
+
+        function destroyFormSelect2() {
+            select2Elements.forEach(function (element) {
                 try {
-                    elements.tags._productTagify.destroy();
+                    const $element = $(element);
+
+                    if ($element.hasClass("select2-hidden-accessible")) {
+                        $element.select2("destroy");
+                    }
                 } catch (error) {
-                    console.warn("Destroy product Tagify error:", error);
+                    console.warn("Destroy Select2 error:", error);
                 }
-
-                elements.tags._productTagify = null;
-            }
-
-            productTags = new Tagify(elements.tags, {
-                duplicates: false,
-
-                editTags: true,
-
-                dropdown: {
-                    enabled: 0,
-                },
             });
 
-            elements.tags._productTagify = productTags;
-
-            const normalizedValues = normalizeTagValues(values);
-
-            if (normalizedValues.length) {
-                productTags.addTags(normalizedValues);
-            }
-
-            syncProductTags();
+            select2Elements.clear();
         }
 
         // ========================================================
-        // NORMALIZE TAG VALUES
+        // SEO
+        // ========================================================
+
+        function setSeoValues(data) {
+            if (elements.metaTitle) {
+                $(elements.metaTitle).val(data.metaTitle ?? "");
+            }
+
+            if (elements.metaDescription) {
+                $(elements.metaDescription).val(data.metaDescription ?? "");
+            }
+
+            if (elements.metaKeywords) {
+                $(elements.metaKeywords).val(data.metaKeywords ?? "");
+            }
+
+            if (elements.canonicalUrl) {
+                $(elements.canonicalUrl).val(data.canonicalUrl ?? "");
+            }
+
+            if (elements.noIndex) {
+                $(elements.noIndex).prop(
+                    "checked",
+                    Boolean(data.noIndex)
+                );
+            }
+
+            initializeSEO();
+        }
+
+        function initializeSEO() {
+            const form = elements.form;
+
+            if (!form) {
+                return;
+            }
+
+            const toggle = form.querySelector("#toggleSeoSettings");
+            const container = form.querySelector("#seoSettingsContainer");
+
+            if (!toggle || !container) {
+                return;
+            }
+
+            const hasSeoData = Boolean(
+                elements.metaTitle?.value?.trim() ||
+                elements.metaDescription?.value?.trim() ||
+                elements.metaKeywords?.value?.trim() ||
+                elements.canonicalUrl?.value?.trim() ||
+                elements.noIndex?.checked
+            );
+
+            toggle.checked = hasSeoData;
+            container.classList.toggle("d-none", !hasSeoData);
+
+            $(form)
+                .off("change.productEditor", "#toggleSeoSettings")
+                .on("change.productEditor", "#toggleSeoSettings", function () {
+                    container.classList.toggle(
+                        "d-none",
+                        !this.checked
+                    );
+                });
+        }
+
+        // ========================================================
+        // NEXT TICK
+        // ========================================================
+
+        function nextTick() {
+            return new Promise(resolve => setTimeout(resolve, 0));
+        }
+
+        // ========================================================
+        // HTML ESCAPE
+        // ========================================================
+
+        function escapeHtml(value) {
+            const element = document.createElement("div");
+            element.textContent = value ?? "";
+            return element.innerHTML;
+        }
+
+        function escapeAttribute(value) {
+            return escapeHtml(value);
+        }
+        // ========================================================
+        // TAG NORMALIZATION
         // ========================================================
 
         function normalizeTagValues(values) {
             if (!Array.isArray(values)) {
-                return [];
+                if (typeof values === "string") {
+                    values = values
+                        .split(",")
+                        .map(value => value.trim())
+                        .filter(Boolean);
+                } else {
+                    values = [];
+                }
             }
 
             return values
-                .map(function (item) {
-                    if (
-                        typeof item === "string" ||
-                        typeof item === "number"
-                    ) {
-                        return String(item);
+                .map(item => {
+                    if (typeof item === "string") {
+                        return item.trim();
                     }
 
-                    return (
+                    return String(
                         item?.value ??
                         item?.Value ??
                         item?.name ??
                         item?.Name ??
                         ""
-                    );
-                })
-                .map(function (value) {
-                    return String(value).trim();
+                    ).trim();
                 })
                 .filter(Boolean);
         }
 
         // ========================================================
-        // SYNC PRODUCT TAGS
+        // PRODUCT TAGS
         // ========================================================
+
+        function initializeProductTags(values = []) {
+            if (!elements.tags) {
+                productTags = null;
+                return;
+            }
+
+            const input = elements.tags;
+
+            const normalizedValues = normalizeTagValues(values);
+
+            // Destroy instance cũ nếu restore hoặc init lại.
+            if (input._productTagify) {
+                try {
+                    input._productTagify.destroy();
+                } catch (error) {
+                    console.warn("Destroy Product Tagify error:", error);
+                }
+
+                input._productTagify = null;
+            }
+
+            if (typeof Tagify === "undefined") {
+                console.warn("Tagify chưa được tải.");
+                return;
+            }
+
+            input.value = "";
+
+            productTags = new Tagify(input, {
+                whitelist: [],
+                dropdown: {
+                    enabled: 0,
+                    maxItems: 20
+                },
+                originalInputValueFormat: tags =>
+                    tags.map(tag => tag.value).join(",")
+            });
+
+            input._productTagify = productTags;
+
+            if (normalizedValues.length) {
+                productTags.addTags(normalizedValues);
+            }
+
+            productTags.on("change", function () {
+                syncProductTags();
+            });
+        }
 
         function syncProductTags() {
             if (!productTags) {
                 return [];
             }
 
-            return (productTags.value || [])
-                .map(function (tag) {
-                    return {
-                        value: String(tag.value ?? "").trim(),
-                    };
-                })
-                .filter(function (tag) {
-                    return tag.value;
-                });
+            return productTags.value
+                .map(item => String(item.value ?? "").trim())
+                .filter(Boolean);
+        }
+
+        function getProductTagsValue() {
+            return syncProductTags();
+        }
+
+        function getTags() {
+            return syncProductTags();
         }
 
         // ========================================================
-        // PRODUCT CATEGORIES
+        // CATEGORIES
         // ========================================================
 
         async function loadProductCategories(selectedId = null) {
-            const $select = elements.category
-                ? $(elements.category)
-                : $("#CategoryId");
-            if (!$select.length) {
-                return;
-            }
+            if (!elements.category) return;
+
+            const $select = $(elements.category);
 
             try {
                 $select.prop("disabled", true);
 
                 const response = await fetch(
-                    "/admin/product/get-create-product-categories",
+                    "/admin/product/get-create-product-categories"
                 );
 
                 const result = await response.json();
-                if (!response.ok || !result.success) {
-                    Toast.error(result.message || "Unable to load categories.");
 
-                    return;
+                if (!response.ok || !result.success) {
+                    throw new Error(
+                        result.message || "Unable to load categories."
+                    );
                 }
 
                 $select.empty();
 
-                if (Array.isArray(result.data)) {
-                    result.data.forEach(function (category) {
-                        $select.append(new Option(category.text, category.value));
+                (Array.isArray(result.data) ? result.data : [])
+                    .forEach(item => {
+                        $select.append(
+                            new Option(item.text, item.value)
+                        );
                     });
-                }
 
-                if (
+                $select.val(
                     selectedId !== null &&
-                    selectedId !== undefined &&
-                    String(selectedId) !== ""
-                ) {
-                    $select.val(String(selectedId));
-                } else {
-                    $select.val("0");
-                }
+                        selectedId !== undefined &&
+                        String(selectedId) !== ""
+                        ? String(selectedId)
+                        : "0"
+                );
 
                 $select.trigger("change");
-            } catch (error) {
-                console.error("Load product categories error:", error);
 
+            } catch (error) {
+                console.error("Load categories error:", error);
                 Toast.error("Unable to load categories.");
+
             } finally {
                 $select.prop("disabled", false);
             }
         }
-        // ========================================================
-        // BRAND
-        // ========================================================
-        async function loadProductBrands(selectedId = null) {
-            const $select = elements.brand
-                ? $(elements.brand)
-                : $("#BrandId");
 
-            if (!$select.length) {
-                return;
-            }
+        // ========================================================
+        // BRANDS
+        // ========================================================
+
+        async function loadProductBrands(selectedId = null) {
+            if (!elements.brand) return;
+
+            const $select = $(elements.brand);
 
             try {
                 $select.prop("disabled", true);
@@ -654,52 +951,46 @@
                 const result = await response.json();
 
                 if (!response.ok || !result.success) {
-                    Toast.error(result.message || "Unable to load brands.");
-                    return;
+                    throw new Error(
+                        result.message || "Unable to load brands."
+                    );
                 }
 
                 $select.empty();
 
-                if (Array.isArray(result.data)) {
-                    result.data.forEach(function (brand) {
+                (Array.isArray(result.data) ? result.data : [])
+                    .forEach(item => {
                         $select.append(
-                            new Option(brand.text, brand.value)
+                            new Option(item.text, item.value)
                         );
                     });
-                }
 
-                if (
+                $select.val(
                     selectedId !== null &&
-                    selectedId !== undefined &&
-                    String(selectedId) !== ""
-                ) {
-                    $select.val(String(selectedId));
-                } else {
-                    $select.val("");
-                }
+                        selectedId !== undefined
+                        ? String(selectedId)
+                        : ""
+                );
 
                 $select.trigger("change");
 
             } catch (error) {
-                console.error("Load product brands error:", error);
-
+                console.error("Load brands error:", error);
                 Toast.error("Unable to load brands.");
+
             } finally {
                 $select.prop("disabled", false);
             }
         }
 
         // ========================================================
-        // COLLECTION
+        // COLLECTIONS
         // ========================================================
-        async function loadProductCollections(selectedIds = []) {
-            const $select = elements.collections
-                ? $(elements.collections)
-                : $("#SelectedCollectionIds");
 
-            if (!$select.length) {
-                return;
-            }
+        async function loadProductCollections(selectedIds = []) {
+            if (!elements.collections) return;
+
+            const $select = $(elements.collections);
 
             try {
                 $select.prop("disabled", true);
@@ -711,32 +1002,30 @@
                 const result = await response.json();
 
                 if (!response.ok || !result.success) {
-                    Toast.error(result.message || "Unable to load collections.");
-                    return;
+                    throw new Error(
+                        result.message || "Unable to load collections."
+                    );
                 }
 
                 $select.empty();
 
-                if (Array.isArray(result.data)) {
-                    result.data.forEach(function (collection) {
+                (Array.isArray(result.data) ? result.data : [])
+                    .forEach(item => {
                         $select.append(
-                            new Option(collection.text, collection.value)
+                            new Option(item.text, item.value)
                         );
                     });
-                }
 
                 const ids = Array.isArray(selectedIds)
                     ? selectedIds.map(String)
                     : [];
 
-                $select.val(ids);
-
-                $select.trigger("change");
+                $select.val(ids).trigger("change");
 
             } catch (error) {
-                console.error("Load product collections error:", error);
-
+                console.error("Load collections error:", error);
                 Toast.error("Unable to load collections.");
+
             } finally {
                 $select.prop("disabled", false);
             }
@@ -753,49 +1042,60 @@
 
             try {
                 const response = await fetch(
-                    "/admin/product/get-create-attributes",
+                    "/admin/product/get-create-attributes"
                 );
 
-                const result =
-                    await response.json();
+                const result = await response.json();
 
-                console.log('get create product attribute');
-                console.log(result);
-                if (
-                    !response.ok ||
-                    !result.success
-                ) {
+                if (!response.ok || !result.success) {
                     throw new Error(
-                        result.message ||
-                        "Unable to load attributes.",
+                        result.message || "Unable to load attributes."
                     );
                 }
 
-                attributesCache =
-                    Array.isArray(result.data)
-                        ? result.data
-                        : [];
+                attributesCache = Array.isArray(result.data)
+                    ? result.data
+                    : [];
 
                 attributesLoaded = true;
 
                 return attributesCache;
-            } catch (error) {
-                console.error(
-                    "Load attributes error:",
-                    error,
-                );
 
-                Toast.error(
-                    "Unable to load attributes.",
-                );
+            } catch (error) {
+                console.error("Load attributes error:", error);
+                Toast.error("Unable to load attributes.");
 
                 return [];
             }
         }
-        function initializeAttributeSelect2($select) {
-            if (!$select || !$select.length) return;
 
-            // Tránh khởi tạo trùng
+        function findAttributeCodeByName(name) {
+            const normalized = String(name ?? "")
+                .trim()
+                .toLocaleLowerCase();
+
+            if (!normalized) return "";
+
+            const attribute = attributesCache.find(item => {
+                const text = String(item.text ?? "")
+                    .trim()
+                    .toLocaleLowerCase();
+
+                const value = String(item.value ?? "")
+                    .trim()
+                    .toLocaleLowerCase();
+
+                return text === normalized || value === normalized;
+            });
+
+            return attribute
+                ? String(attribute.value ?? "")
+                : "";
+        }
+
+        function initializeAttributeSelect2($select) {
+            if (!$select?.length || !$.fn.select2) return;
+
             if ($select.hasClass("select2-hidden-accessible")) {
                 $select.select2("destroy");
             }
@@ -807,8 +1107,9 @@
                 language: "vi"
             });
         }
+
         function populateAttributeSelect($select, selectedCode = "") {
-            if (!$select || !$select.length) return;
+            if (!$select?.length) return;
 
             $select.empty();
 
@@ -816,44 +1117,56 @@
                 new Option("Chọn phân loại", "", false, false)
             );
 
-            attributesCache.forEach(function (attribute) {
-                $select.append(
-                    new Option(attribute.text, attribute.value)
+            attributesCache.forEach(item => {
+                const option = new Option(
+                    item.text,
+                    item.value,
+                    false,
+                    String(item.value) === String(selectedCode)
                 );
-            });
 
-            $select.val(selectedCode ? String(selectedCode) : "");
+                $select.append(option);
+            });
 
             initializeAttributeSelect2($select);
 
-            $select.trigger("change");
+            $select.val(String(selectedCode ?? "")).trigger("change");
         }
+
         // ========================================================
         // QUILL
         // ========================================================
 
         function initializeQuill() {
-            if (!elements.commentEditor || !elements.commentToolbar) {
-                console.warn("ProductEditor: Không tìm thấy Quill editor hoặc toolbar.");
-                return;
-            }
-
-            if (typeof Quill === "undefined") {
-                console.error("ProductEditor: Quill chưa được load.");
-                return;
-            }
-
             if (quill) {
-                return;
+                return quill;
             }
 
-            quill = new Quill(elements.commentEditor, {
-                modules: {
-                    toolbar: elements.commentToolbar
-                },
-                placeholder: "Product Description",
+            if (
+                typeof Quill === "undefined" ||
+                !elements.commentEditor
+            ) {
+                return null;
+            }
+
+            const toolbar = elements.commentToolbar;
+
+            const options = {
                 theme: "snow"
-            });
+            };
+
+            if (toolbar) {
+                options.modules = {
+                    toolbar: toolbar
+                };
+            }
+
+            quill = new Quill(
+                elements.commentEditor,
+                options
+            );
+
+            return quill;
         }
 
         function getQuillHtml() {
@@ -861,124 +1174,397 @@
                 return "";
             }
 
-            if (quill.getText().trim() === "") {
+            const html = quill.root.innerHTML;
+
+            if (
+                html === "<p><br></p>" ||
+                html === "<div><br></div>"
+            ) {
                 return "";
             }
 
-            return quill.root.innerHTML;
+            return html;
         }
+
         function setQuillHtml(html) {
             if (!quill) {
-                console.warn("ProductEditor: Quill chưa được khởi tạo.");
                 return;
             }
 
-            quill.setText("");
-
-            if (!html || !html.trim()) {
-                return;
-            }
-
-            quill.clipboard.dangerouslyPasteHTML(html);
+            quill.root.innerHTML = html ?? "";
         }
 
         // ========================================================
-        // PRODUCT IMAGE FILEPOND
+        // UPLOAD URL
         // ========================================================
-        function initProductImageFilePond({ images = [], mode = "create" }) {
-            try {
-                const existingImages = mode === "update" && Array.isArray(images) ? images : [];
-                productImagePond = FilePond.create(elements.productImages, {
+
+        function resolveUploadUrl(source) {
+            if (!source) {
+                return "";
+            }
+
+            const value = String(source).trim();
+
+            if (!value) {
+                return "";
+            }
+
+            // URL tuyệt đối: giữ nguyên.
+            if (/^https?:\/\//i.test(value)) {
+                return value;
+            }
+
+            // URL đã có /uploads: không thêm lần nữa.
+            if (value.startsWith("/uploads/")) {
+                return new URL(
+                    value,
+                    window.location.origin
+                ).href;
+            }
+
+            // Backend lưu đường dẫn bắt đầu bằng /products/...
+            const normalized = value.startsWith("/")
+                ? value
+                : `/${value}`;
+
+            return new URL(
+                `/uploads${normalized}`,
+                window.location.origin
+            ).href;
+        }
+
+        // ========================================================
+        // PRODUCT IMAGE HELPERS
+        // ========================================================
+
+        function getProductImageGrid() {
+            return elements.form?.querySelector("#product-image-grid") ||
+                document.querySelector("#product-image-grid");
+        }
+
+        function getProductImageAddButton() {
+            return elements.form?.querySelector("#product-image-add") ||
+                document.querySelector("#product-image-add");
+        }
+
+        function getProductImageByPondId(fileId) {
+            return productImages.find(item =>
+                item.filePondId === fileId
+            ) || null;
+        }
+
+        function getProductImagePreviewUrl(fileItem) {
+            if (!(fileItem?.file instanceof Blob)) {
+                console.warn(
+                    "Invalid preview file:",
+                    fileItem
+                );
+
+                return "";
+            }
+
+            const cached = productImagePreviewUrls.get(fileItem.id);
+
+            if (cached) {
+                return cached;
+            }
+
+            const url = URL.createObjectURL(fileItem.file);
+
+            productImagePreviewUrls.set(fileItem.id, url);
+
+            return url;
+        }
+
+        function revokeProductImagePreviewUrl(fileId) {
+            const url = productImagePreviewUrls.get(fileId);
+
+            if (!url) {
+                return;
+            }
+
+            URL.revokeObjectURL(url);
+            productImagePreviewUrls.delete(fileId);
+        }
+
+        function revokeAllProductImagePreviewUrls() {
+            productImagePreviewUrls.forEach(url => {
+                URL.revokeObjectURL(url);
+            });
+
+            productImagePreviewUrls.clear();
+        }
+
+        // ========================================================
+        // INITIALIZE PRODUCT IMAGE FILEPOND
+        // ========================================================
+
+        function initializeProductImageFilePond() {
+            if (!elements.productImages) {
+                console.warn("Không tìm thấy input #productImages.");
+                return;
+            }
+
+            if (typeof FilePond === "undefined") {
+                console.error("FilePond chưa được tải.");
+                return;
+            }
+
+            if (productImagePond) {
+                const observer =
+                    productImagePond.element?._productPreviewObserver;
+
+                observer?.disconnect();
+                productImagePond.destroy();
+                productImagePond = null;
+            }
+
+            productImages = [];
+
+            productImagePond = FilePond.create(
+                elements.productImages,
+                {
                     allowMultiple: true,
                     allowReorder: true,
+                    allowReplaceItem: true,
 
-                    files: existingImages.map(function (image) {
-                        return {
-                            source: image.url,
+                    allowProcess: false,
+                    instantUpload: false,
 
-                            options: {
-                                type: "local",
+                    maxFiles: MAX_PRODUCT_IMAGES,
+                    maxFileSize: MAX_IMAGE_SIZE,
+                    acceptedFileTypes: ACCEPTED_IMAGE_TYPES,
 
-                                metadata: {
-                                    mediaId: image.id,
-                                    displayOrder: image.displayOrder ?? 0,
-                                    isPrimary: Boolean(image.isPrimary),
-                                    isExisting: true,
-                                },
-                            },
-                        };
-                    }),
+                    allowImagePreview: false,
+
+                    allowImageTransform: false,
+                    allowImageResize: false,
+
+                    labelIdle: "",
+                    credits: false,
+
                     server: {
-                        load: function (source, load, error, progress, abort) {
-                            const url = new URL(`/uploads${source}`, window.location.origin)
-                                .href;
+                        load: function (source, load, error) {
+                            const url = resolveUploadUrl(source);
+
+                            if (!url) {
+                                error("Invalid image URL.");
+                                return;
+                            }
 
                             fetch(url)
-                                .then(function (response) {
+                                .then(response => {
                                     if (!response.ok) {
                                         throw new Error(`HTTP ${response.status}`);
                                     }
 
                                     return response.blob();
                                 })
-                                .then(function (blob) {
-                                    load(blob);
-                                })
-                                .catch(function (err) {
+                                .then(blob => load(blob))
+                                .catch(err => {
+                                    console.error(
+                                        "Load product image error:",
+                                        err
+                                    );
+
                                     error(err.message);
                                 });
-                        },
-                    },
+                        }
+                    }
+                }
+            );
 
-                    maxFiles: 10,
+            bindProductImageEvents();
+            bindProductImageGridEvents();
 
-                    labelMaxFilesExceeded: "Bạn chỉ có thể tải lên tối đa {maxFiles} ảnh",
+            renderProductImageGrid();
+            initializeProductImageSortable();
+        }
 
-                    labelMaxFiles: "Tối đa {maxFiles} ảnh",
+        // ========================================================
+        // RESTORE PRODUCT IMAGES
+        // ========================================================
 
+        async function restoreProductImages(images = []) {
+            if (!productImagePond) {
+                return;
+            }
 
-                    acceptedFileTypes: ["image/jpeg", "image/png", "image/webp"],
+            if (!Array.isArray(images)) {
+                images = [];
+            }
 
-                    styleItemPanelAspectRatio: 1,
+            isRestoringProductImages = true;
 
-                    maxFileSize: "5MB",
+            const grid = getProductImageGrid();
 
-                    allowImagePreview: true,
+            grid?.classList.add("is-restoring");
 
-                    imagePreviewHeight: 60,
+            try {
+                // ------------------------------------------------
+                // REMOVE CURRENT FILES
+                // ------------------------------------------------
 
-                    allowImageResize: false,
+                const currentFiles = productImagePond.getFiles();
 
-                    imageResizeTargetWidth: 300,
+                await Promise.all(
+                    currentFiles.map(async file => {
+                        revokeProductImagePreviewUrl(file.id);
 
-                    imageResizeTargetHeight: 300,
+                        try {
+                            await productImagePond.removeFile(file.id);
+                        } catch (error) {
+                            console.warn(
+                                "Remove old product image error:",
+                                error
+                            );
+                        }
+                    })
+                );
 
-                    imageResizeMode: "contain",
+                productImages = [];
 
-                    allowImageTransform: true,
+                // ------------------------------------------------
+                // SORT SERVER IMAGES
+                // ------------------------------------------------
 
-                    imageTransformOutputQuality: 90,
+                const orderedImages = [...images].sort((a, b) => {
+                    const orderA = Number(
+                        a.displayOrder ?? a.DisplayOrder ?? 0
+                    );
 
-                    itemInsertLocation: "after",
+                    const orderB = Number(
+                        b.displayOrder ?? b.DisplayOrder ?? 0
+                    );
 
-                    itemInsertLocationFreedom: false,
-
-                    labelIdle: 'Kéo & thả ảnh vào đây hoặc <span class="filepond--label-action">Chọn ảnh</span>',
-
-                    styleButtonRemoveItemPosition: "left",
-
-                    styleLoadIndicatorPosition: "center",
+                    return orderA - orderB;
                 });
 
-                const root = productImagePond.element.closest(".filepond--root");
+                // ------------------------------------------------
+                // ADD ALL FILES CONCURRENTLY
+                // ------------------------------------------------
 
-                if (root) {
-                    root.dataset.filepondField = elements.productImages.name;
-                }
+                const results = await Promise.all(
+                    orderedImages.map(async (image, index) => {
+                        const url =
+                            image.url ??
+                            image.Url ??
+                            image.path ??
+                            image.Path ??
+                            "";
 
-                bindProductImageEvents();
+                        if (!url) {
+                            return null;
+                        }
+
+                        try {
+                            const fileItem = await productImagePond.addFile(
+                                url,
+                                {
+                                    type: "local",
+                                    metadata: {
+                                        mediaId:
+                                            image.id ??
+                                            image.Id ??
+                                            null,
+
+                                        url,
+
+                                        displayOrder: Number(
+                                            image.displayOrder ??
+                                            image.DisplayOrder ??
+                                            index
+                                        ),
+
+                                        isPrimary: Boolean(
+                                            image.isPrimary ??
+                                            image.IsPrimary ??
+                                            false
+                                        ),
+
+                                        isExisting: true
+                                    }
+                                }
+                            );
+
+                            if (!fileItem) {
+                                return null;
+                            }
+
+                            return {
+                                id: image.id ?? image.Id ?? null,
+
+                                filePondId: fileItem.id,
+
+                                file: null,
+
+                                url,
+
+                                name:
+                                    image.name ??
+                                    image.Name ??
+                                    fileItem.filename ??
+                                    "",
+
+                                size:
+                                    image.size ??
+                                    image.Size ??
+                                    0,
+
+                                type:
+                                    image.type ??
+                                    image.Type ??
+                                    image.contentType ??
+                                    image.ContentType ??
+                                    "image/*",
+
+                                displayOrder: Number(
+                                    image.displayOrder ??
+                                    image.DisplayOrder ??
+                                    index
+                                ),
+
+                                isPrimary: Boolean(
+                                    image.isPrimary ??
+                                    image.IsPrimary ??
+                                    false
+                                ),
+
+                                isExisting: true,
+
+                                serverId: null
+                            };
+
+                        } catch (error) {
+                            console.error(
+                                "Restore product image failed:",
+                                { url, error }
+                            );
+
+                            return null;
+                        }
+                    })
+                );
+
+                // ------------------------------------------------
+                // UPDATE STATE ONCE
+                // ------------------------------------------------
+
+                productImages = results.filter(Boolean);
+
+                reindexProductImages();
+
             } catch (error) {
-                console.error("FilePond CREATE ERROR:", error);
+                console.error("Restore product images error:", error);
+                throw error;
+
+            } finally {
+                isRestoringProductImages = false;
+
+                grid?.classList.remove("is-restoring");
+
+                // Render một lần sau khi tất cả file hoàn tất.
+                renderProductImageGrid();
             }
         }
 
@@ -990,150 +1576,198 @@
             if (!productImagePond) {
                 return;
             }
+            productImagePond.on("addfilestart", function (fileItem) {
+                if (!fileItem) {
+                    return;
+                }
 
-            // ====================================================
-            // ADD
-            // ====================================================
+                // Tạo ngay một tile loading cho đúng file vừa chọn.
+                createPendingProductImageTile(fileItem);
+            });
+            
+            // ----------------------------------------------------
+            // ADD FILE
+            // ----------------------------------------------------
 
-            productImagePond.on("addfile", function (error, file) {
+            productImagePond.on("addfile", function (error, fileItem) {
                 if (error) {
-                    handleProductImageError(error, file);
-
+                    handleProductImageError(error, fileItem);
                     return;
                 }
 
-                if (!file) {
+                if (!fileItem) {
                     return;
                 }
-                console.log("addfile");
-                console.log(productImages);
-                console.log(file);
-                const exists = productImages.some(function (image) {
-                    return image.filePondId === file.id;
+
+                // Restore sẽ tự xây dựng productImages sau Promise.all.
+                if (isRestoringProductImages) {
+                    return;
+                }
+
+                const metadata = fileItem.getMetadata?.() || {};
+
+                const existing = getProductImageByPondId(fileItem.id);
+
+                if (existing) {
+                    renderProductImageGrid();
+                    return;
+                }
+
+                const isExisting = metadata.isExisting === true;
+
+                productImages.push({
+                    id: metadata.mediaId ?? null,
+                    filePondId: fileItem.id,
+
+                    file: isExisting ? null : fileItem.file,
+                    url: isExisting ? metadata.url ?? null : null,
+
+                    name:
+                        fileItem.filename ??
+                        fileItem.file?.name ??
+                        "",
+
+                    size:
+                        fileItem.fileSize ??
+                        fileItem.file?.size ??
+                        0,
+
+                    type:
+                        fileItem.fileType ??
+                        fileItem.file?.type ??
+                        "image/*",
+
+                    displayOrder: productImages.length,
+                    isPrimary: false,
+
+                    isExisting,
+                    serverId: fileItem.serverId ?? null
                 });
-                const metadata = file.getMetadata();
-                if (!exists) {
-                    productImages.push({
-                        id: metadata.mediaId,
-                        filePondId: file.id,
-                        file: file.file ?? null,
-
-                        displayOrder: productImages.length,
-
-                        isPrimary: productImages.length === 0,
-
-                        /*
-                         * Update có thể giữ ID DB.
-                         */
-
-                        serverId: file.serverId ?? null,
-                    });
-                }
 
                 reindexProductImages();
-
-                renderProductImageEditButtons();
+                renderProductImageGrid();
             });
 
-            // ====================================================
-            // REMOVE
-            // ====================================================
+            // ----------------------------------------------------
+            // REMOVE FILE
+            // ----------------------------------------------------
 
-            productImagePond.on("removefile", function (error, file) {
-                if (error) {
-                    Toast.error("Không thể xóa ảnh.");
-
+            productImagePond.on("removefile", function (error, fileItem) {
+                if (error || !fileItem) {
                     return;
                 }
 
-                if (!file) {
+                if (
+                    isSavingCrop &&
+                    currentCropFile &&
+                    currentCropFile.id === fileItem.id
+                ) {
                     return;
                 }
 
-                /*
-                 * Crop đang replace file.
-                 *
-                 * Không xử lý state ở đây.
-                 */
+                revokeProductImagePreviewUrl(fileItem.id);
 
-                if (currentFile && file.id === currentFile.id) {
-                    return;
-                }
-                console.log('SAU REMOVE: ');
-                const productImageId = file.getMetadata("mediaId"); 
-                console.log(productImageId);
-                productImages = productImages.filter(function (image) {
-                    return String(image.id) !== String(productImageId);
-                });
+                productImages = productImages.filter(item =>
+                    item.filePondId !== fileItem.id
+                );
+
                 reindexProductImages();
-
-                renderProductImageEditButtons();
-                console.log(productImages);
-                Toast.success(`Đã xóa ${file.filename}`);
+                renderProductImageGrid();
             });
 
-            // ====================================================
+            // ----------------------------------------------------
             // UPDATE FILES
-            // ====================================================
+            // ----------------------------------------------------
 
             productImagePond.on("updatefiles", function () {
-                setTimeout(renderProductImageEditButtons, 100);
+                renderProductImageGrid();
             });
 
-            // ====================================================
-            // REORDER
-            // ====================================================
+            // ----------------------------------------------------
+            // REORDER FILES
+            // ----------------------------------------------------
 
-            productImagePond.on("reorderfiles", function () {
-                const files = productImagePond.getFiles();
-
-                files.forEach(function (file, index) {
-                    const image = productImages.find(function (item) {
-                        return item.filePondId === file.id;
-                    });
-
-                    if (image) {
-                        image.displayOrder = index;
-                    }
-                });
-
-                productImages.sort(function (a, b) {
-                    return a.displayOrder - b.displayOrder;
-                });
-
-                reindexProductImages();
-                renderProductImageEditButtons();
+            productImagePond.on("reorderfiles", function (files) {
+                syncProductImageOrder();
+                renderProductImageGrid();
             });
 
-            // ====================================================
+            // ----------------------------------------------------
             // WARNING
-            // ====================================================
+            // ----------------------------------------------------
 
             productImagePond.on("warning", function (error) {
-                if (error && error.body && error.body.includes("Max files")) {
-                    Toast.warning("Bạn chỉ được tải lên tối đa 10 ảnh.");
+                if (!error) {
+                    return;
+                }
+
+                if (
+                    String(error.body ?? "")
+                        .toLowerCase()
+                        .includes("max files")
+                ) {
+                    Toast.warning(
+                        "Bạn chỉ được tải lên tối đa 10 ảnh."
+                    );
                 }
             });
         }
 
+        function createPendingProductImageTile(fileItem) {
+            const grid = getProductImageGrid();
+            const addButton = getProductImageAddButton();
+
+            if (!grid || !addButton) {
+                return;
+            }
+
+            // Không tạo trùng tile.
+            let item = grid.querySelector(
+                `.product-image-item[data-file-id="${fileItem.id}"]`
+            );
+
+            if (item) {
+                return;
+            }
+
+            item = document.createElement("div");
+            item.className = "product-image-item";
+            item.dataset.fileId = fileItem.id;
+            item.draggable = false;
+
+            const preview = document.createElement("div");
+            preview.className = "product-image-preview";
+
+            const loading = document.createElement("div");
+            loading.className = "product-image-loading";
+            loading.innerHTML =
+                '<span class="product-image-spinner"></span>';
+
+            item.append(preview, loading);
+
+            grid.insertBefore(item, addButton);
+        }
         // ========================================================
         // PRODUCT IMAGE ERROR
         // ========================================================
 
-        function handleProductImageError(error, file) {
-            console.error("FilePond add error:", error);
+        function handleProductImageError(error, fileItem) {
+            console.error("Product image error:", error);
 
-            const filename = file?.filename || "Ảnh";
+            const filename =
+                fileItem?.filename ??
+                fileItem?.file?.name ??
+                "Ảnh";
 
-            if (error.code === "file-too-large") {
+            if (error?.code === "file-too-large") {
                 Toast.error(`${filename}: Ảnh vượt quá 5MB.`);
-
                 return;
             }
 
-            if (error.code === "file-invalid-type") {
-                Toast.error(`${filename}: Chỉ chấp nhận JPG, PNG hoặc WEBP.`);
-
+            if (error?.code === "file-invalid-type") {
+                Toast.error(
+                    `${filename}: Chỉ chấp nhận JPG, PNG hoặc WEBP.`
+                );
                 return;
             }
 
@@ -1141,250 +1775,769 @@
         }
 
         // ========================================================
-        // REINDEX PRODUCT IMAGES
+        // SYNC PRODUCT IMAGE ORDER
         // ========================================================
 
-        function reindexProductImages() {
-            productImages.forEach(function (image, index) {
-                image.displayOrder = index;
-
-                image.isPrimary = index === 0;
-            });
-        }
-
-        // ========================================================
-        // PRODUCT IMAGE EDIT BUTTON
-        // ========================================================
-
-        function renderProductImageEditButtons() {
+        function syncProductImageOrder() {
             if (!productImagePond) {
                 return;
             }
 
             const files = productImagePond.getFiles();
 
-            const items =
-                productImagePond.element.querySelectorAll(".filepond--item");
+            const imageMap = new Map(
+                productImages.map(image => [
+                    image.filePondId,
+                    image
+                ])
+            );
 
-            items.forEach(function (item, index) {
-                if (item.querySelector(".fp-edit-button")) {
-                    return;
+            // FilePond là nguồn thứ tự duy nhất.
+            productImages = files
+                .map((file, index) => {
+                    const image = imageMap.get(file.id);
+
+                    if (!image) {
+                        return null;
+                    }
+
+                    return {
+                        ...image,
+                        displayOrder: index,
+                        isPrimary: index === 0
+                    };
+                })
+                .filter(Boolean);
+        }
+
+        function reindexProductImages() {
+            productImages = productImages.map((image, index) => ({
+                ...image,
+                displayOrder: index,
+                isPrimary: index === 0
+            }));
+        }
+
+        // ========================================================
+        // RENDER PRODUCT IMAGE GRID
+        // ========================================================
+
+        function renderProductImageGrid() {
+            if (!productImagePond) {
+                return;
+            }
+
+            const grid = getProductImageGrid();
+            const addButton = getProductImageAddButton();
+
+            if (!grid || !addButton) {
+                return;
+            }
+
+            const files = productImagePond.getFiles();
+
+            const images = [...productImages].sort((a, b) => {
+                // Ảnh chính luôn được ưu tiên hiển thị đầu tiên.
+                if (a.isPrimary !== b.isPrimary) {
+                    return a.isPrimary ? -1 : 1;
                 }
 
-                const file = files[index];
+                return Number(a.displayOrder ?? 0) -
+                    Number(b.displayOrder ?? 0);
+            });
+
+            const fileMap = new Map(
+                files.map(file => [file.id, file])
+            );
+
+            const imageMap = new Map(
+                images.map(image => [image.filePondId, image])
+            );
+
+            // ----------------------------------------------------
+            // REMOVE ITEMS NO LONGER EXIST
+            // ----------------------------------------------------
+
+            grid.querySelectorAll(".product-image-item").forEach(item => {
+                const fileId = item.dataset.fileId;
+
+                if (!fileMap.has(fileId) || !imageMap.has(fileId)) {
+                    item.remove();
+                }
+            });
+
+            // ----------------------------------------------------
+            // RENDER / UPDATE ITEMS
+            // ----------------------------------------------------
+
+            images.forEach(function (image) {
+                const file = fileMap.get(image.filePondId);
 
                 if (!file) {
                     return;
                 }
 
-                const button = document.createElement("button");
+                const fileId = file.id;
 
-                button.type = "button";
+                const imageName =
+                    image.name ||
+                    file.filename ||
+                    file.file?.name ||
+                    "Ảnh sản phẩm";
 
-                button.className = "fp-edit-button";
+                // ------------------------------------------------
+                // FIND EXISTING ITEM
+                // ------------------------------------------------
 
-                button.innerHTML = "✎";
+                let item = grid.querySelector(
+                    `.product-image-item[data-file-id="${fileId}"]`
+                );
 
-                button.title = "Chỉnh sửa ảnh";
+                const isNewItem = !item;
 
-                button.addEventListener("click", function (event) {
-                    event.preventDefault();
+                if (!item) {
+                    item = document.createElement("div");
+                    item.className = "product-image-item";
+                    item.dataset.fileId = fileId;
+                    item.draggable = true;
+                }
 
-                    event.stopPropagation();
+                // ------------------------------------------------
+                // PRIMARY STATE
+                // ------------------------------------------------
 
-                    openCropper(file);
-                });
+                item.classList.toggle(
+                    "is-primary",
+                    Boolean(image.isPrimary)
+                );
 
-                item.appendChild(button);
+                // ------------------------------------------------
+                // PREVIEW CONTAINER
+                // ------------------------------------------------
+
+                let previewContainer = item.querySelector(
+                    ".product-image-preview"
+                );
+
+                if (!previewContainer) {
+                    previewContainer = document.createElement("div");
+                    previewContainer.className = "product-image-preview";
+                }
+
+                // Bảo đảm previewContainer luôn nằm trong item.
+                if (previewContainer.parentElement !== item) {
+                    item.prepend(previewContainer);
+                }
+
+                // ------------------------------------------------
+                // IMAGE ELEMENT
+                // ------------------------------------------------
+
+                let img = previewContainer.querySelector("img");
+
+                if (!img) {
+                    img = document.createElement("img");
+                    img.alt = imageName;
+                    img.loading = "eager";
+                    img.decoding = "async";
+
+                    previewContainer.appendChild(img);
+                }
+
+                img.alt = imageName;
+
+                // ------------------------------------------------
+                // LOADING ELEMENT
+                // ------------------------------------------------
+
+                let loading = item.querySelector(
+                    ".product-image-loading"
+                );
+
+                if (!loading) {
+                    loading = document.createElement("div");
+                    loading.className = "product-image-loading";
+
+                    const spinner = document.createElement("span");
+                    spinner.className = "product-image-spinner";
+
+                    loading.appendChild(spinner);
+                    item.appendChild(loading);
+                }
+
+                // Bảo đảm item đã được gắn vào grid trước khi tải ảnh.
+                if (isNewItem) {
+                    grid.insertBefore(item, addButton);
+                }
+
+                // ------------------------------------------------
+                // IMAGE SOURCE
+                // ------------------------------------------------
+
+                let previewUrl = "";
+
+                if (file.file instanceof Blob) {
+                    previewUrl = getProductImagePreviewUrl(file);
+                }
+
+                if (!previewUrl && image.url) {
+                    previewUrl = resolveUploadUrl(image.url);
+                }
+
+                // ------------------------------------------------
+                // IMAGE LOAD EVENTS
+                // ------------------------------------------------
+
+                // Chỉ xử lý khi URL thực sự thay đổi.
+                const currentUrl = img.dataset.previewUrl || "";
+
+                if (previewUrl && currentUrl !== previewUrl) {
+                    // Hiển thị loading cho tile mới hoặc ảnh thực sự thay đổi.
+                    loading.classList.remove("d-none");
+
+                    item.classList.remove("is-image-error");
+
+                    img.dataset.previewUrl = previewUrl;
+
+                    img.onload = function () {
+                        if (img.dataset.previewUrl !== previewUrl) {
+                            return;
+                        }
+
+                        loading.classList.add("d-none");
+
+                        item.classList.remove("is-image-error");
+                    };
+
+                    img.onerror = function () {
+                        if (img.dataset.previewUrl !== previewUrl) {
+                            return;
+                        }
+
+                        loading.classList.add("d-none");
+
+                        item.classList.add("is-image-error");
+
+                        console.error(
+                            "Không thể hiển thị ProductImage:",
+                            {
+                                id: image.id,
+                                fileId: file.id,
+                                filename: imageName,
+                                url: image.url,
+                                file: file.file
+                            }
+                        );
+                    };
+
+                    // Gán src sau khi item đã được đưa vào DOM.
+                    if (isNewItem) {
+                        grid.insertBefore(item, addButton);
+                    }
+
+                    img.src = previewUrl;
+
+                    // Xử lý ảnh đã cache.
+                    if (img.complete) {
+                        if (img.naturalWidth > 0) {
+                            loading.classList.add("d-none");
+                            item.classList.remove("is-image-error");
+                        } else {
+                            loading.classList.add("d-none");
+                            item.classList.add("is-image-error");
+                        }
+                    }
+                } else if (!previewUrl) {
+                    loading.classList.add("d-none");
+
+                    item.classList.add("is-image-error");
+
+                    console.warn(
+                        "ProductImage chưa có nguồn preview:",
+                        {
+                            fileId: file.id,
+                            file: file.file,
+                            image
+                        }
+                    );
+                }
+
+                // ------------------------------------------------
+                // ACTIONS
+                // ------------------------------------------------
+
+                let actions = item.querySelector(
+                    ".product-image-actions"
+                );
+
+                if (!actions) {
+                    actions = document.createElement("div");
+
+                    actions.className = "product-image-actions";
+
+                    const editButton = document.createElement("button");
+
+                    editButton.type = "button";
+                    editButton.className = "product-image-action";
+                    editButton.dataset.action = "edit";
+                    editButton.title = "Chỉnh sửa ảnh";
+
+                    const editIcon = document.createElement("i");
+
+                    editIcon.className = "ti ti-crop";
+
+                    editButton.appendChild(editIcon);
+
+                    const deleteButton = document.createElement("button");
+
+                    deleteButton.type = "button";
+                    deleteButton.className =
+                        "product-image-action delete";
+
+                    deleteButton.dataset.action = "delete";
+                    deleteButton.title = "Xóa ảnh";
+                    deleteButton.textContent = "×";
+
+                    actions.append(editButton, deleteButton);
+
+                    item.appendChild(actions);
+                }
+
+                // ------------------------------------------------
+                // ENSURE DOM ORDER
+                // ------------------------------------------------
+
+                const expectedNextItem = (() => {
+                    const index = images.indexOf(image);
+
+                    return index < images.length - 1
+                        ? grid.querySelector(
+                            `.product-image-item[data-file-id="${images[index + 1].filePondId}"]`
+                        )
+                        : addButton;
+                })();
+
+                if (expectedNextItem && item.nextElementSibling !== expectedNextItem) {
+                    grid.insertBefore(item, expectedNextItem);
+                }
             });
+
+            // ----------------------------------------------------
+            // ADD BUTTON
+            // ----------------------------------------------------
+
+            const isFull = images.length >= MAX_PRODUCT_IMAGES;
+
+            addButton.disabled = isFull;
+            addButton.classList.toggle("is-disabled", isFull);
         }
 
         // ========================================================
-        // CROP EVENTS
+        // PRODUCT IMAGE GRID EVENTS
         // ========================================================
 
-        // ========================================================
-        // RESTORE PRODUCT IMAGES
-        // ========================================================
+        function bindProductImageGridEvents() {
+            const grid = getProductImageGrid();
 
-        async function restoreProductImages(images) {
-            if (!productImagePond || !Array.isArray(images) || images.length === 0) {
+            if (!grid || grid.dataset.productEditorBound === "true") {
                 return;
             }
 
-            const sortedImages = [...images].sort(function (a, b) {
-                return (
-                    Number(a.displayOrder ?? a.DisplayOrder ?? 0) -
-                    Number(b.displayOrder ?? b.DisplayOrder ?? 0)
+            grid.dataset.productEditorBound = "true";
+
+            grid.addEventListener("click", async function (event) {
+                const addButton = event.target.closest(
+                    "#product-image-add"
                 );
+
+                if (addButton) {
+                    if (
+                        addButton.disabled ||
+                        !productImagePond
+                    ) {
+                        return;
+                    }
+
+                    const input = productImagePond.element
+                        ?.querySelector('input[type="file"]');
+
+                    input?.click();
+
+                    return;
+                }
+
+                const action = event.target.closest("[data-action]");
+
+                if (!action) {
+                    return;
+                }
+
+                const item = action.closest(".product-image-item");
+
+                if (!item || !productImagePond) {
+                    return;
+                }
+
+                const fileId = item.dataset.fileId;
+
+                const fileItem = productImagePond
+                    .getFiles()
+                    .find(file => file.id === fileId);
+
+                if (!fileItem) {
+                    return;
+                }
+
+                if (action.dataset.action === "edit") {
+                    openCropper(fileItem);
+                    return;
+                }
+
+                if (action.dataset.action === "delete") {
+                    try {
+                        await productImagePond.removeFile(fileId);
+                    } catch (error) {
+                        console.error("Remove image error:", error);
+                        Toast.error("Không thể xóa ảnh.");
+                    }
+                }
             });
+        }
 
-            for (const image of sortedImages) {
-                const source =
-                    image.url ??
-                    image.Url ??
-                    image.file ??
-                    image.File ??
-                    image.path ??
-                    image.Path;
 
-                if (!source) {
-                    continue;
+        // =========================================================
+        // GENERATE SLUG
+        // =========================================================
+
+        function bindGenerateSlug() {
+            const form = elements.form;
+
+            if (!form) {
+                return;
+            }
+
+            const btnGenerateSlug = form.querySelector(
+                "#btn-generate-slug"
+            );
+
+            const nameElement = form.querySelector("#Name");
+            const slugElement = form.querySelector("#Slug");
+
+            if (!btnGenerateSlug || !nameElement || !slugElement) {
+                return;
+            }
+
+            btnGenerateSlug.addEventListener("click", async function (event) {
+                event.preventDefault();
+
+                const name = nameElement.value?.trim();
+
+                if (!name) {
+                    Toast.warning("Hãy nhập tên sản phẩm trước.");
+                    nameElement.focus();
+                    return;
                 }
 
                 try {
-                    const fileItem = await productImagePond.addFile(source);
+                    btnGenerateSlug.disabled = true;
+                    btnGenerateSlug.classList.add("disabled");
+                    btnGenerateSlug.innerHTML = "Generating...";
 
-                    const serverId = image.id ?? image.Id ?? null;
+                    const response = await fetch(
+                        `/admin/product/generate-slug-product?name=${encodeURIComponent(name)}`
+                    );
 
-                    const existing = productImages.find(function (item) {
-                        return item.id === fileItem.id;
-                    });
+                    const result = await response.json();
 
-                    if (existing) {
-                        existing.serverId = serverId;
-                    } else {
-                        productImages.push({
-                            id: fileItem.id,
-
-                            file: fileItem.file,
-
-                            displayOrder: Number(
-                                image.displayOrder ??
-                                image.DisplayOrder ??
-                                productImages.length,
-                            ),
-
-                            isPrimary: Boolean(image.isPrimary ?? image.IsPrimary ?? false),
-
-                            serverId: serverId,
-                        });
+                    if (!response.ok || !result.success) {
+                        Toast.error(
+                            result.message || "Unable to generate slug."
+                        );
+                        return;
                     }
+
+                    slugElement.value = result.slug;
+
+                    clearValidationErrors(form);
                 } catch (error) {
-                    console.warn("Cannot restore product image:", source, error);
+                    console.error("Generate slug error:", error);
+                    Toast.error("Unable to generate slug.");
+                } finally {
+                    btnGenerateSlug.disabled = false;
+                    btnGenerateSlug.classList.remove("disabled");
+                    btnGenerateSlug.innerHTML =
+                        '<i class="ti ti-wand me-1"></i> Generate Slug';
                 }
+            });
+        }
+        // ========================================================
+        // PRODUCT IMAGE SORTABLE
+        // ========================================================
+
+        function initializeProductImageSortable() {
+            const grid = getProductImageGrid();
+
+            if (!grid || typeof Sortable === "undefined") {
+                return;
             }
 
-            reindexProductImages();
+            if (productImageSortable) {
+                productImageSortable.destroy();
+                productImageSortable = null;
+            }
 
-            setTimeout(renderProductImageEditButtons, 100);
+            productImageSortable = new Sortable(grid, {
+                animation: 150,
+
+                draggable: ".product-image-item",
+
+                filter: ".product-image-actions, .product-image-action",
+
+                preventOnFilter: false,
+
+                ghostClass: "is-dragging",
+
+                onEnd: async function (event) {
+                    if (!productImagePond) {
+                        return;
+                    }
+
+                    const grid = getProductImageGrid();
+
+                    if (!grid) {
+                        return;
+                    }
+
+                    try {
+                        // Thứ tự người dùng vừa kéo trên UI.
+                        const orderedIds = Array.from(
+                            grid.querySelectorAll(".product-image-item[data-file-id]")
+                        ).map(item => item.dataset.fileId);
+
+                        // Đồng bộ thứ tự vào FilePond.
+                        for (let index = 0; index < orderedIds.length; index++) {
+                            const currentFiles = productImagePond.getFiles();
+
+                            const currentIndex = currentFiles.findIndex(
+                                file => file.id === orderedIds[index]
+                            );
+
+                            if (currentIndex === -1 || currentIndex === index) {
+                                continue;
+                            }
+
+                            await productImagePond.moveFile(
+                                orderedIds[index],
+                                index
+                            );
+                        }
+
+                        // Đồng bộ lại dữ liệu theo FilePond.
+                        syncProductImageOrder();
+                        renderProductImageGrid();
+
+                    } catch (error) {
+                        console.error("Reorder product image error:", error);
+
+                        syncProductImageOrder();
+                        renderProductImageGrid();
+
+                        Toast.error("Không thể thay đổi thứ tự ảnh.");
+                    }
+                }
+            });
         }
-        function initializeCropperEvents() {
-            $(document)
-                .off("click.productEditor", "#rotateLeft")
-                .on("click.productEditor", "#rotateLeft", function () {
-                    if (cropper && !isSavingCrop) {
-                        cropper.rotate(-90);
-                    }
-                });
-            $(document)
-                .off("click.productEditor", "#rotateRight")
-                .on("click.productEditor", "#rotateRight", function () {
-                    if (cropper && !isSavingCrop) {
-                        cropper.rotate(90);
-                    }
-                });
 
-            $(document)
-                .off("click.productEditor", "#zoomIn")
-                .on("click.productEditor", "#zoomIn", function () {
-                    if (cropper && !isSavingCrop) {
-                        cropper.zoom(0.1);
-                    }
-                });
+        // ========================================================
+        // GET PRODUCT IMAGES
+        // ========================================================
 
-            $(document)
-                .off("click.productEditor", "#zoomOut")
-                .on("click.productEditor", "#zoomOut", function () {
-                    if (cropper && !isSavingCrop) {
-                        cropper.zoom(-0.1);
-                    }
-                });
-            $(document)
-                .off("click.productEditor", "#resetCrop")
-                .on("click.productEditor", "#resetCrop", function () {
-                    if (cropper && !isSavingCrop) {
-                        cropper.reset();
-                    }
-                });
+        function getProductImages() {
+            const grid = getProductImageGrid();
 
-            $(document)
-                .off("click.productEditor", "#resetCrop")
-                .on("click.productEditor", "#zoomOut", function () {
-                    if (cropper && !isSavingCrop) {
-                        cropper.reset();
-                    }
-                });
+            if (!grid) {
+                return productImages.map(image => ({ ...image }));
+            }
 
+            const orderedIds = Array.from(
+                grid.querySelectorAll(".product-image-item[data-file-id]")
+            ).map(item => item.dataset.fileId);
+
+            const imageMap = new Map(
+                productImages.map(image => [image.filePondId, image])
+            );
+
+            productImages = orderedIds
+                .map(fileId => imageMap.get(fileId))
+                .filter(Boolean)
+                .map((image, index) => ({
+                    ...image,
+                    displayOrder: index,
+                    isPrimary: index === 0
+                }));
+
+            return productImages.map(image => ({ ...image }));
+        }
+
+        function getProductImagePond() {
+            return productImagePond;
+        }
+
+        // ========================================================
+        // CROPPER EVENTS
+        // ========================================================
+
+        function bindCropperEvents() {
+
+            // Đóng bằng nút X
+            elements.closeCrop?.addEventListener("click", closeCropper);
+
+            // Nút Hủy
+            elements.cancelCrop?.addEventListener("click", closeCropper);
+
+            // Lưu ảnh đã crop
             elements.saveCrop?.addEventListener("click", saveCrop);
-            $(document)
-                .off("click.productEditor", "#cancelCrop")
-                .on("click.productEditor", "#cancelCrop", function () {
-                    if (cropper && !isSavingCrop) {
-                        closeCropper();
-                    }
-                });
-            $(document)
-                .off("click.productEditor", "#closeCrop")
-                .on("click.productEditor", "#closeCrop", function () {
-                    if (cropper && !isSavingCrop) {
-                        closeCropper();
-                    }
-                });
+
+            // Xoay trái
+            elements.rotateLeft?.addEventListener("click", function () {
+                cropper?.rotate(-90);
+            });
+
+            // Xoay phải
+            elements.rotateRight?.addEventListener("click", function () {
+                cropper?.rotate(90);
+            });
+
+            // Zoom in
+            elements.zoomIn?.addEventListener("click", function () {
+                cropper?.zoom(0.1);
+            });
+
+            // Zoom out
+            elements.zoomOut?.addEventListener("click", function () {
+                cropper?.zoom(-0.1);
+            });
+
+            // Reset
+            elements.resetCrop?.addEventListener("click", function () {
+                cropper?.reset();
+            });
+
+            // Click vùng bên ngoài dialog để đóng
+            elements.cropModal?.addEventListener("click", function (event) {
+                if (event.target === elements.cropModal) {
+                    closeCropper();
+                }
+            });
+
+            // Nhấn ESC để đóng
+            document.addEventListener("keydown", function (event) {
+                if (
+                    event.key === "Escape" &&
+                    elements.cropModal?.classList.contains("show")
+                ) {
+                    closeCropper();
+                }
+            });
         }
 
         // ========================================================
         // OPEN CROPPER
         // ========================================================
 
-        function openCropper(file) {
-            if (!file || !file.file || !elements.cropModal || !elements.cropImage) {
+        function openCropper(fileItem) {
+            if (!(fileItem?.file instanceof Blob)) {
+                Toast.warning("Không tìm thấy ảnh để chỉnh sửa.");
                 return;
             }
 
+            if (!elements.cropImage) {
+                Toast.warning("Không tìm thấy vùng hiển thị ảnh.");
+                return;
+            }
+
+            const modal = elements.cropModal;
+
+            if (!(modal instanceof HTMLElement)) {
+                console.error("Crop modal không hợp lệ:", modal);
+                Toast.error("Không tìm thấy cửa sổ chỉnh sửa ảnh.");
+                return;
+            }
+
+            const trigger = document.activeElement;
+
+            closeCropper();
+
+            cropTriggerElement = trigger;
+
+            currentCropFile = fileItem;
+
+            cropObjectUrl = URL.createObjectURL(fileItem.file);
+
+            const imageElement = elements.cropImage;
+
+            // ----------------------------------------------------
+            // TITLE
+            // ----------------------------------------------------
+
             if (elements.cropTitle) {
-                elements.cropTitle.innerHTML = `Chỉnh sửa ảnh: <span>${escapeHtml(
-                    file.filename,
-                )}</span>`;
+                elements.cropTitle.textContent =
+                    fileItem.filename || "Chỉnh sửa ảnh";
             }
 
-            if (cropper) {
-                cropper.destroy();
+            // ----------------------------------------------------
+            // IMAGE LOAD
+            // ----------------------------------------------------
 
-                cropper = null;
-            }
+            imageElement.onload = function () {
+                if (currentCropFile?.id !== fileItem.id) {
+                    return;
+                }
 
-            currentFile = file;
+                if (typeof Cropper === "undefined") {
+                    console.error("Cropper.js chưa được tải.");
+                    Toast.error("Cropper.js chưa được tải.");
+                    return;
+                }
 
-            objectUrl = URL.createObjectURL(file.file);
+                if (cropper) {
+                    cropper.destroy();
+                    cropper = null;
+                }
 
-            elements.cropImage.src = objectUrl;
-
-            elements.cropModal.classList.add("show");
-
-            elements.cropImage.onload = function () {
-                cropper = new Cropper(elements.cropImage, {
+                cropper = new Cropper(imageElement, {
                     viewMode: 1,
-
                     dragMode: "move",
-
                     autoCropArea: 1,
-
                     responsive: true,
-
-                    background: false,
-
-                    movable: true,
-
-                    zoomable: true,
-
-                    rotatable: true,
-
-                    scalable: true,
-
-                    aspectRatio: NaN,
+                    restore: false,
+                    guides: true,
+                    center: true,
+                    highlight: false,
+                    cropBoxMovable: true,
+                    cropBoxResizable: true,
+                    toggleDragModeOnDblclick: false
                 });
             };
+
+            imageElement.onerror = function () {
+                console.error("Không thể tải ảnh để crop:", fileItem);
+
+                Toast.error("Không thể tải ảnh để chỉnh sửa.");
+
+                closeCropper();
+            };
+
+            // ----------------------------------------------------
+            // SHOW CUSTOM MODAL
+            // ----------------------------------------------------
+            modal.inert = false;
+            modal.style.display = "flex";
+            modal.classList.add("show");
+            modal.setAttribute("aria-hidden", "false");
+
+            // Đăng ký onload trước khi gán src.
+            imageElement.src = cropObjectUrl;
         }
 
         // ========================================================
@@ -1392,157 +2545,238 @@
         // ========================================================
 
         async function saveCrop() {
-            if (isSavingCrop) {
-                return;
-            }
-
-            if (!cropper || !currentFile || !productImagePond) {
+            if (
+                !cropper ||
+                !currentCropFile ||
+                !productImagePond ||
+                isSavingCrop
+            ) {
                 return;
             }
 
             isSavingCrop = true;
+            setCropSavingState(true);
 
-            if (elements.saveCrop) {
-                elements.saveCrop.disabled = true;
-
-                elements.saveCrop.textContent = "Đang lưu...";
-            }
+            const oldFile = currentCropFile;
+            const oldId = oldFile.id;
 
             try {
-                const imageIndex = productImages.findIndex(function (image) {
-                    return image.id === currentFile.id;
-                });
-
-                if (imageIndex === -1) {
-                    throw new Error("Không tìm thấy ảnh.");
-                }
-
-                const oldImage = productImages[imageIndex];
-
                 const canvas = cropper.getCroppedCanvas({
+                    maxWidth: 2400,
+                    maxHeight: 2400,
                     imageSmoothingEnabled: true,
-
-                    imageSmoothingQuality: "high",
+                    imageSmoothingQuality: "high"
                 });
 
                 if (!canvas) {
-                    throw new Error("Không thể tạo canvas.");
+                    throw new Error("Không thể tạo ảnh đã cắt.");
                 }
 
-                const blob = await new Promise(function (resolve, reject) {
+                const blob = await new Promise((resolve, reject) => {
                     canvas.toBlob(
-                        function (result) {
-                            if (!result) {
-                                reject(new Error("Không thể tạo ảnh."));
-
-                                return;
+                        result => {
+                            if (result) {
+                                resolve(result);
+                            } else {
+                                reject(new Error("Không thể xuất ảnh."));
                             }
-
-                            resolve(result);
                         },
                         "image/jpeg",
-                        0.92,
+                        0.92
                     );
                 });
 
-                const newFile = new File([blob], currentFile.filename, {
-                    type: "image/jpeg",
+                const originalName =
+                    oldFile.filename || "product-image";
 
-                    lastModified: Date.now(),
-                });
+                const filename = originalName.replace(
+                    /\.[^.]+$/,
+                    ""
+                ) + ".jpg";
 
-                const oldFileId = currentFile.id;
+                const croppedFile = new File(
+                    [blob],
+                    filename,
+                    {
+                        type: "image/jpeg",
+                        lastModified: Date.now()
+                    }
+                );
 
-                const oldIndex = productImagePond.getFiles().findIndex(function (item) {
-                    return item.id === oldFileId;
-                });
+                const oldMetadata =
+                    oldFile.getMetadata?.() || {};
 
-                if (oldIndex === -1) {
-                    throw new Error("Không tìm thấy vị trí file cũ.");
+                // Thêm ảnh mới trước khi xóa ảnh cũ.
+                const newFileItem = await productImagePond.addFile(
+                    croppedFile,
+                    {
+                        metadata: {
+                            ...oldMetadata,
+                            mediaId: oldMetadata.mediaId ?? null,
+                            isExisting: false,
+                            isCropped: true
+                        }
+                    }
+                );
+
+                if (!newFileItem) {
+                    throw new Error("Không thể thêm ảnh đã cắt.");
                 }
 
-                await productImagePond.removeFile(oldFileId);
+                const oldImage = getProductImageByPondId(oldId);
 
-                const addedFile = await productImagePond.addFile(newFile);
+                const newImage = getProductImageByPondId(
+                    newFileItem.id
+                );
 
-                const newFiles = productImagePond.getFiles();
-
-                const currentIndex = newFiles.findIndex(function (item) {
-                    return item.id === addedFile.id;
-                });
-
-                if (currentIndex !== -1 && currentIndex !== oldIndex) {
-                    await productImagePond.moveFile(currentIndex, oldIndex);
+                if (oldImage && newImage) {
+                    Object.assign(newImage, {
+                        id: oldImage.id ?? null,
+                        displayOrder: oldImage.displayOrder,
+                        isPrimary: oldImage.isPrimary,
+                        isExisting: false
+                    });
                 }
 
-                productImages[imageIndex] = {
-                    ...oldImage,
+                // Chỉ xóa ảnh cũ sau khi thêm ảnh mới thành công.
+                await productImagePond.removeFile(oldId);
 
-                    id: addedFile.id,
+                syncProductImageOrder();
+                renderProductImageGrid();
 
-                    file: addedFile.file,
-                };
+                Toast.success("Đã cập nhật ảnh.");
 
-                productImages[imageIndex].displayOrder = oldImage.displayOrder;
-
-                productImages[imageIndex].isPrimary = oldImage.isPrimary;
+                // Mở khóa trước khi đóng modal.
+                isSavingCrop = false;
 
                 closeCropper();
 
-                setTimeout(renderProductImageEditButtons, 100);
             } catch (error) {
-                console.error("Crop error:", error);
+                console.error("Save crop error:", error);
 
-                Toast.error("Không thể lưu ảnh. Vui lòng thử lại.");
+                Toast.error(
+                    error.message || "Không thể lưu ảnh đã cắt."
+                );
+
             } finally {
                 isSavingCrop = false;
-
-                if (elements.saveCrop) {
-                    elements.saveCrop.disabled = false;
-
-                    elements.saveCrop.textContent = "Lưu thay đổi";
-                }
+                setCropSavingState(false);
             }
         }
+        function setCropSavingState(isSaving) {
+            const buttons = [
+                elements.saveCrop,
+                elements.cancelCrop,
+                elements.closeCrop,
+                elements.rotateLeft,
+                elements.rotateRight,
+                elements.zoomIn,
+                elements.zoomOut,
+                elements.resetCrop
+            ];
 
+            buttons.forEach(button => {
+                if (button) {
+                    button.disabled = isSaving;
+                }
+            });
+            elements.saveCrop?.classList.toggle("is-saving", isSaving);
+            if (elements.saveCrop) {
+                elements.saveCrop.textContent = isSaving
+                    ? "Đang lưu..."
+                    : "Lưu thay đổi";
+            }
+        }
         // ========================================================
         // CLOSE CROPPER
         // ========================================================
 
         function closeCropper() {
-            elements.cropModal?.classList.remove("show");
+            // Không cho đóng khi đang lưu ảnh.
+            if (isSavingCrop) {
+                return;
+            }
+
+            const modal = elements.cropModal;
+
+            if (modal instanceof HTMLElement) {
+                if (modal.contains(document.activeElement)) {
+                    document.activeElement.blur();
+                }
+
+                modal.classList.remove("show");
+                modal.style.display = "none";
+
+                modal.setAttribute("inert", "");
+                modal.setAttribute("aria-hidden", "true");
+            }
 
             if (cropper) {
-                cropper.destroy();
+                try {
+                    cropper.destroy();
+                } catch (error) {
+                    console.warn("Destroy Cropper error:", error);
+                }
 
                 cropper = null;
             }
 
-            if (objectUrl) {
-                URL.revokeObjectURL(objectUrl);
-
-                objectUrl = null;
+            if (elements.cropImage) {
+                elements.cropImage.onload = null;
+                elements.cropImage.onerror = null;
+                elements.cropImage.removeAttribute("src");
             }
 
-            currentFile = null;
+            if (cropObjectUrl) {
+                URL.revokeObjectURL(cropObjectUrl);
+                cropObjectUrl = null;
+            }
+
+            currentCropFile = null;
+
+            if (modal instanceof HTMLElement) {
+                modal.classList.remove("show");
+                modal.style.display = "none";
+                modal.setAttribute("aria-hidden", "true");
+                modal.inert = true;
+            }
         }
 
         // ========================================================
         // OPTION REPEATER
         // ========================================================
 
-        function initializeOptionRepeater() {
-            const $repeater = elements.optionsRepeater
+        function getOptionsRepeater() {
+            return elements.optionsRepeater
                 ? $(elements.optionsRepeater)
-                : $(".form-repeater");
+                : $();
+        }
+
+        function getOptionList() {
+            const $repeater = getOptionsRepeater();
+
+            return $repeater.find(
+                '[data-repeater-list="Options"]'
+            );
+        }
+
+        function initializeOptionRepeater() {
+            const $repeater = getOptionsRepeater();
 
             if (!$repeater.length) {
                 return;
             }
 
-            let row = 2;
+            if (typeof $repeater.repeater !== "function") {
+                console.error("jquery-repeater chưa được tải.");
+                return;
+            }
 
-            let col = 1;
+            if (optionRepeaterInitialized) {
+                return;
+            }
+
+            let row = 1;
 
             $repeater.repeater({
                 initEmpty: true,
@@ -1550,30 +2784,28 @@
                 show: function () {
                     const $item = $(this);
 
-                    const $controls = $item.find(".form-control, .form-select");
+                    const $controls = $item.find(
+                        ".form-control, .form-select"
+                    );
 
                     const $labels = $item.find(".form-label");
 
-                    $controls.each(function (i) {
-                        const id = "form-repeater-" + row + "-" + col;
+                    $controls.each(function (index) {
+                        const id = `product-option-${row}-${index}`;
 
                         $(this).attr("id", id);
 
-                        if ($labels[i]) {
-                            $($labels[i]).attr("for", id);
+                        if ($labels[index]) {
+                            $($labels[index]).attr("for", id);
                         }
-
-                        col++;
                     });
 
                     row++;
 
-                    $item.slideDown();
+                    $item.slideDown(150);
 
-                    // Khởi tạo các control khác
                     initializeOptionItem($item);
 
-                    // Load attributes trước, sau đó populate và khởi tạo Select2
                     populateAttributeSelect(
                         $item.find(".option-name")
                     );
@@ -1582,45 +2814,31 @@
 
                     updateApplyButton();
                 },
+
                 hide: function (deleteElement) {
                     const $item = $(this);
 
                     destroyOptionItem($item);
 
-                    $item.slideUp(function () {
+                    $item.slideUp(150, function () {
                         deleteElement();
 
                         updateOptionNames();
+
                         updateApplyButton();
 
-                        requestAnimationFrame(function () {
+                        if (!isRestoringOptions) {
                             generateVariants();
-                        });
+                        }
                     });
-                },
-                //hide: function (
-                //    deleteElement,
-                //) {
-                //    const $item =
-                //        $(this);
-
-                //    destroyOptionItem(
-                //        $item,
-                //    );
-
-                //    $item.slideUp(
-                //        function () {
-                //            deleteElement();
-
-                //            generateVariants();
-
-                //            updateOptionNames();
-
-                //            updateApplyButton();
-                //        },
-                //    );
-                //},
+                }
             });
+
+            optionRepeaterInitialized = true;
+
+            // Repeater khởi tạo với initEmpty: true.
+            updateOptionNames();
+            updateApplyButton();
         }
 
         // ========================================================
@@ -1628,7 +2846,17 @@
         // ========================================================
 
         function initializeOptionItem($item) {
+            if (!$item?.length) {
+                return;
+            }
+
             initializeOptionTagify($item);
+
+            const $select = $item.find(".option-name");
+
+            if ($select.length) {
+                populateAttributeSelect($select);
+            }
         }
 
         // ========================================================
@@ -1636,13 +2864,20 @@
         // ========================================================
 
         function destroyOptionItem($item) {
+            if (!$item?.length) {
+                return;
+            }
+
             const sortable = $item.data("sortable-instance");
 
             if (sortable) {
                 try {
                     sortable.destroy();
                 } catch (error) {
-                    console.warn("Destroy Tagify Sortable error:", error);
+                    console.warn(
+                        "Destroy option Sortable error:",
+                        error
+                    );
                 }
 
                 $item.removeData("sortable-instance");
@@ -1654,10 +2889,19 @@
                 try {
                     tagify.destroy();
                 } catch (error) {
-                    console.warn("Destroy Tagify error:", error);
+                    console.warn(
+                        "Destroy option Tagify error:",
+                        error
+                    );
                 }
 
                 $item.removeData("tagify-instance");
+            }
+
+            const $select = $item.find(".option-name");
+
+            if ($select.hasClass("select2-hidden-accessible")) {
+                $select.select2("destroy");
             }
         }
 
@@ -1669,40 +2913,46 @@
             const input = $item.find(".option-values")[0];
 
             if (!input) {
-                return;
+                return null;
             }
 
-            if ($item.data("tagify-instance")) {
-                const tagify = $item.data("tagify-instance");
+            const existing = $item.data("tagify-instance");
 
-                initializeTagifySortable($item, tagify);
+            if (existing) {
+                return existing;
+            }
 
-                return;
+            if (typeof Tagify === "undefined") {
+                console.error("Tagify chưa được tải.");
+                return null;
             }
 
             const tagify = new Tagify(input, {
                 duplicates: false,
-
                 editTags: true,
 
                 dropdown: {
-                    enabled: 0,
-                },
+                    enabled: 0
+                }
             });
+
             $item.data("tagify-instance", tagify);
 
-            function handleOptionChange() {
+            function handleChange() {
                 if (isRestoringOptions) {
                     return;
                 }
-                  generateVariants();
+
+                generateVariants();
             }
 
-            tagify.on("add", handleOptionChange);
-            tagify.on("remove", handleOptionChange);
-            tagify.on("edit:updated", handleOptionChange);
+            tagify.on("add", handleChange);
+            tagify.on("remove", handleChange);
+            tagify.on("edit:updated", handleChange);
 
             initializeTagifySortable($item, tagify);
+
+            return tagify;
         }
 
         // ========================================================
@@ -1712,11 +2962,7 @@
         function initializeTagifySortable($item, tagify) {
             const tagContainer = $item.find(".tagify")[0];
 
-            if (!tagContainer) {
-                setTimeout(function () {
-                    initializeTagifySortable($item, tagify);
-                }, 0);
-
+            if (!tagContainer || !tagify) {
                 return;
             }
 
@@ -1725,8 +2971,6 @@
             }
 
             if (typeof Sortable === "undefined") {
-                console.warn("SortableJS is not loaded.");
-
                 return;
             }
 
@@ -1739,15 +2983,21 @@
 
                 filter: "input",
 
+                preventOnFilter: false,
+
                 onStart: function () {
-                    $(tagContainer).addClass("tagify-sortable-active");
+                    tagContainer.classList.add(
+                        "tagify-sortable-active"
+                    );
                 },
 
                 onEnd: function () {
-                    $(tagContainer).removeClass("tagify-sortable-active");
+                    tagContainer.classList.remove(
+                        "tagify-sortable-active"
+                    );
 
                     syncTagifyOrder(tagify, tagContainer);
-                },
+                }
             });
 
             $item.data("sortable-instance", sortable);
@@ -1758,44 +3008,37 @@
         // ========================================================
 
         function syncTagifyOrder(tagify, tagContainer) {
-            const orderedValues = [];
-
-            $(tagContainer)
-                .children(".tagify__tag")
-                .each(function () {
-                    const value = $(this).attr("value");
-
-                    if (value !== undefined && value !== null) {
-                        orderedValues.push(String(value));
-                    }
-                });
-
-            if (orderedValues.length === 0) {
+            if (!tagify || !tagContainer) {
                 return;
             }
 
-            const currentTags = tagify.value;
+            const orderedValues = Array.from(
+                tagContainer.querySelectorAll(".tagify__tag")
+            ).map(tag =>
+                String(tag.getAttribute("value") ?? "")
+            ).filter(Boolean);
+
+            if (!orderedValues.length) {
+                return;
+            }
 
             const tagMap = new Map();
 
-            currentTags.forEach(function (tag) {
+            tagify.value.forEach(tag => {
                 tagMap.set(String(tag.value), tag);
             });
 
-            const reorderedTags = [];
+            const reorderedTags = orderedValues
+                .map(value => tagMap.get(value))
+                .filter(Boolean);
 
-            orderedValues.forEach(function (value) {
-                const tag = tagMap.get(value);
+            if (reorderedTags.length !== tagify.value.length) {
+                return;
+            }
 
-                if (tag) {
-                    reorderedTags.push(tag);
-                }
-            });
-
-            const changed = reorderedTags.some(function (tag, index) {
-                const oldTag = currentTags[index];
-
-                return !oldTag || String(oldTag.value) !== String(tag.value);
+            const changed = reorderedTags.some((tag, index) => {
+                return String(tag.value) !==
+                    String(tagify.value[index]?.value);
             });
 
             if (!changed) {
@@ -1803,17 +3046,10 @@
             }
 
             /*
-             * Không remove/add.
-             *
-             * Không trigger Tagify event.
+             * Gán trực tiếp để không kích hoạt Tagify add/remove.
              */
 
             tagify.value = reorderedTags;
-
-            /*
-             * Chỉ generate lại variant
-             * theo thứ tự mới.
-             */
 
             generateVariants();
         }
@@ -1822,111 +3058,90 @@
         // RESTORE OPTIONS
         // ========================================================
 
-        async function restoreOptions(options) {
+        async function restoreOptions(options = []) {
+            if (!Array.isArray(options)) {
+                return;
+            }
+
+            const $repeater = getOptionsRepeater();
+            const $list = getOptionList();
+
+            if (!$repeater.length || !$list.length) {
+                return;
+            }
+
             isRestoringOptions = true;
+
             try {
+                // Xóa item cũ nếu restore lần thứ hai.
+                $list.children("[data-repeater-item]").each(function () {
+                    destroyOptionItem($(this));
+                    $(this).remove();
+                });
 
-                if (!Array.isArray(options) || options.length === 0) {
+                if (!options.length) {
+                    syncOptionsFromForm();
+                    updateOptionNames();
+                    updateApplyButton();
                     return;
                 }
 
-                const $repeater = elements.optionsRepeater
-                    ? $(elements.optionsRepeater)
-                    : $(".form-repeater");
+                const $createButton = $repeater.find(
+                    "[data-repeater-create]"
+                );
 
-                if (!$repeater.length) {
-                    return;
+                if (!$createButton.length) {
+                    throw new Error(
+                        "Không tìm thấy [data-repeater-create]."
+                    );
                 }
-
-                const $list = $repeater.find('[data-repeater-list="Options"]');
-
-                if (!$list.length) {
-                    return;
-                }
-
-                /*
-                 * initEmpty: true
-                 *
-                 * Vì vậy cần add từng item.
-                 */
 
                 for (const option of options) {
-                    const repeaterApi = $repeater.repeater;
-
-                    /*
-                     * jquery-repeater không expose
-                     * add() ở mọi version.
-                     *
-                     * Trigger click vào button
-                     * data-repeater-create là ổn định nhất.
-                     */
-
-                    const createButton = $repeater.find("[data-repeater-create]");
-
-                    if (!createButton.length) {
-                        console.warn("data-repeater-create not found.");
-
-                        break;
-                    }
-
-                    createButton.trigger("click");
-
-                    /*
-                     * Chờ repeater clone item.
-                     */
+                    $createButton.trigger("click");
 
                     await nextTick();
 
-                    const $items = $list.children("[data-repeater-item]");
-
-                    const $item = $items.last();
+                    const $item = $list
+                        .children("[data-repeater-item]")
+                        .last();
 
                     if (!$item.length) {
                         continue;
                     }
 
-                    const name =
+                    const attributeCode = String(
+                        option.code ??
+                        option.Code ??
                         option.name ??
                         option.Name ??
-                        "";
+                        ""
+                    );
 
-                    const values =
-                        normalizeTagValues(
-                            option.values ??
-                            option.Values ??
-                            [],
-                        );
+                    const values = normalizeTagValues(
+                        option.values ??
+                        option.Values ??
+                        []
+                    );
 
-                    const $select =
-                        $item.find(".option-name");
+                    // Chỉ khởi tạo Tagify, không khởi tạo lại Select2
+                    // vì việc này sẽ làm mất attributeCode vừa chọn.
+                    initializeOptionTagify($item);
 
-                    if (!$select.length) {
-                        continue;
-                    }
-
-                    /*
-                     * Option name
-                     */
-                    console.log(option);
-                    const attributeCode =
-                        option.name ??
-                        option.code ??
-                        findAttributeCodeByName(name);
+                    const $select = $item.find(".option-name");
 
                     populateAttributeSelect(
                         $select,
-                        attributeCode,
+                        attributeCode
                     );
-                    /*
-                     * Tagify
-                     */
 
                     const tagify = $item.data("tagify-instance");
 
-                    if (tagify && values.length) {
+                    if (tagify) {
                         tagify.removeAllTags();
 
-                        tagify.addTags(values);
+                        if (values.length) {
+                            tagify.addTags(values);
+                        }
                     }
                 }
 
@@ -1935,24 +3150,27 @@
                 updateApplyButton();
 
                 syncOptionsFromForm();
+
             } finally {
                 isRestoringOptions = false;
             }
         }
 
         // ========================================================
-        // SYNC OPTIONS
+        // SYNC OPTIONS FROM FORM
         // ========================================================
 
         function syncOptionsFromForm() {
             const options = [];
 
-            $('[data-repeater-list="Options"]')
+            getOptionList()
                 .children("[data-repeater-item]")
                 .each(function () {
                     const $item = $(this);
 
-                    const name = $item.find(".option-name").val();
+                    const name = String(
+                        $item.find(".option-name").val() ?? ""
+                    ).trim();
 
                     if (!name) {
                         return;
@@ -1961,23 +3179,16 @@
                     const tagify = $item.data("tagify-instance");
 
                     if (!tagify) {
-                        console.warn("Tagify instance not found:", name);
-
                         return;
                     }
 
                     const values = tagify.value
-                        .map(function (tag) {
-                            return String(tag.value).trim();
-                        })
-                        .filter(function (value) {
-                            return value !== "";
-                        });
+                        .map(tag => String(tag.value ?? "").trim())
+                        .filter(Boolean);
 
                     options.push({
                         name: name,
-
-                        values: values,
+                        values: values
                     });
                 });
 
@@ -1987,63 +3198,55 @@
         }
 
         // ========================================================
-        // OPTION NAME
+        // UPDATE OPTION NAMES
         // ========================================================
 
         function updateOptionNames() {
-            const selectedNames = [];
+            const $selects = getOptionList().find(".option-name");
 
-            $('[data-repeater-list="Options"] .option-name').each(function () {
-                const value = $(this).val();
+            const selectedNames = $selects
+                .map(function () {
+                    return String($(this).val() ?? "");
+                })
+                .get()
+                .filter(Boolean);
 
-                if (value) {
-                    selectedNames.push(value);
-                }
-            });
+            $selects.each(function () {
+                const currentValue = String($(this).val() ?? "");
 
-            $('[data-repeater-list="Options"] .option-name').each(function () {
-                const currentValue = $(this).val();
+                $(this).find("option").each(function () {
+                    const optionValue = String($(this).val() ?? "");
 
-                $(this)
-                    .find("option")
-                    .each(function () {
-                        const optionValue = $(this).val();
+                    if (!optionValue) {
+                        return;
+                    }
 
-                        if (!optionValue) {
-                            return;
-                        }
+                    const shouldDisable =
+                        selectedNames.includes(optionValue) &&
+                        optionValue !== currentValue;
 
-                        const disabled =
-                            selectedNames.includes(optionValue) &&
-                            optionValue !== currentValue;
-
-                        $(this).prop("disabled", disabled);
-                    });
+                    $(this).prop("disabled", shouldDisable);
+                });
             });
         }
 
         // ========================================================
-        // APPLY BUTTON
+        // UPDATE APPLY BUTTON
         // ========================================================
 
         function updateApplyButton() {
-            const itemCount = $('[data-repeater-list="Options"]').children(
-                "[data-repeater-item]",
-            ).length;
+            const itemCount = getOptionList()
+                .children("[data-repeater-item]")
+                .length;
 
-            const $button = elements.btnApplyAll
-                ? $(elements.btnApplyAll)
-                : $("#btn-apply-all");
-
-            if (!$button.length) {
+            if (!elements.btnApplyAll) {
                 return;
             }
 
-            if (itemCount > 0) {
-                $button.removeClass("d-none");
-            } else {
-                $button.addClass("d-none");
-            }
+            $(elements.btnApplyAll).toggleClass(
+                "d-none",
+                itemCount === 0
+            );
         }
 
         // ========================================================
@@ -2053,15 +3256,14 @@
         function generateCombinations(options) {
             let combinations = [{}];
 
-            options.forEach(function (option) {
+            options.forEach(option => {
                 const next = [];
 
-                combinations.forEach(function (combination) {
-                    option.values.forEach(function (value) {
+                option.values.forEach(value => {
+                    combinations.forEach(combination => {
                         next.push({
                             ...combination,
-
-                            [option.name]: value,
+                            [option.name]: value
                         });
                     });
                 });
@@ -2076,12 +3278,10 @@
         // VARIANT KEY
         // ========================================================
 
-        function getVariantKey(options) {
+        function getVariantKey(options = {}) {
             return Object.keys(options)
                 .sort()
-                .map(function (key) {
-                    return `${key}:${options[key]}`;
-                })
+                .map(key => `${key}:${options[key]}`)
                 .join("|");
         }
 
@@ -2089,7 +3289,7 @@
         // IMAGE GROUP KEY
         // ========================================================
 
-        function getImageKey(options) {
+        function getImageKey(options = {}) {
             const firstOption = productVariantState.options[0];
 
             if (!firstOption) {
@@ -2098,127 +3298,15 @@
 
             const value = options[firstOption.name];
 
-            if (value === undefined || value === null || value === "") {
+            if (
+                value === undefined ||
+                value === null ||
+                value === ""
+            ) {
                 return "";
             }
 
             return `${firstOption.name}:${value}`;
-        }
-
-        // ========================================================
-        // GENERATE VARIANTS
-        // ========================================================
-
-
-        function generateVariants() {
-            const options = syncOptionsFromForm();
-
-            // ====================================================
-            // NO OPTIONS
-            // ====================================================
-
-            if (options.length === 0) {
-                if (isRestoringOptions) {
-                    return;
-                }
-
-                productVariantState.variants = [];
-
-                cleanupRemovedImageGroups([]);
-
-                renderVariantTable([]);
-
-                return;
-            }
-
-            // ====================================================
-            // EMPTY OPTION
-            // ====================================================
-
-            const hasEmptyOption = options.some(
-                option =>
-                    !Array.isArray(option.values) ||
-                    option.values.length === 0
-            );
-
-            if (hasEmptyOption) {
-                // Không xóa variants trong lúc khôi phục dữ liệu
-                if (isRestoringOptions) {
-                    return;
-                }
-
-                // Giữ state để có thể khôi phục nếu option được nhập lại
-                renderVariantTable([]);
-
-                return;
-            }
-
-            // ====================================================
-            // COMBINATIONS
-            // ====================================================
-
-            const combinations = generateCombinations(options);
-
-            const oldVariants = productVariantState.variants || [];
-
-            const oldVariantMap = new Map(
-                oldVariants.map(function (variant) {
-                    return [variant.key, variant];
-                })
-            );
-
-            // ====================================================
-            // CREATE / PRESERVE
-            // ====================================================
-
-            const variants = combinations.map(function (combination) {
-                const key = getVariantKey(combination);
-                const imageKey = getImageKey(combination);
-
-                const oldVariant = oldVariantMap.get(key);
-
-                if (oldVariant) {
-                    oldVariant.options = combination;
-                    oldVariant.imageKey = imageKey;
-                    oldVariant.image = getImageGroupImage(imageKey);
-
-                    return oldVariant;
-                }
-
-                return {
-                    key: key,
-                    id: null,
-                    options: combination,
-                    imageKey: imageKey,
-                    price: "",
-                    weight: "",
-                    stock: "",
-                    sku: "",
-                    barcode: "",
-                    image: getImageGroupImage(imageKey),
-                };
-            });
-
-            productVariantState.variants = variants;
-
-            cleanupRemovedImageGroups(variants);
-
-            renderVariantTable(variants);
-        }
-
-
-        // ========================================================
-        // IMAGE GROUP IMAGE
-        // ========================================================
-
-        function getImageGroupImage(imageKey) {
-            if (!imageKey) {
-                return null;
-            }
-
-            const group = variantImageGroups.get(imageKey);
-
-            return group?.image || null;
         }
 
         // ========================================================
@@ -2235,6 +3323,7 @@
             if (!group) {
                 group = {
                     image: null,
+                    pendingMediaId: null
                 };
 
                 variantImageGroups.set(imageKey, group);
@@ -2244,55 +3333,172 @@
         }
 
         // ========================================================
-        // CLEANUP IMAGE GROUPS
+        // GET IMAGE GROUP IMAGE
         // ========================================================
-        // =========================================================
-        // CLEANUP REMOVED IMAGE GROUPS
-        // =========================================================
 
-        function cleanupRemovedImageGroups(variants) {
-            const currentImageKeys = new Set();
+        function getImageGroupImage(imageKey) {
+            if (!imageKey) {
+                return null;
+            }
 
-            variants.forEach(function (variant) {
-                if (variant.imageKey) {
-                    currentImageKeys.add(variant.imageKey);
+            return variantImageGroups.get(imageKey)?.image ?? null;
+        }
+
+        // ========================================================
+        // SYNC IMAGE GROUP TO VARIANTS
+        // ========================================================
+
+        function syncVariantImagesFromImageGroup(imageKey) {
+            const image = getImageGroupImage(imageKey);
+
+            productVariantState.variants.forEach(variant => {
+                if (variant.imageKey === imageKey) {
+                    variant.image = image;
                 }
-            });
-
-            const removedKeys = [];
-
-            variantImageGroups.forEach(function (group, imageKey) {
-                if (!currentImageKeys.has(imageKey)) {
-                    removedKeys.push(imageKey);
-                }
-            });
-
-            removedKeys.forEach(function (imageKey) {
-                destroyVariantFilePond(imageKey);
-
-                variantImageGroups.delete(imageKey);
             });
         }
 
-        // =========================================================
-        // DESTROY ONE VARIANT FILEPOND
-        // =========================================================
+        // ========================================================
+        // GENERATE VARIANTS
+        // ========================================================
 
-        function destroyVariantFilePond(imageKey) {
-            if (!imageKey) {
+        function generateVariants() {
+            const options = syncOptionsFromForm();
+
+            // ----------------------------------------------------
+            // NO OPTIONS
+            // ----------------------------------------------------
+
+            if (!options.length) {
+                if (isRestoringOptions) {
+                    return;
+                }
+
+                productVariantState.variants = [];
+
+                cleanupRemovedImageGroups([]);
+
+                renderVariantTable([]);
+
                 return;
             }
 
-            const variantPond = variantFilePonds.get(imageKey);
+            // ----------------------------------------------------
+            // EMPTY OPTION VALUES
+            // ----------------------------------------------------
 
-            if (!variantPond) {
+            const hasEmptyOption = options.some(option =>
+                !Array.isArray(option.values) ||
+                option.values.length === 0
+            );
+
+            if (hasEmptyOption) {
+                if (!isRestoringOptions) {
+                    // Không xóa state variants cũ.
+                    renderVariantTable([]);
+                }
+
+                return;
+            }
+
+            // ----------------------------------------------------
+            // GENERATE COMBINATIONS
+            // ----------------------------------------------------
+
+            const combinations = generateCombinations(options);
+
+            const oldVariants = productVariantState.variants || [];
+
+            const oldVariantMap = new Map(
+                oldVariants.map(variant => [
+                    variant.key || getVariantKey(variant.options),
+                    variant
+                ])
+            );
+
+            // ----------------------------------------------------
+            // PRESERVE EXISTING VALUES
+            // ----------------------------------------------------
+
+            const variants = combinations.map(combination => {
+                const key = getVariantKey(combination);
+                const imageKey = getImageKey(combination);
+
+                const oldVariant = oldVariantMap.get(key);
+
+                if (oldVariant) {
+                    oldVariant.key = key;
+                    oldVariant.options = combination;
+                    oldVariant.imageKey = imageKey;
+
+                    oldVariant.image = getImageGroupImage(imageKey);
+
+                    return oldVariant;
+                }
+
+                return {
+                    key,
+                    id: null,
+                    options: combination,
+                    imageKey,
+
+                    price: "",
+                    weight: "",
+                    stock: "",
+                    sku: "",
+                    barcode: "",
+
+                    image: getImageGroupImage(imageKey)
+                };
+            });
+
+            productVariantState.variants = variants;
+
+            cleanupRemovedImageGroups(variants);
+
+            renderVariantTable(variants);
+        }
+
+        // ========================================================
+        // CLEANUP REMOVED IMAGE GROUPS
+        // ========================================================
+
+        function cleanupRemovedImageGroups(variants = []) {
+            const activeKeys = new Set(
+                variants
+                    .map(variant => variant.imageKey)
+                    .filter(Boolean)
+            );
+
+            for (const imageKey of variantImageGroups.keys()) {
+                if (activeKeys.has(imageKey)) {
+                    continue;
+                }
+
+                destroyVariantFilePond(imageKey);
+
+                variantImageGroups.delete(imageKey);
+            }
+        }
+
+        // ========================================================
+        // DESTROY ONE VARIANT FILEPOND
+        // ========================================================
+
+        function destroyVariantFilePond(imageKey) {
+            const pond = variantFilePonds.get(imageKey);
+
+            if (!pond) {
                 return;
             }
 
             try {
-                variantPond.destroy();
+                pond.destroy();
             } catch (error) {
-                console.warn("Destroy variant FilePond error:", error);
+                console.warn(
+                    "Destroy variant FilePond error:",
+                    error
+                );
             }
 
             variantFilePonds.delete(imageKey);
@@ -2302,20 +3508,14 @@
         // RENDER VARIANT TABLE
         // ========================================================
 
-        function renderVariantTable(variants) {
+        function renderVariantTable(variants = []) {
             const $table = elements.variantsTable
                 ? $(elements.variantsTable)
-                : $("#product-variants-table");
+                : $();
 
             if (!$table.length) {
                 return;
             }
-
-            cleanupRemovedImageGroups(variants);
-
-            // ====================================================
-            // DESTROY DATATABLE
-            // ====================================================
 
             if ($.fn.DataTable.isDataTable($table[0])) {
                 $table.DataTable().clear().destroy();
@@ -2323,215 +3523,185 @@
 
             variantDataTable = null;
 
-            // ====================================================
-            // CLEAR
-            // ====================================================
-
             $table.find("thead").empty();
-
             $table.find("tbody").empty();
 
-            // ====================================================
-            // EMPTY
-            // ====================================================
-
-            if (!variants || variants.length === 0) {
+            if (!variants.length) {
                 return;
             }
 
-            // ====================================================
-            // COLUMNS
-            // ====================================================
-
             const columns = [];
 
-            // ====================================================
+            // ----------------------------------------------------
             // OPTION COLUMNS
-            // ====================================================
-            console.log("productVariantState.options");
-            console.log(productVariantState.options);
-            productVariantState.options.forEach(function (option, optionIndex) {
+            // ----------------------------------------------------
+
+            productVariantState.options.forEach((option, optionIndex) => {
                 columns.push({
-                    title: option.name,
+                    title: escapeHtml(option.name),
 
                     data: null,
 
                     orderable: false,
-
                     searchable: false,
 
-                    className: `variant-option-cell variant-option-${optionIndex} text-center`,
+                    className:
+                        `variant-option-cell variant-option-${optionIndex} text-center`,
 
                     render: function (data, type, row, meta) {
-                        const value = row.options[option.name] ?? "";
+                        const value =
+                            row.options?.[option.name] ?? "";
 
                         if (optionIndex === 0) {
-                            const isFirstRow = isFirstRowOfOptionGroupByIndex(
-                                meta.row,
-                                variants,
-                            );
+                            const firstRow =
+                                isFirstRowOfOptionGroup(
+                                    meta.row,
+                                    variants
+                                );
 
-                            if (isFirstRow) {
-                                const imageKey = row.imageKey;
-
-                                const encodedImageKey = encodeURIComponent(imageKey);
-
-                                return `
-                                            <div class="variant-option-wrapper">
-
-                                                <div class="variant-option-value">
-                                                    ${escapeHtml(value)}
-                                                </div>
-
-                                                <div
-                                                    class="variant-option-image variant-filepond-container"
-                                                    data-image-key="${escapeAttribute(
-                                    encodedImageKey,
-                                )}">
-                                                </div>
-
-                                            </div>
-                                        `;
+                            if (!firstRow) {
+                                return escapeHtml(value);
                             }
 
-                            return escapeHtml(value);
+                            return `
+                                <div class="variant-option-wrapper">
+                                    <div class="variant-option-value">
+                                        ${escapeHtml(value)}
+                                    </div>
+
+                                    <div
+                                        class="variant-option-image variant-filepond-container"
+                                        data-image-key="${escapeAttribute(
+                                encodeURIComponent(row.imageKey)
+                            )}">
+                                    </div>
+                                </div>
+                            `;
                         }
 
                         return `
-                                    <div class="variant-option-value-only">
-                                        ${escapeHtml(value)}
-                                    </div>
-                                `;
-                    },
+                            <div class="variant-option-value-only">
+                                ${escapeHtml(value)}
+                            </div>
+                        `;
+                    }
                 });
             });
 
-            // ====================================================
+            // ----------------------------------------------------
             // PRICE
-            // ====================================================
+            // ----------------------------------------------------
 
             columns.push({
                 title: "Price",
-
                 data: null,
-
                 orderable: false,
-
                 searchable: false,
-
                 className: "variant-price-cell",
 
                 render: function (data, type, row) {
                     return `
-                            <input
-                                type="number"
-                                class="form-control variant-price"
-                                data-variant-key="${escapeAttribute(row.key)}"
-                                value="${escapeAttribute(row.price)}"
-                                min="0"
-                                step="1000"
-                                placeholder="Price">
-                        `;
-                },
+                        <input
+                            type="number"
+                            class="form-control variant-price"
+                            data-variant-key="${escapeAttribute(row.key)}"
+                            value="${escapeAttribute(row.price ?? "")}"
+                            min="0"
+                            step="1000"
+                            placeholder="Price">
+                    `;
+                }
             });
+
+            // ----------------------------------------------------
+            // WEIGHT
+            // ----------------------------------------------------
+
             columns.push({
                 title: "Weight",
                 data: null,
                 orderable: false,
                 searchable: false,
                 className: "variant-weight-cell",
+
                 render: function (data, type, row) {
                     return `
-            <input
-                type="number"
-                class="form-control variant-weight"
-                data-variant-key="${escapeAttribute(row.key)}"
-                value="${escapeAttribute(row.weight ?? "")}"
-                min="0"
-                step="100"
-                placeholder="Weight">
-        `;
-                },
+                        <input
+                            type="number"
+                            class="form-control variant-weight"
+                            data-variant-key="${escapeAttribute(row.key)}"
+                            value="${escapeAttribute(row.weight ?? "")}"
+                            min="0"
+                            step="1"
+                            placeholder="Weight">
+                    `;
+                }
             });
-            // ====================================================
+
+            // ----------------------------------------------------
             // STOCK
-            // ====================================================
+            // ----------------------------------------------------
 
             columns.push({
-                title: "STOCK",
-
+                title: "Stock",
                 data: null,
-
                 orderable: false,
-
                 searchable: false,
-
                 className: "variant-stock-cell",
 
                 render: function (data, type, row) {
                     return `
-                            <input
-                                type="number"
-                                class="form-control variant-stock"
-                                data-variant-key="${escapeAttribute(row.key)}"
-                                value="${escapeAttribute(row.stock)}"
-                                min="0"
-                                step="1"
-                                placeholder="Stock">
-                        `;
-                },
+                        <input
+                            type="number"
+                            class="form-control variant-stock"
+                            data-variant-key="${escapeAttribute(row.key)}"
+                            value="${escapeAttribute(row.stock ?? "")}"
+                            min="0"
+                            step="1"
+                            placeholder="Stock">
+                    `;
+                }
             });
 
-            // ====================================================
+            // ----------------------------------------------------
             // SKU
-            // ====================================================
+            // ----------------------------------------------------
 
             columns.push({
                 title: "SKU",
-
                 data: null,
-
                 orderable: false,
-
                 searchable: false,
-
                 className: "variant-sku-cell",
 
                 render: function (data, type, row) {
                     return `
-                            <input
-                                type="text"
-                                class="form-control variant-sku"
-                                data-variant-key="${escapeAttribute(row.key)}"
-                                value="${escapeAttribute(row.sku)}"
-                                placeholder="SKU">
-                        `;
-                },
+                        <input
+                            type="text"
+                            class="form-control variant-sku"
+                            data-variant-key="${escapeAttribute(row.key)}"
+                            value="${escapeAttribute(row.sku ?? "")}"
+                            placeholder="SKU">
+                    `;
+                }
             });
 
-            // ====================================================
+            // ----------------------------------------------------
             // DATATABLE
-            // ====================================================
+            // ----------------------------------------------------
 
             variantDataTable = $table.DataTable({
                 data: variants,
-
-                columns: columns,
+                columns,
 
                 paging: false,
-
                 searching: false,
-
                 ordering: false,
-
                 info: false,
-
                 lengthChange: false,
 
                 autoWidth: false,
-
                 responsive: false,
-
                 scrollX: false,
 
                 destroy: true,
@@ -2539,50 +3709,73 @@
                 drawCallback: function () {
                     const api = this.api();
 
-                    /*
-                     * Không destroy FilePond.
-                     *
-                     * Chỉ move DOM.
-                     */
-
                     initializeVariantFilePonds();
 
                     mergeVariantOptionCells(api);
-                },
+                }
             });
         }
 
         // ========================================================
-        // MERGE OPTION CELLS
+        // FIRST ROW OF OPTION GROUP
+        // ========================================================
+
+        function isFirstRowOfOptionGroup(rowIndex, variants) {
+            if (rowIndex === 0) {
+                return true;
+            }
+
+            const firstOption = productVariantState.options[0];
+
+            if (!firstOption) {
+                return false;
+            }
+
+            const current = variants[rowIndex];
+            const previous = variants[rowIndex - 1];
+
+            if (!current || !previous) {
+                return false;
+            }
+
+            return (
+                current.options?.[firstOption.name] !==
+                previous.options?.[firstOption.name]
+            );
+        }
+
+        // ========================================================
+        // MERGE VARIANT OPTION CELLS
         // ========================================================
 
         function mergeVariantOptionCells(api) {
-            const rows = api
-                .rows({
-                    page: "current",
-                })
-                .nodes();
+            const rows = api.rows({
+                page: "current"
+            }).nodes();
 
-            if (!rows || rows.length === 0) {
+            if (!rows?.length) {
                 return;
             }
 
             const optionCount = productVariantState.options.length;
 
-            for (let optionIndex = optionCount - 1; optionIndex >= 0; optionIndex--) {
-                mergeOptionColumn(api, rows, optionIndex);
+            for (
+                let optionIndex = optionCount - 1;
+                optionIndex >= 0;
+                optionIndex--
+            ) {
+                mergeOptionColumn(
+                    api,
+                    rows,
+                    optionIndex
+                );
             }
         }
 
-        // ========================================================
-        // MERGE ONE OPTION COLUMN
-        // ========================================================
-
         function mergeOptionColumn(api, rows, optionIndex) {
-            const cellSelector = `.variant-option-${optionIndex}`;
+            const selector = `.variant-option-${optionIndex}`;
 
             let groupStart = 0;
-
             let previousKey = null;
 
             for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
@@ -2597,17 +3790,22 @@
                 for (let i = 0; i <= optionIndex; i++) {
                     const option = productVariantState.options[i];
 
-                    groupValues.push(rowData.options[option.name] ?? "");
+                    groupValues.push(
+                        rowData.options?.[option.name] ?? ""
+                    );
                 }
 
                 const currentKey = JSON.stringify(groupValues);
 
-                if (previousKey !== null && currentKey !== previousKey) {
-                    finalizeRowSpanBySelector(
+                if (
+                    previousKey !== null &&
+                    currentKey !== previousKey
+                ) {
+                    finalizeRowSpan(
                         rows,
-                        cellSelector,
+                        selector,
                         groupStart,
-                        rowIndex - 1,
+                        rowIndex - 1
                     );
 
                     groupStart = rowIndex;
@@ -2616,76 +3814,51 @@
                 previousKey = currentKey;
             }
 
-            finalizeRowSpanBySelector(
+            finalizeRowSpan(
                 rows,
-                cellSelector,
+                selector,
                 groupStart,
-                rows.length - 1,
+                rows.length - 1
             );
         }
 
-        // ========================================================
-        // FIRST ROW OF OPTION GROUP
-        // ========================================================
+        function finalizeRowSpan(
+            rows,
+            selector,
+            startIndex,
+            endIndex
+        ) {
+            const rowSpan = endIndex - startIndex + 1;
 
-        function isFirstRowOfOptionGroupByIndex(rowIndex, variants) {
-            const firstOption = productVariantState.options[0];
-
-            if (!firstOption) {
-                return false;
-            }
-
-            if (rowIndex === 0) {
-                return true;
-            }
-
-            const currentVariant = variants[rowIndex];
-
-            const previousVariant = variants[rowIndex - 1];
-
-            if (!currentVariant || !previousVariant) {
-                return false;
-            }
-
-            const currentValue = currentVariant.options[firstOption.name] ?? "";
-
-            const previousValue = previousVariant.options[firstOption.name] ?? "";
-
-            return currentValue !== previousValue;
-        }
-
-        // ========================================================
-        // FINALIZE ROWSPAN
-        // ========================================================
-
-        function finalizeRowSpanBySelector(rows, selector, startIndex, endIndex) {
-            const rowspan = endIndex - startIndex + 1;
-
-            if (rowspan <= 1) {
+            if (rowSpan <= 1) {
                 return;
             }
 
-            const firstCell = $(rows[startIndex]).find(selector);
+            const $firstCell = $(rows[startIndex]).find(selector);
 
-            if (!firstCell.length) {
+            if (!$firstCell.length) {
                 return;
             }
 
-            firstCell.attr("rowspan", rowspan);
+            $firstCell.attr("rowspan", rowSpan);
 
-            for (let i = startIndex + 1; i <= endIndex; i++) {
-                $(rows[i]).find(selector).remove();
+            for (
+                let index = startIndex + 1;
+                index <= endIndex;
+                index++
+            ) {
+                $(rows[index]).find(selector).remove();
             }
         }
 
         // ========================================================
-        // VARIANT FILEPOND
+        // INITIALIZE VARIANT FILEPONDS
         // ========================================================
 
         function initializeVariantFilePonds() {
             const $table = elements.variantsTable
                 ? $(elements.variantsTable)
-                : $("#product-variants-table");
+                : $();
 
             if (!$table.length) {
                 return;
@@ -2694,21 +3867,27 @@
             $table.find(".variant-filepond-container").each(function () {
                 const container = this;
 
-                const encodedImageKey = $(container).attr("data-image-key");
+                const encodedKey = container.dataset.imageKey;
 
-                if (!encodedImageKey) {
+                if (!encodedKey) {
                     return;
                 }
 
-                const imageKey = decodeURIComponent(encodedImageKey);
+                let imageKey;
+
+                try {
+                    imageKey = decodeURIComponent(encodedKey);
+                } catch {
+                    return;
+                }
 
                 if (!imageKey) {
                     return;
                 }
 
-                const variant = productVariantState.variants.find(function (item) {
-                    return item.imageKey === imageKey;
-                });
+                const variant = productVariantState.variants.find(item =>
+                    item.imageKey === imageKey
+                );
 
                 if (!variant) {
                     return;
@@ -2717,16 +3896,21 @@
                 const existingPond = variantFilePonds.get(imageKey);
 
                 if (existingPond) {
-                    const pondElement = existingPond.element;
-
-                    if (pondElement && pondElement.parentNode !== container) {
-                        container.appendChild(pondElement);
+                    if (
+                        existingPond.element &&
+                        existingPond.element.parentNode !== container
+                    ) {
+                        container.appendChild(existingPond.element);
                     }
 
                     return;
                 }
 
-                createVariantFilePond(container, imageKey, variant);
+                createVariantFilePond(
+                    container,
+                    imageKey,
+                    variant
+                );
             });
         }
 
@@ -2734,141 +3918,118 @@
         // CREATE VARIANT FILEPOND
         // ========================================================
 
-        function createVariantFilePond(container, imageKey, variant) {
-            if (!container) {
-                return;
-            }
-
-            if (!imageKey) {
-                return;
-            }
-
-            if (variantFilePonds.has(imageKey)) {
+        function createVariantFilePond(
+            container,
+            imageKey,
+            variant
+        ) {
+            if (
+                !container ||
+                !imageKey ||
+                variantFilePonds.has(imageKey)
+            ) {
                 return;
             }
 
             const input = document.createElement("input");
 
             input.type = "file";
-
-            input.accept = "image/png,image/jpeg,image/webp";
-
-            //container.innerHTML = "";
+            input.accept = ACCEPTED_IMAGE_TYPES.join(",");
 
             container.appendChild(input);
 
-            const image = variant?.image ?? null;
+            const image = variant.image ?? null;
 
             const files = image?.url
-                ? [
-                    {
-                        source: image.url,
+                ? [{
+                    source: image.url,
 
-                        options: {
-                            type: "local",
+                    options: {
+                        type: "local",
 
-                            metadata: {
-                                mediaId: image.id,
-
-                                isExisting: true,
-                            },
-                        },
-                    },
-                ]
+                        metadata: {
+                            mediaId: image.id ?? null,
+                            url: image.url,
+                            isExisting: true
+                        }
+                    }
+                }]
                 : [];
-            const variantPond = FilePond.create(input, {
+
+            const pond = FilePond.create(input, {
                 allowMultiple: false,
-
-                files: files,
-
                 maxFiles: 1,
 
                 allowReplaceItem: true,
-
-                acceptedFileTypes: ["image/png", "image/jpeg", "image/webp"],
-
-                labelIdle: 'Kéo ảnh vào hoặc <span class="filepond--label-action">Chọn ảnh</span>',
-
                 allowProcess: false,
-
                 instantUpload: false,
+
+                acceptedFileTypes: ACCEPTED_IMAGE_TYPES,
+
+                files,
 
                 allowImagePreview: true,
 
                 imagePreviewHeight: 70,
-
                 imagePreviewMinHeight: 70,
-
                 imagePreviewMaxHeight: 70,
 
                 stylePanelLayout: "compact",
-
                 styleButtonRemoveItemPosition: "left",
-
-                styleLoadIndicatorPosition: "center",
 
                 credits: false,
 
-                fileInfo: false,
-
                 server: {
                     load: function (source, load, error) {
-                        console.log("========== VARIANT IMAGE LOAD ==========");
+                        const url = resolveUploadUrl(source);
 
-                        console.log("imageKey:", imageKey);
-
-                        console.log("source:", source);
-
-                        /*
-                         * Backend trả:
-                         *
-                         * /products/2026/08/xxx.png
-                         *
-                         * FilePond cần load:
-                         *
-                         * /uploads/products/2026/08/xxx.png
-                         */
-
-                        const normalizedSource = String(source).startsWith("/")
-                            ? source
-                            : `/${source}`;
-
-                        const url = new URL(
-                            `/uploads${normalizedSource}`,
-                            window.location.origin,
-                        ).href;
-
-                        console.log("VARIANT IMAGE URL:", url);
+                        if (!url) {
+                            error("Invalid variant image URL.");
+                            return;
+                        }
 
                         fetch(url)
-                            .then(function (response) {
-                                console.log("HTTP:", response.status, response.statusText);
-
+                            .then(response => {
                                 if (!response.ok) {
-                                    throw new Error(`HTTP ${response.status}`);
+                                    throw new Error(
+                                        `HTTP ${response.status}`
+                                    );
                                 }
 
                                 return response.blob();
                             })
-                            .then(function (blob) {
-                                load(blob);
-                            })
-                            .catch(function (err) {
-                                console.error("VARIANT IMAGE LOAD ERROR:", err);
+                            .then(blob => load(blob))
+                            .catch(err => {
+                                console.error(
+                                    "Variant image load error:",
+                                    err
+                                );
 
                                 error(err.message);
                             });
-                    },
-                },
+                    }
+                }
             });
-            variantFilePonds.set(imageKey, variantPond);
 
-            // ========================================
-            // ADD
-            // ========================================
+            variantFilePonds.set(imageKey, pond);
 
-            variantPond.on("addfile", function (error, fileItem) {
+            // ----------------------------------------------------
+            // ADD FILE
+            // ----------------------------------------------------
+
+            pond.on("addfile", function (error, fileItem) {
                 if (error || !fileItem?.file) {
+                    return;
+                }
+
+                const metadata = fileItem.getMetadata?.() || {};
+
+                /*
+                 * FilePond nạp ảnh local:
+                 * Không được chuyển ảnh cũ thành ảnh upload mới.
+                 */
+
+                if (metadata.isExisting === true) {
                     return;
                 }
 
@@ -2877,99 +4038,122 @@
                 if (!group) {
                     return;
                 }
-                const existingMediaId = group.image?.id ?? null;
-                const imageData = {
-                    //id: image.id,
-                    id: existingMediaId,
+
+                const previousMediaId =
+                    group.pendingMediaId ??
+                    group.image?.id ??
+                    null;
+
+                group.image = {
+                    id: previousMediaId,
+
                     url: null,
+
                     file: fileItem.file,
+
                     name:
                         fileItem.filename ??
                         fileItem.file.name ??
                         "",
+
                     size:
                         fileItem.fileSize ??
                         fileItem.file.size ??
                         0,
+
                     type:
                         fileItem.fileType ??
                         fileItem.file.type ??
                         "image/*",
+
                     serverId: null,
+
+                    isExisting: false
                 };
 
+                group.pendingMediaId = null;
 
-                group.image = imageData;
-
-                syncVariantImagesFromImageGroup(
-                    imageKey,
-                );
+                syncVariantImagesFromImageGroup(imageKey);
             });
 
-            // ========================================
-            // REMOVE
-            // ========================================
+            // ----------------------------------------------------
+            // REMOVE FILE
+            // ----------------------------------------------------
 
-            variantPond.on("removefile", function (error, fileItem) {
+            pond.on("removefile", function (error, fileItem) {
                 if (error || !fileItem) {
                     return;
                 }
 
-                const group =
-                    variantImageGroups.get(
-                        imageKey,
-                    );
+                const group = variantImageGroups.get(imageKey);
 
-                if (group) {
-                    group.image = null;
+                if (!group) {
+                    return;
                 }
 
-                const currentVariant =
-                    productVariantState.variants.find(
-                        function (item) {
-                            return item.imageKey === imageKey;
-                        },
-                    );
+                const metadata = fileItem.getMetadata?.() || {};
 
-                if (currentVariant) {
-                    currentVariant.image = null;
+                const removedMediaId =
+                    metadata.mediaId ??
+                    group.image?.id ??
+                    null;
+
+                if (removedMediaId !== null) {
+                    group.pendingMediaId = removedMediaId;
                 }
+
+                group.image = null;
+
+                syncVariantImagesFromImageGroup(imageKey);
             });
         }
-
         // ========================================================
         // RESTORE VARIANT IMAGES
         // ========================================================
 
-        async function restoreVariantImages(variantImages = []) {
-            if (!Array.isArray(variantImages)) {
+        async function restoreVariantImages(images = []) {
+            if (!Array.isArray(images)) {
                 return;
             }
 
-            for (const item of variantImages) {
+            for (const item of images) {
+                const imageKey =
+                    item.key ??
+                    item.Key ??
+                    item.imageKey ??
+                    item.ImageKey ??
+                    "";
 
-                const imageKey = item.key ?? item.Key ?? "";
+                const url =
+                    item.url ??
+                    item.Url ??
+                    item.path ??
+                    item.Path ??
+                    "";
 
-                if (!imageKey) {
-                    continue;
-                }
-
-                const url = item.url ?? item.Url ?? null;
-
-                if (!url) {
+                if (!imageKey || !url) {
                     continue;
                 }
 
                 const image = {
-                    id: item.id ?? item.Id ?? null,
+                    id:
+                        item.id ??
+                        item.Id ??
+                        null,
 
-                    url: url,
+                    url,
 
                     file: null,
 
-                    name: item.name ?? item.Name ?? "",
+                    name:
+                        item.name ??
+                        item.Name ??
+                        "",
 
-                    size: item.size ?? item.Size ?? 0,
+                    size:
+                        item.size ??
+                        item.Size ??
+                        0,
 
                     type:
                         item.type ??
@@ -2978,12 +4162,14 @@
                         item.ContentType ??
                         "image/*",
 
-                    serverId: item.id ?? item.Id ?? null,
+                    serverId:
+                        item.id ??
+                        item.Id ??
+                        null,
+
+                    isExisting: true
                 };
 
-                /*
-                 * Lưu ảnh vào group theo imageKey.
-                 */
                 const group = ensureImageGroup(imageKey);
 
                 if (!group) {
@@ -2991,57 +4177,49 @@
                 }
 
                 group.image = image;
-
-                /*
-                 * Quan trọng:
-                 * Gắn image vào đúng variant
-                 * có cùng imageKey.
-                 */
-                syncVariantImagesFromImageGroup(imageKey);
+                group.pendingMediaId = null;
             }
-        }
-
-        // ========================================================
-        // SYNC VARIANT IMAGES
-        // ========================================================
-
-        function syncVariantImagesFromImageGroup(imageKey) {
-            const group = variantImageGroups.get(imageKey);
-
-            const image = group?.image ?? null;
-
-            productVariantState.variants.forEach(function (variant) {
-                if (variant.imageKey === imageKey) {
-                    variant.image = image;
-                }
-            });
         }
 
         // ========================================================
         // RESTORE VARIANTS
         // ========================================================
 
-        function restoreVariants(variants) {
+        function restoreVariants(variants = []) {
             if (!Array.isArray(variants)) {
                 return;
             }
 
-            productVariantState.variants = variants.map(function (variant) {
-                const options = variant.options ?? variant.Options ?? {};
+            productVariantState.variants = variants.map(variant => {
+                const options =
+                    variant.options ??
+                    variant.Options ??
+                    {};
 
                 const imageKey = getImageKey(options);
 
                 return {
-                    key: variant.key ?? variant.Key ?? getVariantKey(options),
+                    key: getVariantKey(options),
 
-                    id: variant.id ?? variant.Id ?? null,
+                    id:
+                        variant.id ??
+                        variant.Id ??
+                        null,
 
-                    options: options,
+                    options,
 
-                    imageKey: imageKey,
+                    imageKey,
 
-                    price: variant.price ?? variant.Price ?? "",
-                    weight: variant.weight ?? variant.Weight ?? "",
+                    price:
+                        variant.price ??
+                        variant.Price ??
+                        "",
+
+                    weight:
+                        variant.weight ??
+                        variant.Weight ??
+                        "",
+
                     stock:
                         variant.stock ??
                         variant.Stock ??
@@ -3049,16 +4227,19 @@
                         variant.AvailableQuantity ??
                         "",
 
-                    sku: variant.sku ?? variant.SKU ?? "",
+                    sku:
+                        variant.sku ??
+                        variant.SKU ??
+                        "",
 
-                    barcode: variant.barcode ?? variant.Barcode ?? "",
+                    barcode:
+                        variant.barcode ??
+                        variant.Barcode ??
+                        "",
 
-                    image: getImageGroupImage(imageKey),
+                    image: getImageGroupImage(imageKey)
                 };
             });
-            console.log('restoreVariants');
-            console.log(productVariantState.variants);
-
         }
 
         // ========================================================
@@ -3066,210 +4247,110 @@
         // ========================================================
 
         async function restoreProductData(mode, data) {
-            console.log("restoreProductData");
-            console.log(data);
-            /*
-             * CREATE
-             *
-             * Không cần restore gì.
-             */
-            if (mode === "create") {
-
-                productImages = [];
-
-                productVariantState.options = [];
-
-                productVariantState.variants = [];
-
-                variantImageGroups.clear();
-
-                return;
-            }
-
-            /*
-             * UPDATE
-             */
-
-            // await restoreProductImages(data.images);
+            if (mode !== "update") return;
 
             await restoreOptions(data.options);
-
-            /*
-             * Options đã được restore.
-             * Bây giờ sync lại options.
-             */
-
-            syncOptionsFromForm();
-
-            /*
-             * Restore image groups
-             * trước khi render variant.
-             */
-
-            /*
-             * 2. Sau khi variants tồn tại
-             *    mới gắn variant images
-             */
-            const options = Array.isArray(data.options)
-                ? data.options
-                : [];
+            const options = syncOptionsFromForm();
+            console.log("RESTORE OPTIONS:", options);
+            console.log("API VARIANTS:", data.variants);
             const variants = Array.isArray(data.variants)
                 ? data.variants
                 : [];
 
             const hasVariants = options.length > 0;
 
-
-            console.log("editor update variant ");
-            console.log(variants);
-            console.log(hasVariants);
-            console.log(elements);
-            console.log(data);
             if (!hasVariants) {
-                // Price
-                const defaultVariant = data.defaultVariant ?? {};
-                if (elements.variantDefaultId) {
-                    $(elements.variantDefaultId).val(defaultVariant.id ?? "");
-                }
+                const value = data.defaultVariant || {};
 
-                if (elements.variantDefaultSku) {
-                    $(elements.variantDefaultSku).val(defaultVariant.sku ?? "");
-                }
+                if (elements.variantDefaultId)
+                    $(elements.variantDefaultId).val(value.id ?? "");
 
-                if (elements.variantDefaultPrice) {
-                    $(elements.variantDefaultPrice).val(defaultVariant.price ?? "");
-                }
+                if (elements.variantDefaultSku)
+                    $(elements.variantDefaultSku).val(value.sku ?? "");
 
-                if (elements.variantDefaultStock) {
-                    $(elements.variantDefaultStock).val(defaultVariant.stock ?? "");
-                }
+                if (elements.variantDefaultPrice)
+                    $(elements.variantDefaultPrice).val(value.price ?? "");
 
-                if (elements.variantDefaultWeight) {
-                    $(elements.variantDefaultWeight).val(defaultVariant.weight ?? "");
-                }
-                // Không có variant image
+                if (elements.variantDefaultStock)
+                    $(elements.variantDefaultStock).val(value.stock ?? 0);
+
+                if (elements.variantDefaultWeight)
+                    $(elements.variantDefaultWeight).val(value.weight ?? "");
+
+                productVariantState.variants = [];
+
+                destroyAllVariantFilePonds();
                 variantImageGroups.clear();
-            }
-            else {
-                if (elements.variantDefaultId) {
+
+                renderVariantTable([]);
+            } else {
+                if (elements.variantDefaultId)
                     $(elements.variantDefaultId).val("");
-                }
 
-                if (elements.variantDefaultSku) {
+                if (elements.variantDefaultSku)
                     $(elements.variantDefaultSku).val("");
-                }
 
-                if (elements.variantDefaultPrice) {
+                if (elements.variantDefaultPrice)
                     $(elements.variantDefaultPrice).val("");
-                }
 
-                if (elements.variantDefaultStock) {
+                if (elements.variantDefaultStock)
                     $(elements.variantDefaultStock).val("");
-                }
 
-                if (elements.variantDefaultWeight) {
+                if (elements.variantDefaultWeight)
                     $(elements.variantDefaultWeight).val("");
-                }
 
-                // 1. Khôi phục image groups trước
-                await restoreVariantImages(data.variantImages);
-
-                // 2. Khôi phục đầy đủ dữ liệu variants từ DB
+                // 1. Khôi phục dữ liệu variant trước
                 restoreVariants(variants);
 
-                // 3. Generate theo options hiện tại.
-                // generateVariants sẽ preserve dữ liệu cũ theo variant.key.
+                // 2. Khôi phục ảnh sau khi variant đã tồn tại
+                await restoreVariantImages(data.variantImages);
+
+                // 3. Đồng bộ ảnh vào variant
+                productVariantState.variants.forEach(variant => {
+                    variant.image = getImageGroupImage(variant.imageKey);
+                });
+
+                // 4. Render lại bảng
                 generateVariants();
             }
-
-            /*
-             * Description
-             */
 
             if (quill) {
                 setQuillHtml(data.description ?? "");
             }
-            /*
-             * Update image groups
-             * sau khi table đã render.
-             */
 
-            setTimeout(() => {
-                initializeVariantFilePonds();
-            }, 100);
+            setSeoValues(data);
         }
 
-        // ========================================================
-        // REGENERATE WITH EXISTING VARIANTS
-        // ========================================================
+        function setDefaultVariantFields(variant = {}) {
+            const fields = [
+                ["variantDefaultId", variant.id],
+                ["variantDefaultSku", variant.sku],
+                ["variantDefaultPrice", variant.price],
+                ["variantDefaultStock", variant.stock],
+                ["variantDefaultWeight", variant.weight]
+            ];
 
-        function regenerateUsingExistingVariants() {
-            const options = syncOptionsFromForm();
-
-            if (options.length === 0) {
-                renderVariantTable(productVariantState.variants);
-
-                return;
-            }
-
-            const invalidOption = options.find(function (option) {
-                return option.values.length === 0;
-            });
-
-            if (invalidOption) {
-                return;
-            }
-
-            const combinations = generateCombinations(options);
-
-            const oldVariants = productVariantState.variants;
-
-            const variants = combinations.map(function (combination) {
-                const key = getVariantKey(combination);
-
-                const imageKey = getImageKey(combination);
-
-                const oldVariant = oldVariants.find(function (item) {
-                    return item.key === key;
-                });
-
-                if (oldVariant) {
-                    return {
-                        ...oldVariant,
-
-                        key: key,
-
-                        options: combination,
-
-                        imageKey: imageKey,
-                        price: "",
-                        weight: "",
-                        stock: "",
-                        sku: "",
-                        image: getImageGroupImage(imageKey),
-                    };
+            fields.forEach(([key, value]) => {
+                if (elements[key]) {
+                    $(elements[key]).val(value ?? "");
                 }
-
-                return {
-                    key: key,
-
-                    options: combination,
-
-                    imageKey: imageKey,
-                    price: "",
-                    weight: "",
-                    stock: "",
-                    sku: "",
-
-                    image: getImageGroupImage(imageKey),
-                };
             });
+        }
 
-            productVariantState.variants = variants;
+        function clearDefaultVariantFields() {
+            const keys = [
+                "variantDefaultId",
+                "variantDefaultSku",
+                "variantDefaultPrice",
+                "variantDefaultStock",
+                "variantDefaultWeight"
+            ];
 
-            cleanupRemovedImageGroups(variants);
-
-            renderVariantTable(variants);
+            keys.forEach(key => {
+                if (elements[key]) {
+                    $(elements[key]).val("");
+                }
+            });
         }
 
         // ========================================================
@@ -3277,416 +4358,478 @@
         // ========================================================
 
         function initializeGlobalEvents() {
-            // ====================================================
-            // OPTION NAME CHANGE
-            // ====================================================
+            const $form = $(elements.form);
 
-            $(document)
+            if (!$form.length) {
+                return;
+            }
+
+            // ----------------------------------------------------
+            // OPTION NAME
+            // ----------------------------------------------------
+
+            $form
                 .off("change.productEditor", ".option-name")
-                .on("change.productEditor", ".option-name", function () {
-                    updateOptionNames();
+                .on(
+                    "change.productEditor",
+                    ".option-name",
+                    function () {
+                        updateOptionNames();
+                        updateApplyButton();
 
-                    updateApplyButton();
+                        if (!isRestoringOptions) {
+                            generateVariants();
+                        }
+                    }
+                );
 
-                    setTimeout(generateVariants, 0);
-                });
+            // ----------------------------------------------------
+            // VARIANT PRICE
+            // ----------------------------------------------------
 
-            // ====================================================
-            // PRICE
-            // ====================================================
-
-            $(document)
+            $form
                 .off("input.productEditor", ".variant-price")
-                .on("input.productEditor", ".variant-price", function () {
-                    const key = $(this).attr("data-variant-key");
+                .on(
+                    "input.productEditor",
+                    ".variant-price",
+                    function () {
+                        const key = this.dataset.variantKey;
 
-                    const variant = productVariantState.variants.find(function (item) {
-                        return item.key === key;
-                    });
+                        const variant = productVariantState.variants.find(
+                            item => item.key === key
+                        );
 
-                    if (!variant) {
-                        return;
+                        if (variant) {
+                            variant.price = this.value;
+                        }
                     }
+                );
 
-                    variant.price = $(this).val();
-                });
+            // ----------------------------------------------------
+            // VARIANT WEIGHT
+            // ----------------------------------------------------
 
-
-            // ====================================================
-            // WEIGHT
-            // ====================================================
-            $(document)
+            $form
                 .off("input.productEditor", ".variant-weight")
-                .on("input.productEditor", ".variant-weight", function () {
-                    const key = $(this).attr("data-variant-key");
+                .on(
+                    "input.productEditor",
+                    ".variant-weight",
+                    function () {
+                        const key = this.dataset.variantKey;
 
-                    const variant = productVariantState.variants.find(function (item) {
-                        return item.key === key;
-                    });
+                        const variant = productVariantState.variants.find(
+                            item => item.key === key
+                        );
 
-                    if (variant) {
-                        variant.weight = $(this).val();
+                        if (variant) {
+                            variant.weight = this.value;
+                        }
                     }
-                });
-            // ====================================================
-            // STOCK
-            // ====================================================
+                );
 
-            $(document)
+            // ----------------------------------------------------
+            // VARIANT STOCK
+            // ----------------------------------------------------
+
+            $form
                 .off("input.productEditor", ".variant-stock")
-                .on("input.productEditor", ".variant-stock", function () {
-                    const key = $(this).attr("data-variant-key");
+                .on(
+                    "input.productEditor",
+                    ".variant-stock",
+                    function () {
+                        const key = this.dataset.variantKey;
 
-                    const variant = productVariantState.variants.find(function (item) {
-                        return item.key === key;
-                    });
+                        const variant = productVariantState.variants.find(
+                            item => item.key === key
+                        );
 
-                    if (!variant) {
-                        return;
+                        if (variant) {
+                            variant.stock = this.value;
+                        }
                     }
+                );
 
-                    variant.stock = $(this).val();
-                });
+            // ----------------------------------------------------
+            // VARIANT SKU
+            // ----------------------------------------------------
 
-            // ====================================================
-            // SKU
-            // ====================================================
-
-            $(document)
+            $form
                 .off("input.productEditor", ".variant-sku")
-                .on("input.productEditor", ".variant-sku", function () {
-                    const key = $(this).attr("data-variant-key");
+                .on(
+                    "input.productEditor",
+                    ".variant-sku",
+                    function () {
+                        const key = this.dataset.variantKey;
 
-                    const variant = productVariantState.variants.find(function (item) {
-                        return item.key === key;
-                    });
+                        const variant = productVariantState.variants.find(
+                            item => item.key === key
+                        );
 
-                    if (!variant) {
-                        return;
+                        if (variant) {
+                            variant.sku = this.value;
+                        }
                     }
+                );
 
-                    variant.sku = $(this).val();
-                });
+            // ----------------------------------------------------
+            // APPLY DEFAULT VALUES TO ALL VARIANTS
+            // ----------------------------------------------------
 
-            // ====================================================
-            // APPLY ALL
-            // ====================================================
-
-            $(document)
+            $form
                 .off("click.productEditor", "#btn-apply-all")
-                .on("click.productEditor", "#btn-apply-all", function () {
-                    const price = elements.variantDefaultPrice
-                        ? $(elements.variantDefaultPrice).val()
-                        : $("#variant-default-price").val();
+                .on(
+                    "click.productEditor",
+                    "#btn-apply-all",
+                    function (event) {
+                        event.preventDefault();
 
-                    const stock = elements.variantDefaultStock
-                        ? $(elements.variantDefaultStock).val()
-                        : $("#variant-default-stock").val();
+                        applyDefaultVariantValues();
+                    }
+                );
+        }
 
-                    const weight = elements.variantDefaultWeight
-                        ? $(elements.variantDefaultWeight).val()
-                        : $("#variant-default-weight").val();
-                    productVariantState.variants.forEach(function (variant) {
-                        variant.price = price;
-                        variant.stock = stock;
-                        variant.weight = weight;
-                    });
+        // ========================================================
+        // APPLY DEFAULT VALUES
+        // ========================================================
 
-                    $(".variant-price").each(function () {
-                        const key = $(this).attr("data-variant-key");
+        function applyDefaultVariantValues() {
+            const price = elements.variantDefaultPrice
+                ? $(elements.variantDefaultPrice).val()
+                : "";
 
-                        const variant = productVariantState.variants.find(function (item) {
-                            return item.key === key;
-                        });
+            const stock = elements.variantDefaultStock
+                ? $(elements.variantDefaultStock).val()
+                : "";
 
-                        if (variant) {
-                            $(this).val(variant.price);
-                        }
-                    });
+            const weight = elements.variantDefaultWeight
+                ? $(elements.variantDefaultWeight).val()
+                : "";
 
-                    $(".variant-stock").each(function () {
-                        const key = $(this).attr("data-variant-key");
+            productVariantState.variants.forEach(variant => {
+                variant.price = price;
+                variant.stock = stock;
+                variant.weight = weight;
+            });
 
-                        const variant = productVariantState.variants.find(function (item) {
-                            return item.key === key;
-                        });
+            const $form = $(elements.form);
 
-                        if (variant) {
-                            $(this).val(variant.stock);
-                        }
-                    });
+            $form.find(".variant-price").each(function () {
+                const variant = productVariantState.variants.find(
+                    item => item.key === this.dataset.variantKey
+                );
 
+                if (variant) {
+                    this.value = variant.price;
+                }
+            });
 
-                    $(".variant-weight").each(function () {
-                        const key = $(this).attr("data-variant-key");
+            $form.find(".variant-stock").each(function () {
+                const variant = productVariantState.variants.find(
+                    item => item.key === this.dataset.variantKey
+                );
 
-                        const variant = productVariantState.variants.find(function (item) {
-                            return item.key === key;
-                        });
+                if (variant) {
+                    this.value = variant.stock;
+                }
+            });
 
-                        if (variant) {
-                            $(this).val(variant.weight);
-                        }
-                    });
-                });
+            $form.find(".variant-weight").each(function () {
+                const variant = productVariantState.variants.find(
+                    item => item.key === this.dataset.variantKey
+                );
+
+                if (variant) {
+                    this.value = variant.weight;
+                }
+            });
         }
 
         // ========================================================
         // GET STATE
         // ========================================================
-        function getState() {
-            const tags = syncProductTags();
 
+        function getState() {
+            syncProductImageOrder();
             syncOptionsFromForm();
 
-            return {
-                mode: mode,
+            const defaultVariant = {
+                id: elements.variantDefaultId
+                    ? $(elements.variantDefaultId).val()
+                    : "",
 
-                productImages: productImages,
+                sku: elements.variantDefaultSku
+                    ? $(elements.variantDefaultSku).val()
+                    : "",
+
+                price: elements.variantDefaultPrice
+                    ? $(elements.variantDefaultPrice).val()
+                    : "",
+
+                weight: elements.variantDefaultWeight
+                    ? $(elements.variantDefaultWeight).val()
+                    : "",
+
+                stock: elements.variantDefaultStock
+                    ? $(elements.variantDefaultStock).val()
+                    : 0
+            };
+
+            const variantImages = Array.from(
+                variantImageGroups.entries()
+            ).map(([key, group]) => ({
+                key,
+                image: group.image
+                    ? { ...group.image }
+                    : null,
+
+                pendingMediaId: group.pendingMediaId ?? null
+            }));
+
+            return {
+                mode,
+
+                productImages: getProductImages(),
 
                 description: getQuillHtml(),
 
-                tags: tags,
+                tags: getTags(),
 
-                defaultVariant: {
-                    id: elements.variantDefaultId
-                        ? $(elements.variantDefaultId).val()
-                        : "",
+                defaultVariant,
 
-                    sku: elements.variantDefaultSku
-                        ? $(elements.variantDefaultSku).val()
-                        : "",
+                options: productVariantState.options.map(option => ({
+                    name: option.name,
+                    values: [...option.values]
+                })),
 
-                    price: elements.variantDefaultPrice
-                        ? $(elements.variantDefaultPrice).val()
-                        : "",
+                variants: productVariantState.variants.map(variant => ({
+                    ...variant,
 
-                    weight: elements.variantDefaultWeight
-                        ? $(elements.variantDefaultWeight).val()
-                        : "",
+                    options: {
+                        ...variant.options
+                    },
 
-                    stock: elements.variantDefaultStock
-                        ? $(elements.variantDefaultStock).val()
-                        : 0,
-                },
+                    image: variant.image
+                        ? { ...variant.image }
+                        : null
+                })),
 
-                options: productVariantState.options,
+                variantImages,
 
-                variants: productVariantState.variants,
+                metaTitle: elements.metaTitle
+                    ? $(elements.metaTitle).val()
+                    : "",
 
-                variantImageGroups: variantImageGroups,
+                metaDescription: elements.metaDescription
+                    ? $(elements.metaDescription).val()
+                    : "",
 
-                variantFilePonds: variantFilePonds,
+                metaKeywords: elements.metaKeywords
+                    ? $(elements.metaKeywords).val()
+                    : "",
 
-                metaTitle: elements.metaTitle ? $(elements.metaTitle).val() : "",
-                metaDescription: elements.metaDescription ? $(elements.metaDescription).val() : "",
-                metaKeywords: elements.metaKeywords ? $(elements.metaKeywords).val() : "",
-                canonicalUrl: elements.canonicalUrl ? $(elements.canonicalUrl).val() : "",
-                noIndex: elements.noIndex ? $(elements.noIndex).is(":checked") : false,
+                canonicalUrl: elements.canonicalUrl
+                    ? $(elements.canonicalUrl).val()
+                    : "",
+
+                noIndex: elements.noIndex
+                    ? $(elements.noIndex).is(":checked")
+                    : false
             };
         }
 
         // ========================================================
-        // GET PRODUCT IMAGES
-        // ========================================================
-
-        function getProductImages() {
-            return productImages;
-        }
-
-        // ========================================================
-        // GET TAGS
-        // ========================================================
-
-        function getTags() {
-            return getProductTagsValue();
-        }
-
-        // ========================================================
-        // GET OPTIONS
+        // GETTERS
         // ========================================================
 
         function getOptions() {
-            syncOptionsFromForm();
-
-            return productVariantState.options;
+            return syncOptionsFromForm();
         }
-
-        // ========================================================
-        // GET VARIANTS
-        // ========================================================
 
         function getVariants() {
             return productVariantState.variants;
         }
 
-        // ========================================================
-        // GET VARIANT IMAGE GROUPS
-        // ========================================================
-
         function getVariantImageGroups() {
             return variantImageGroups;
         }
 
-        // ========================================================
-        // GET PRODUCT IMAGE POND
-        // ========================================================
-
-        function getProductImagePond() {
-            return productImagePond;
-        }
-
-        // ========================================================
-        // GET VARIANT FILE PONDS
-        // ========================================================
-
         function getVariantFilePonds() {
             return variantFilePonds;
         }
-
-        // ========================================================
-        // GET QUILL
-        // ========================================================
 
         function getQuill() {
             return quill;
         }
 
         // ========================================================
-        // DESTROY
+        // DESTROY ALL VARIANT FILEPONDS
         // ========================================================
+
         function destroyAllVariantFilePonds() {
-            Array.from(variantFilePonds.keys()).forEach(function (imageKey) {
+            Array.from(variantFilePonds.keys()).forEach(imageKey => {
                 destroyVariantFilePond(imageKey);
             });
-        }
-        function destroy() {
-            /*
-             * Cropper
-             */
 
-            $(document).off(".productEditor");
+            variantFilePonds.clear();
+        }
+
+        // ========================================================
+        // DESTROY
+        // ========================================================
+
+        function destroy() {
+            // ----------------------------------------------------
+            // EVENTS
+            // ----------------------------------------------------
+
+            if (elements.form) {
+                $(elements.form).off(".productEditor");
+            }
+
+            if (elements.saveCrop) {
+                $(elements.saveCrop).off(".productEditor");
+            }
+
+            // ----------------------------------------------------
+            // CROPPER
+            // ----------------------------------------------------
+
             closeCropper();
-            /*
-             * Product Image FilePond
-             */
+
+            // ----------------------------------------------------
+            // SORTABLE
+            // ----------------------------------------------------
+
+            if (productImageSortable) {
+                try {
+                    productImageSortable.destroy();
+                } catch (error) {
+                    console.warn(
+                        "Destroy product image Sortable error:",
+                        error
+                    );
+                }
+
+                productImageSortable = null;
+            }
+
+            // ----------------------------------------------------
+            // PRODUCT FILEPOND
+            // ----------------------------------------------------
 
             if (productImagePond) {
                 try {
                     productImagePond.destroy();
                 } catch (error) {
-                    console.warn("Destroy product FilePond error:", error);
+                    console.warn(
+                        "Destroy product FilePond error:",
+                        error
+                    );
                 }
 
                 productImagePond = null;
             }
 
-            /*
-             * Variant FilePond
-             */
+            // ----------------------------------------------------
+            // PRODUCT IMAGE PREVIEW URLS
+            // ----------------------------------------------------
+
+            revokeAllProductImagePreviewUrls();
+
+            // ----------------------------------------------------
+            // VARIANT FILEPONDS
+            // ----------------------------------------------------
 
             destroyAllVariantFilePonds();
 
-            /*
-             * Option repeater items
-             */
+            // ----------------------------------------------------
+            // OPTION ITEMS
+            // ----------------------------------------------------
 
-            $('[data-repeater-list="Options"]')
+            getOptionList()
                 .children("[data-repeater-item]")
                 .each(function () {
                     destroyOptionItem($(this));
                 });
 
-            /*
-             * Product Tagify
-             */
+            // ----------------------------------------------------
+            // PRODUCT TAGIFY
+            // ----------------------------------------------------
 
             if (productTags) {
                 try {
-                    /*
-                     * productTags đôi khi là array
-                     * sau sync.
-                     *
-                     * Instance thực tế lưu trên input.
-                     */
+                    productTags.destroy();
                 } catch (error) {
-                    console.warn("Destroy product Tagify error:", error);
+                    console.warn(
+                        "Destroy product Tagify error:",
+                        error
+                    );
                 }
+
+                productTags = null;
             }
 
-            if (elements.tags && elements.tags._productTagify) {
-                try {
-                    elements.tags._productTagify.destroy();
-                } catch (error) {
-                    console.warn("Destroy product Tagify error:", error);
-                }
-
+            if (elements.tags) {
                 elements.tags._productTagify = null;
             }
 
-            /*
-             * DataTable
-             */
+            // ----------------------------------------------------
+            // SELECT2
+            // ----------------------------------------------------
+
+            destroyFormSelect2();
+
+            // ----------------------------------------------------
+            // DATATABLE
+            // ----------------------------------------------------
 
             if (
                 elements.variantsTable &&
+                $.fn.DataTable &&
                 $.fn.DataTable.isDataTable(elements.variantsTable)
             ) {
-                $(elements.variantsTable).DataTable().clear().destroy();
+                $(elements.variantsTable)
+                    .DataTable()
+                    .clear()
+                    .destroy();
             }
 
             variantDataTable = null;
 
-            /*
-             * State
-             */
+            // ----------------------------------------------------
+            // QUILL
+            // ----------------------------------------------------
+
+            if (quill) {
+                try {
+                    quill.disable();
+                } catch (error) {
+                    console.warn("Destroy Quill error:", error);
+                }
+
+                quill = null;
+            }
+
+            // ----------------------------------------------------
+            // RESET STATE
+            // ----------------------------------------------------
 
             productImages = [];
 
             productVariantState.options = [];
-
             productVariantState.variants = [];
 
             variantImageGroups.clear();
-
             variantFilePonds.clear();
 
-            productTags = null;
-            if (quill) {
-                quill.disable();
-            }
-            quill = null;
+            isRestoring = false;
+            isRestoringOptions = false;
+            isRestoringProductImages = false;
+            isSavingCrop = false;
+
             initialized = false;
-        }
-
-        // ========================================================
-        // NEXT TICK
-        // ========================================================
-
-        function nextTick() {
-            return new Promise(function (resolve) {
-                setTimeout(resolve, 0);
-            });
-        }
-
-        // ========================================================
-        // ESCAPE HTML
-        // ========================================================
-
-        function escapeHtml(value) {
-            const div = document.createElement("div");
-
-            div.textContent = value ?? "";
-
-            return div.innerHTML;
-        }
-
-        // ========================================================
-        // ESCAPE ATTRIBUTE
-        // ========================================================
-
-        function escapeAttribute(value) {
-            return escapeHtml(value);
+            mode = "create";
+            elements = {};
         }
 
         // ========================================================
@@ -3695,46 +4838,35 @@
 
         const api = {
             init,
-
+            restore,
             destroy,
 
             getState,
-
             getProductImages,
-
             getProductImagePond,
 
             getTags,
-
             getOptions,
-
             getVariants,
 
             getVariantImageGroups,
-
             getVariantFilePonds,
 
             getQuill,
 
             generateVariants,
-
             syncOptionsFromForm,
-
             updateOptionNames,
-
             updateApplyButton,
 
             loadProductCategories,
-
-            loadAttributes,
+            loadAttributes
         };
 
         return api;
+
     })();
 
-    // ============================================================
-    // EXPORT
-    // ============================================================
-
     window.ProductEditor = ProductEditor;
+
 })(window, jQuery);

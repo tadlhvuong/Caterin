@@ -18,18 +18,22 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const nameInput = form.querySelector("#Name");
     const slugInput = form.querySelector("#Slug");
-    const imageUrlInput = form.querySelector("#ImageUrl");
 
     const seoToggle = form.querySelector("#toggleSeoSettings");
     const seoContainer = form.querySelector("#seoSettingsContainer");
+
+    const isActiveInput = document.querySelector("#IsActive");
+    const noIndexInput = document.querySelector("#NoIndex");
 
     const btnGenerateSlug = form.querySelector("#btn-generate-slug");
     const btnReset = form.querySelector("#btn-reset-collection");
     const btnSubmit = form.querySelector("#btn-submit-collection");
 
-    const imagePreviewContainer = form.querySelector("#collection-image-preview-container");
-    const imagePreview = form.querySelector("#collection-image-preview");
-
+    const imageInput = document.getElementById('ImageUrl');
+    const imagePreview = document.querySelector("#collection-image-preview");
+    const imagePreviewContainer = document.querySelector("#collection-image-preview-container");
+    let imagePreviewUrl = null;
+    let originalCollectionData = null;
     // =========================================================
     // URLS
     // =========================================================
@@ -141,28 +145,67 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
+
     // =========================================================
     // IMAGE PREVIEW
     // =========================================================
 
-    function updateImagePreview(url) {
+    function clearImagePreview() {
+        if (imagePreviewUrl) {
+            URL.revokeObjectURL(imagePreviewUrl);
+            imagePreviewUrl = null;
+        }
+    }
+
+    function updateImagePreview(src) {
         if (!imagePreviewContainer || !imagePreview) return;
 
-        const value = (url || "").trim();
+        clearImagePreview();
 
-        if (!value) {
+        if (!src) {
             imagePreview.src = "";
             imagePreviewContainer.style.display = "none";
             return;
         }
 
-        imagePreview.src = value;
+        const imageUrl = src.startsWith("http") ? src : `/uploads/${src.replace(/^\/+/, "")}`;
+
+        imagePreview.src = imageUrl;
         imagePreviewContainer.style.display = "block";
     }
 
-    if (imageUrlInput) {
-        imageUrlInput.addEventListener("input", function () {
-            updateImagePreview(this.value);
+    if (imageInput) {
+        imageInput.addEventListener("change", function () {
+            const file = this.files?.[0];
+
+            if (!file) return;
+
+            const allowedTypes = [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+            ];
+
+            if (!allowedTypes.includes(file.type)) {
+                this.value = "";
+                showToast("Only PNG, JPG and WebP images are allowed.", "error");
+                return;
+            }
+
+            if (file.size > 2 * 1024 * 1024) {
+                this.value = "";
+                showToast("image must not exceed 2 MB.", "error");
+                return;
+            }
+
+            clearImagePreview();
+
+            imagePreviewUrl = URL.createObjectURL(file);
+
+            if (imagePreview) {
+                imagePreview.src = imagePreviewUrl;
+                imagePreviewContainer.style.display = "block";
+            }
         });
     }
 
@@ -214,34 +257,70 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
+    function populateCollectionForm(collection) {
+        if (!collection) return;
+        console.log(collection);
+        form.querySelector("#Id").value = collection.id ?? 0;
+
+        nameInput.value = collection.name ?? "";
+        slugInput.value = collection.slug ?? "";
+
+        imageInput.value = "";
+        updateImagePreview(collection.imageUrl);
+
+        form.querySelector("#SeoTitle").value = collection.seoTitle ?? "";
+
+        form.querySelector("#SeoDescription").value = collection.seoDescription ?? "";
+
+        form.querySelector("#SeoKeywords").value = collection.seoKeywords ?? "";
+
+        form.querySelector("#IsActive").value = normalizeBoolean(collection.isActive) ? "true" : "false";
+
+        form.querySelector("#NoIndex").checked = normalizeBoolean(collection.noIndex);
+
+        if (commentQuill) {
+            commentQuill.root.innerHTML = collection.description ?? "";
+        }
+        
+        const hasSeoData = !!(collection.seoTitle || collection.seoDescription || collection.seoKeywords || normalizeBoolean(collection.noIndex));
+
+        setSeoVisibility(hasSeoData);
+    }
+
     // =========================================================
     // RESET FORM
     // =========================================================
 
     function resetCollectionForm() {
-        form.reset();
+        if (!originalCollectionData) {
+            // CREATE
+            form.reset();
 
-        form.querySelector("#Id").value = "0";
+            form.querySelector("#Id").value = "0";
 
-        if (commentQuill) {
-            commentQuill.setText("");
+            if (commentQuill) {
+                commentQuill.setText("");
+            }
+
+            setSeoVisibility(false);
+
+            const noIndexInput = form.querySelector("#NoIndex");
+            if (noIndexInput) {
+                noIndexInput.checked = false;
+            }
+
+            updateImagePreview("");
+
+        } else {
+            // UPDATE: Khôi phục dữ liệu ban đầu
+            populateCollectionForm(originalCollectionData);
         }
-
-        setSeoVisibility(false);
-
-        const noIndexInput = form.querySelector("#NoIndex");
-
-        if (noIndexInput) {
-            noIndexInput.checked = false;
-        }
-
-        updateImagePreview("");
 
         clearValidationErrors();
 
         if (btnSubmit) {
             btnSubmit.disabled = false;
-            btnSubmit.innerHTML = "Save";
+            btnSubmit.innerHTML = "Xác nhận";
         }
     }
 
@@ -254,10 +333,11 @@ document.addEventListener("DOMContentLoaded", function () {
     // =========================================================
 
     window.prepareCreateCollection = function () {
+        originalCollectionData = null;
         resetCollectionForm();
 
         if (offcanvasTitle) {
-            offcanvasTitle.textContent = "Add Collection";
+            offcanvasTitle.textContent = "Thêm mới";
         }
     };
 
@@ -342,52 +422,19 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
             const collection = result.data ?? result;
-
+            console.log(collection);
+            originalCollectionData = structuredClone(collection);
             resetCollectionForm();
-
-            form.querySelector("#Id").value = collection.id ?? id;
-
-            nameInput.value = collection.name ?? "";
-            slugInput.value = collection.slug ?? "";
-
-            imageUrlInput.value = collection.imageUrl ?? "";
-            updateImagePreview(collection.imageUrl);
-
-            form.querySelector("#SeoTitle").value =
-                collection.seoTitle ?? "";
-
-            form.querySelector("#SeoDescription").value =
-                collection.seoDescription ?? "";
-
-            form.querySelector("#SeoKeywords").value =
-                collection.seoKeywords ?? "";
-
-            form.querySelector("#IsActive").value =
-                normalizeBoolean(collection.isActive) ? "true" : "false";
-
-            form.querySelector("#NoIndex").checked =
-                normalizeBoolean(collection.noIndex);
-
-            if (commentQuill) {
-                commentQuill.root.innerHTML = collection.description ?? "";
-            }
-
-            const hasSeoData =
-                !!(collection.seoTitle ||
-                    collection.seoDescription ||
-                    collection.seoKeywords ||
-                    normalizeBoolean(collection.noIndex));
-
-            setSeoVisibility(hasSeoData);
+            populateCollectionForm(collection);
 
             if (offcanvasTitle) {
-                offcanvasTitle.textContent = "Edit Collection";
+                offcanvasTitle.textContent = "Chỉnh sửa";
             }
 
             getOffcanvasInstance()?.show();
 
         } catch (error) {
-            showError(error.message || "Cannot load collection.");
+            showError(error.message || "Tải dữ liệu thất bại.");
         }
     };
 
@@ -404,10 +451,8 @@ document.addEventListener("DOMContentLoaded", function () {
             formData.set("Description", commentQuill.root.innerHTML);
         }
 
-        formData.set(
-            "NoIndex",
-            form.querySelector("#NoIndex").checked ? "true" : "false"
-        );
+        formData.set("IsActive", isActiveInput?.value ?? "true");
+        formData.set("NoIndex", noIndexInput?.checked ? "true" : "false");
 
         setButtonLoading(true);
 
@@ -421,18 +466,28 @@ document.addEventListener("DOMContentLoaded", function () {
                 body: formData
             });
 
-            const result = await response.json();
+            const responseText = await response.text();
+
+            console.log(response);
+            let result = {};
+
+            try {
+                result = responseText ? JSON.parse(responseText) : {};
+            } catch {
+                throw new Error(
+                    `Server returned an invalid response (HTTP ${response.status}).`
+                );
+            }
 
             if (response.status === 400 && result.errors) {
                 displayValidationErrors(result.errors);
                 return;
             }
-
             if (!response.ok || result.succeeded === false) {
-                throw new Error(result.message || "Cannot save collection.");
+                throw new Error(result.message || `Lưu thất bại (HTTP ${response.status}).`);
             }
 
-            showToast(result.message || "Collection saved successfully.");
+            showToast(result.message || "Lưu thành công.");
 
             getOffcanvasInstance()?.hide();
 
@@ -507,6 +562,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     window.deleteCollection = deleteCollection;
 
+
     // =========================================================
     // DATATABLES
     // =========================================================
@@ -516,9 +572,119 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
     }
 
+    // Collection initials
+    function getCollectionInitials(name) {
+        return String(name ?? "")
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean)
+            .map(word => word.charAt(0))
+            .join("")
+            .toUpperCase();
+    }
+
+    // Render collection
+    function renderCollection(data, type, row) {
+        if (type !== "display") {
+            return row.name ?? "";
+        }
+
+        const name = escapeHtml(row.name);
+        const description = escapeHtml(row.description);
+        const initials = escapeHtml(getCollectionInitials(row.name));
+        const imageUrl = row.imageUrl
+            ? (row.imageUrl.startsWith("http")
+                ? row.imageUrl
+                : `/uploads/${row.imageUrl.replace(/^\/+/, "")}`)
+            : "";
+
+        return `
+        <div class="d-flex align-items-center">
+            <div class="avatar-wrapper me-3 rounded-2 bg-label-secondary">
+                <div class="avatar">
+                    ${imageUrl
+                ? `
+                                <img
+                                    src="${escapeHtml(imageUrl)}"
+                                    alt="${name}"
+                                    class="rounded-2"
+                                    style="width:100%;height:100%;object-fit:contain;"
+                                    onerror="this.outerHTML='<span class=&quot;avatar-initial rounded-2 bg-label-primary&quot;>${initials}</span>'">
+                            `
+                : `
+                                <span class="avatar-initial rounded-2 bg-label-primary">
+                                    ${initials}
+                                </span>
+                            `
+            }
+                </div>
+            </div>
+
+            <div class="d-flex flex-column justify-content-center">
+                <span class="text-heading text-wrap fw-medium">
+                    ${name}
+                </span>
+
+                ${description
+                ? `
+                            <span class="text-truncate mb-0 d-none d-sm-block">
+                                <small>${description}</small>
+                            </span>
+                        `
+                : ""
+            }
+            </div>
+        </div>
+    `;
+    }
+
+    // Render status
+    function renderCollectionStatus(data, type) {
+        const active = normalizeBoolean(data);
+
+        if (type !== "display") {
+            return active ? 1 : 0;
+        }
+
+        return active
+            ? '<span class="badge bg-label-success">Hoạt động</span>'
+            : '<span class="badge bg-label-warning">Tạm ngừng</span>';
+    }
+
+    // Render actions
+    function renderCollectionActions(data, type, row) {
+        if (type !== "display") {
+            return "";
+        }
+
+        const id = Number(row.id);
+
+        return `
+        <div class="d-flex align-items-sm-center justify-content-sm-center">
+
+            <button type="button"
+                    class="btn btn-icon btn-text-secondary rounded-pill waves-effect waves-light"
+                    onclick="prepareEditCollection(${id})"
+                    aria-label="Chỉnh sửa bộ sưu tập">
+                <i class="ti ti-edit"></i>
+            </button>
+
+            <button type="button"
+                    class="btn btn-icon btn-text-secondary rounded-pill waves-effect waves-light"
+                    onclick="deleteCollection(${id})"
+                    aria-label="Xóa bộ sưu tập">
+                <i class="ti ti-trash"></i>
+            </button>
+
+        </div>
+    `;
+    }
+
     window.collectionTable = $(tableElement).DataTable({
         processing: true,
         serverSide: true,
+        paging: true,
+        pagingType: "simple_numbers",
         responsive: true,
         searchDelay: 500,
 
@@ -526,9 +692,11 @@ document.addEventListener("DOMContentLoaded", function () {
             url: urls.list,
             type: "POST",
             contentType: "application/json; charset=utf-8",
+
             headers: {
                 "RequestVerificationToken": getAntiForgeryToken()
             },
+
             data: function (data) {
                 const order = data.order?.[0];
 
@@ -548,9 +716,11 @@ document.addEventListener("DOMContentLoaded", function () {
                     SortDirection: order?.dir || "asc"
                 });
             },
+
             dataSrc: function (json) {
                 return json.data ?? json.Data ?? [];
             },
+
             error: function (xhr) {
                 console.error("Collection DataTable error:", xhr.responseText);
                 showToast("Cannot load collections.", "error");
@@ -558,98 +728,134 @@ document.addEventListener("DOMContentLoaded", function () {
         },
 
         columns: [
+            { data: null },
+            { data: "name" },
+            { data: "slug" },
+            { data: "isActive" },
+            { data: "productCount" },
+            { data: null }
+        ],
+
+        columnDefs: [
+            // Responsive control
             {
-                data: null,
-                defaultContent: "",
-                orderable: false,
+                targets: 0,
+                className: "control",
                 searchable: false,
-                className: "control"
-            },
-            {
-                data: "name",
-                render: function (data) {
-                    return `<span class="fw-medium">${escapeHtml(data)}</span>`;
-                }
-            },
-            {
-                data: "slug",
-                render: function (data) {
-                    return `<span>${escapeHtml(data)}</span>`;
-                }
-            },
-            {
-                data: "isActive",
-                render: function (data) {
-                    const active = normalizeBoolean(data);
-
-                    return active
-                        ? '<span class="badge bg-label-success">Active</span>'
-                        : '<span class="badge bg-label-secondary">Inactive</span>';
-                }
-            },
-            {
-                data: "productCount",
-                className: "text-center",
-                render: function (data) {
-                    return Number(data || 0).toLocaleString();
-                }
-            },
-            {
-                data: null,
                 orderable: false,
-                searchable: false,
-                className: "text-center",
-                render: function (data, type, row) {
-                    const id = Number(row.id);
+                responsivePriority: 2,
+                render: () => ""
+            },
 
-                    return `
-                        <div class="d-inline-block text-nowrap">
-                            <button type="button"
-                                    class="btn btn-sm btn-icon"
-                                    onclick="prepareEditCollection(${id})"
-                                    title="Edit">
-                                <i class="ti ti-edit"></i>
-                            </button>
+            // Collection
+            {
+                targets: 1,
+                responsivePriority: 1,
+                render: renderCollection
+            },
 
-                            <button type="button"
-                                    class="btn btn-sm btn-icon text-danger"
-                                    onclick="deleteCollection(${id})"
-                                    title="Delete">
-                                <i class="ti ti-trash"></i>
-                            </button>
-                        </div>
-                    `;
+            // Slug
+            {
+                targets: 2,
+                render: function (data, type) {
+                    return type === "display"
+                        ? `<span class="text-muted">${escapeHtml(data)}</span>`
+                        : (data ?? "");
                 }
+            },
+
+            // Status
+            {
+                targets: 3,
+                render: renderCollectionStatus
+            },
+
+            // Product count
+            {
+                targets: 4,
+                responsivePriority: 3,
+                render: function (data, type) {
+                    const count = Number(data) || 0;
+
+                    return type === "display"
+                        ? `<div class="text-sm-end">${count}</div>`
+                        : count;
+                }
+            },
+
+            // Actions
+            {
+                targets: 5,
+                title: "Thao tác",
+                searchable: false,
+                orderable: false,
+                responsivePriority: 2,
+                render: renderCollectionActions
             }
         ],
 
         order: [[1, "asc"]],
 
         pageLength: 10,
-
         lengthMenu: [5, 10, 20, 50, 70, 100],
 
         language: {
-            processing: "Loading...",
-            search: "",
-            searchPlaceholder: "Search collection...",
+            processing: "Đang tải...",
+            info: "Hiển thị _START_ đến _END_ trong _TOTAL_ mục",
+            infoFiltered: "(đã lọc từ _MAX_ mục)",
+            infoEmpty: "Không có dữ liệu",
+            zeroRecords: "Không tìm thấy dữ liệu",
+            emptyTable: "Không có dữ liệu",
             lengthMenu: "_MENU_",
-            info: "Showing _START_ to _END_ of _TOTAL_ collections",
-            infoEmpty: "No collections available",
-            zeroRecords: "No matching collections found",
-            emptyTable: "No collections available"
+            search: "",
+            searchPlaceholder: "Tìm kiếm...",
+
+            paginate: {
+                next: '<i class="ti ti-chevron-right ti-sm"></i>',
+                previous: '<i class="ti ti-chevron-left ti-sm"></i>'
+            }
         },
 
         dom:
-            '<"card-header d-flex flex-wrap pb-2"' +
-            '<"me-5 ms-n2"f>' +
-            '<"d-flex justify-content-start justify-content-md-end align-items-baseline"' +
-            '<"dt-action-buttons d-flex align-items-start align-items-md-center justify-content-sm-center gap-4"l>' +
+            '<"card-header d-flex flex-wrap py-0 flex-column flex-sm-row pt-2"' +
+            '<f>' +
+            '<"d-flex justify-content-center justify-content-md-end align-items-baseline ms-md-auto"' +
+            '<"dt-action-buttons d-flex justify-content-center flex-md-row align-items-baseline"lB>' +
             '>' +
-            '>t' +
-            '<"row mx-2"' +
-            '<"col-sm-12 col-md-6"i>' +
-            '<"col-sm-12 col-md-6"p>' +
-            '>'
+            '>' +
+            't' +
+            '<"row m-0"' +
+            '<"col-sm-12 col-md-6 mt-2 d-flex justify-content-center justify-content-md-start"i>' +
+            '<"col-sm-12 col-md-6 mt-2 d-flex justify-content-center"p>' +
+            '>',
+
+        buttons: [
+            {
+                text: '<i class="ti ti-plus ti-xs me-0 me-sm-2"></i><span class="d-none d-sm-inline-block">Thêm bộ sưu tập</span>',
+                className: "add-new btn btn-primary ms-2 waves-effect waves-light",
+                attr: {
+                    "data-bs-toggle": "offcanvas",
+                    "data-bs-target": "#offcanvasEcommerceCollectionList",
+                    "onclick": "prepareCreateCollection()"
+                }
+            }
+        ]
     });
+
+    // Remove small sizing from DataTables controls
+    $(tableElement).on("draw.dt", function () {
+        $(".dt-search .form-control").removeClass("form-control-sm");
+        $(".dt-length .form-select").removeClass("form-select-sm");
+    });
+
+    $(".dt-search .form-control").removeClass("form-control-sm");
+    $(".dt-length .form-select").removeClass("form-select-sm");
+    setTimeout(() => {
+        $('.dt-search .form-control')
+            .removeClass('form-control-sm');
+
+        $('.dt-length .form-select')
+            .removeClass('form-select-sm');
+    }, 300);
+
 });

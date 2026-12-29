@@ -39,9 +39,15 @@ namespace Shared.Configurations
             builder.Property(x => x.SeoKeywords)
                 .HasMaxLength(500);
 
+            builder.Property(x => x.CanonicalUrl).HasMaxLength(500);
+
+            builder.Property(x => x.NoIndex).HasDefaultValue(false);
+
             builder.HasIndex(x => x.Slug)
                 .IsUnique()
                 .HasFilter("\"IsDeleted\" = false");
+
+            builder.HasIndex(x => x.DisplayOrder);
 
             builder.Property(x => x.CreatedAt).HasColumnType("timestamp with time zone");
 

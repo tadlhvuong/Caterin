@@ -139,7 +139,7 @@ namespace Shared.Interfaces.Core
         /// </summary>
         /// <param name="slug"></param>
         /// <returns></returns>
-        Task<bool> ExistsBySlugCategoryAsync(string slug);
+        Task<bool> ExistsBySlugCategoryAsync(string slug, int? excludeId = null);
         /// <summary>
         /// Generate unique category slug
         /// </summary>
@@ -158,7 +158,7 @@ namespace Shared.Interfaces.Core
         /// </summary>
         /// <param name="request"></param>
         /// <returns></returns>
-        Task<ServiceResult<int>> DeleteCategoryAsync(DeleteFormRequest request);
+        Task<ServiceResult<int>> DeleteCategoryAsync(DeleteFormRequest request, CancellationToken cancellationToken);
         #endregion ICategory
 
         #region IAttribute
@@ -202,7 +202,7 @@ namespace Shared.Interfaces.Core
             EditBrandRequest request,
             CancellationToken cancellationToken = default);
 
-        Task<ServiceResult<int>> DeleteBrandAsync(DeleteFormRequest request);
+        Task<ServiceResult<int>> DeleteBrandAsync(DeleteFormRequest request, CancellationToken cancellation);
 
         Task<Brand> GetBrandIdAsync(int id);
 
@@ -219,7 +219,7 @@ namespace Shared.Interfaces.Core
             EditCollectionRequest request,
             CancellationToken cancellationToken = default);
 
-        Task<ServiceResult<int>> DeleteCollectionAsync(DeleteFormRequest request);
+        Task<ServiceResult<int>> DeleteCollectionAsync(DeleteFormRequest request, CancellationToken cancellation);
 
         Task<Collection> GetCollectionIdAsync(int id);
 

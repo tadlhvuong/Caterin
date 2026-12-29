@@ -27,6 +27,10 @@ namespace Shared.Configurations.Product
 
             builder.Property(x => x.SeoKeywords).HasMaxLength(500);
 
+            builder.Property(x => x.CanonicalUrl).HasMaxLength(500);
+
+            builder.Property(x => x.NoIndex).HasDefaultValue(false);
+
             builder.Property(x => x.IsActive).HasDefaultValue(true);
 
             builder.Property(x => x.IsDeleted).HasDefaultValue(false);

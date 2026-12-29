@@ -36,6 +36,7 @@ namespace Shared.Responses.Datatables
     }
     public class ProductDataTableRequest : DataTableRequest
     {
+        public int? CategoryId {  get; set; }
         public int? Status { get; set; }
 
         public int? Stock { get; set; }

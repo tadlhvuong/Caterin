@@ -14,7 +14,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const nameInput = document.querySelector("#Name");
     const slugInput = document.querySelector("#Slug");
-    const logoUrlInput = document.querySelector("#LogoUrl");
 
     const seoToggle = document.querySelector("#toggleSeoSettings");
     const seoContainer = document.querySelector("#seoSettingsContainer");
@@ -26,8 +25,11 @@ document.addEventListener("DOMContentLoaded", function () {
     const btnReset = document.querySelector("#btn-reset-brand");
     const btnSubmit = document.querySelector("#btn-submit-brand");
 
-    const logoPreviewContainer = document.querySelector("#brand-logo-preview-container");
+    const logoInput = document.getElementById('LogoFile');
     const logoPreview = document.querySelector("#brand-logo-preview");
+    const logoPreviewContainer = document.querySelector("#brand-logo-preview-container");
+    let logoPreviewUrl = null;
+    let originalBrandData = null;
 
     if (!form || !tableElement) {
         return;
@@ -173,24 +175,62 @@ document.addEventListener("DOMContentLoaded", function () {
     // LOGO PREVIEW
     // =========================================================
 
-    function updateLogoPreview(url) {
+    function clearLogoPreview() {
+        if (logoPreviewUrl) {
+            URL.revokeObjectURL(logoPreviewUrl);
+            logoPreviewUrl = null;
+        }
+    }
+
+    function updateLogoPreview(src) {
         if (!logoPreviewContainer || !logoPreview) return;
 
-        const value = (url || "").trim();
+        clearLogoPreview();
 
-        if (!value) {
+        if (!src) {
             logoPreview.src = "";
             logoPreviewContainer.style.display = "none";
             return;
         }
 
-        logoPreview.src = value;
+        const imageUrl = src.startsWith("http") ? src : `/uploads/${src.replace(/^\/+/, "")}`;
+
+        logoPreview.src = imageUrl;
         logoPreviewContainer.style.display = "block";
     }
 
-    if (logoUrlInput) {
-        logoUrlInput.addEventListener("input", function () {
-            updateLogoPreview(this.value);
+    if (logoInput) {
+        logoInput.addEventListener("change", function () {
+            const file = this.files?.[0];
+
+            if (!file) return;
+
+            const allowedTypes = [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+            ];
+
+            if (!allowedTypes.includes(file.type)) {
+                this.value = "";
+                showToast("Only PNG, JPG and WebP images are allowed.", "error");
+                return;
+            }
+
+            if (file.size > 2 * 1024 * 1024) {
+                this.value = "";
+                showToast("Logo image must not exceed 2 MB.", "error");
+                return;
+            }
+
+            clearLogoPreview();
+
+            logoPreviewUrl = URL.createObjectURL(file);
+
+            if (logoPreview) {
+                logoPreview.src = logoPreviewUrl;
+                logoPreviewContainer.style.display = "block";
+            }
         });
     }
 
@@ -199,6 +239,7 @@ document.addEventListener("DOMContentLoaded", function () {
             logoPreviewContainer.style.display = "none";
         });
     }
+    
 
     // =========================================================
     // VALIDATION
@@ -247,40 +288,71 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
+    function populateBrandForm(brand) {
+        if (!brand) return;
+        console.log(brand);
+        form.querySelector("#Id").value = brand.id ?? 0;
+
+        nameInput.value = brand.name ?? "";
+        slugInput.value = brand.slug ?? "";
+
+        logoInput.value = "";
+        updateLogoPreview(brand.logoUrl);
+
+        form.querySelector("#SeoTitle").value = brand.seoTitle ?? "";
+
+        form.querySelector("#SeoDescription").value =
+            brand.seoDescription ?? "";
+
+        form.querySelector("#SeoKeywords").value = brand.seoKeywords ?? "";
+
+        form.querySelector("#IsActive").value = normalizeBoolean(brand.isActive) ? "true" : "false";
+
+        form.querySelector("#NoIndex").checked = normalizeBoolean(brand.noIndex);
+
+        if (commentQuill) {
+            commentQuill.root.innerHTML = brand.description ?? "";
+        }
+
+        const hasSeoData = !!(brand.seoTitle || brand.seoDescription || brand.seoKeywords ||
+            normalizeBoolean(brand.noIndex));
+
+        setSeoVisibility(hasSeoData);
+    }
     // =========================================================
     // FORM RESET
     // =========================================================
 
     function resetBrandForm() {
-        form.reset();
+        if (!originalBrandData) {
+            form.reset();
 
-        const idInput = form.querySelector("#Id");
+            form.querySelector("#Id").value = "0";
 
-        if (idInput) {
-            idInput.value = "0";
+            if (commentQuill) {
+                commentQuill.setText("");
+            }
+
+            setSeoVisibility(false);
+
+            const noIndexInput = form.querySelector("#NoIndex");
+            if (noIndexInput) {
+                noIndexInput.checked = false;
+            }
+
+
+            updateLogoPreview("");
+        } else {
+            // UPDATE: Khôi phục dữ liệu ban đầu
+            populateBrandForm(originalBrandData);
         }
 
-        if (commentQuill) {
-            commentQuill.setText("");
-        }
-
-        setSeoVisibility(false);
-
-        if (noIndexInput) {
-            noIndexInput.checked = false;
-        }
-
-        if (isActiveInput) {
-            isActiveInput.checked = true;
-        }
-
-        updateLogoPreview("");
 
         clearValidationErrors();
 
         if (btnSubmit) {
             btnSubmit.disabled = false;
-            btnSubmit.innerHTML = "Save";
+            btnSubmit.innerHTML = "Xác nhận";
         }
     }
 
@@ -294,7 +366,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     window.prepareCreateBrand = function () {
         resetBrandForm();
-
+        originalBrandData = false;
         if (offcanvasTitle) {
             offcanvasTitle.textContent = "Add Brand";
         }
@@ -385,46 +457,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const brand = result.data ?? result;
 
+            originalBrandData = structuredClone(brand);
             resetBrandForm();
-
-            form.querySelector("#Id").value = brand.id ?? id;
-
-            nameInput.value = brand.name ?? "";
-            slugInput.value = brand.slug ?? "";
-
-            if (logoUrlInput) {
-                logoUrlInput.value = brand.logoUrl ?? "";
-                updateLogoPreview(brand.logoUrl);
-            }
-
-            form.querySelector("#SeoTitle").value =
-                brand.seoTitle ?? "";
-
-            form.querySelector("#SeoDescription").value =
-                brand.seoDescription ?? "";
-
-            form.querySelector("#SeoKeywords").value =
-                brand.seoKeywords ?? "";
-
-            if (isActiveInput) {
-                isActiveInput.checked = normalizeBoolean(brand.isActive);
-            }
-
-            if (noIndexInput) {
-                noIndexInput.checked = normalizeBoolean(brand.noIndex);
-            }
-
-            if (commentQuill) {
-                commentQuill.root.innerHTML = brand.description ?? "";
-            }
-
-            const hasSeoData =
-                !!(brand.seoTitle ||
-                    brand.seoDescription ||
-                    brand.seoKeywords ||
-                    normalizeBoolean(brand.noIndex));
-
-            setSeoVisibility(hasSeoData);
+            populateBrandForm(brand);
 
             if (offcanvasTitle) {
                 offcanvasTitle.textContent = "Edit Brand";
@@ -466,18 +501,28 @@ document.addEventListener("DOMContentLoaded", function () {
                 body: formData
             });
 
-            const result = await response.json();
+            const responseText = await response.text();
+
+            console.log(response);
+            let result = {};
+
+            try {
+                result = responseText ? JSON.parse(responseText) : {};
+            } catch {
+                throw new Error(
+                    `Server returned an invalid response (HTTP ${response.status}).`
+                );
+            }
 
             if (response.status === 400 && result.errors) {
                 displayValidationErrors(result.errors);
                 return;
             }
-
             if (!response.ok || result.succeeded === false) {
-                throw new Error(result.message || "Cannot save brand.");
+                throw new Error(result.message || `Lưu thất bại (HTTP ${response.status}).`);
             }
 
-            showToast(result.message || "Brand saved successfully.");
+            showToast(result.message || "Thêm thương hiệu thành công.");
 
             closeOffcanvas();
 
@@ -558,6 +603,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     window.deleteBrand = deleteBrand;
 
+
     // =========================================================
     // DATATABLES
     // =========================================================
@@ -567,9 +613,135 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
     }
 
+    // Brand initials
+    function getBrandInitials(name) {
+        return String(name ?? "")
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean)
+            .map(word => word.charAt(0))
+            .join("")
+            .toUpperCase();
+    }
+
+    // Brand logo URL
+    function getBrandLogoUrl(logoUrl) {
+        if (!logoUrl) return "";
+
+        const url = String(logoUrl).trim();
+
+        if (/^https?:\/\//i.test(url)) {
+            return url;
+        }
+
+        return `/uploads/${url.replace(/^\/+/, "")}`;
+    }
+
+    // Render brand
+    function renderBrand(data, type, row) {
+        if (type !== "display") {
+            return row.name ?? "";
+        }
+
+        const name = escapeHtml(row.name);
+        const description = escapeHtml(row.description);
+        const initials = escapeHtml(getBrandInitials(row.name));
+        const logoUrl = getBrandLogoUrl(row.logoUrl);
+
+        return `
+            <div class="d-flex align-items-center">
+
+                <div class="avatar-wrapper me-3 rounded-2 bg-label-secondary">
+                    <div class="avatar">
+                        ${logoUrl
+                ? `
+                                    <img
+                                        src="${escapeHtml(logoUrl)}"
+                                        alt="${name}"
+                                        class="rounded-2"
+                                        style="width: 100%; height: 100%; object-fit: contain;"
+                                        onerror="this.outerHTML='<span class=&quot;avatar-initial rounded-2 bg-label-primary&quot;>${initials}</span>'">
+                                `
+                : `
+                                    <span class="avatar-initial rounded-2 bg-label-primary">
+                                        ${initials}
+                                    </span>
+                                `
+            }
+                    </div>
+                </div>
+
+                <div class="d-flex flex-column justify-content-center">
+
+                    <span class="text-heading text-wrap fw-medium">
+                        ${name}
+                    </span>
+
+                    ${description
+                ? `
+                                <span class="text-truncate mb-0 d-none d-sm-block">
+                                    <small>${description}</small>
+                                </span>
+                            `
+                : ""
+            }
+
+                </div>
+
+            </div>
+        `;
+    }
+
+    // Render status
+    function renderBrandStatus(data, type) {
+        const isActive = normalizeBoolean(data);
+
+        if (type !== "display") {
+            return isActive ? 1 : 0;
+        }
+
+        return isActive
+            ? '<span class="badge bg-label-success">Hoạt động</span>'
+            : '<span class="badge bg-label-warning">Tạm ngừng</span>';
+    }
+
+    // Render actions
+    function renderBrandActions(data, type, row) {
+        if (type !== "display") {
+            return "";
+        }
+
+        const id = Number(row.id);
+
+        return `
+            <div class="d-flex align-items-sm-center justify-content-sm-center">
+
+                <button
+                    type="button"
+                    class="btn btn-icon btn-text-secondary rounded-pill waves-effect waves-light"
+                    onclick="prepareEditBrand(${id})"
+                    aria-label="Chỉnh sửa thương hiệu">
+                    <i class="ti ti-edit"></i>
+                </button>
+
+                <button
+                    type="button"
+                    class="btn btn-icon btn-text-secondary rounded-pill waves-effect waves-light"
+                    onclick="deleteBrand(${id})"
+                    aria-label="Xóa thương hiệu">
+                    <i class="ti ti-trash"></i>
+                </button>
+
+            </div>
+        `;
+    }
+
     window.brandTable = $(tableElement).DataTable({
+
         processing: true,
         serverSide: true,
+        paging: true,
+        pagingType: "simple_numbers",
         responsive: true,
         searchDelay: 500,
 
@@ -577,9 +749,11 @@ document.addEventListener("DOMContentLoaded", function () {
             url: urls.list,
             type: "POST",
             contentType: "application/json; charset=utf-8",
+
             headers: {
                 "RequestVerificationToken": getAntiForgeryToken()
             },
+
             data: function (data) {
                 const order = data.order?.[0];
 
@@ -599,9 +773,11 @@ document.addEventListener("DOMContentLoaded", function () {
                     SortDirection: order?.dir || "asc"
                 });
             },
+
             dataSrc: function (json) {
                 return json.data ?? json.Data ?? [];
             },
+
             error: function (xhr) {
                 console.error("Brand DataTable error:", xhr.responseText);
                 showToast("Cannot load brands.", "error");
@@ -609,98 +785,135 @@ document.addEventListener("DOMContentLoaded", function () {
         },
 
         columns: [
+            { data: null },
+            { data: "name" },
+            { data: "slug" },
+            { data: "isActive" },
+            { data: "productCount" },
+            { data: null }
+        ],
+
+        columnDefs: [
+
+            // Responsive control
             {
-                data: null,
-                defaultContent: "",
-                orderable: false,
+                targets: 0,
+                className: "control",
                 searchable: false,
-                className: "control"
-            },
-            {
-                data: "name",
-                render: function (data) {
-                    return `<span class="fw-medium">${escapeHtml(data)}</span>`;
-                }
-            },
-            {
-                data: "slug",
-                render: function (data) {
-                    return `<span>${escapeHtml(data)}</span>`;
-                }
-            },
-            {
-                data: "isActive",
-                render: function (data) {
-                    const active = normalizeBoolean(data);
-
-                    return active
-                        ? '<span class="badge bg-label-success">Active</span>'
-                        : '<span class="badge bg-label-secondary">Inactive</span>';
-                }
-            },
-            {
-                data: "productCount",
-                className: "text-center",
-                render: function (data) {
-                    return Number(data || 0).toLocaleString();
-                }
-            },
-            {
-                data: null,
                 orderable: false,
-                searchable: false,
-                className: "text-center",
-                render: function (data, type, row) {
-                    const id = Number(row.id);
+                responsivePriority: 2,
+                render: () => ""
+            },
 
-                    return `
-                        <div class="d-inline-block text-nowrap">
-                            <button type="button"
-                                    class="btn btn-sm btn-icon"
-                                    onclick="prepareEditBrand(${id})"
-                                    title="Edit">
-                                <i class="ti ti-edit"></i>
-                            </button>
+            // Brand
+            {
+                targets: 1,
+                responsivePriority: 1,
+                render: renderBrand
+            },
 
-                            <button type="button"
-                                    class="btn btn-sm btn-icon text-danger"
-                                    onclick="deleteBrand(${id})"
-                                    title="Delete">
-                                <i class="ti ti-trash"></i>
-                            </button>
-                        </div>
-                    `;
+            // Slug
+            {
+                targets: 2,
+                render: function (data, type) {
+                    return type === "display"
+                        ? `<span class="text-muted">${escapeHtml(data)}</span>`
+                        : (data ?? "");
                 }
+            },
+
+            // Status
+            {
+                targets: 3,
+                render: renderBrandStatus
+            },
+
+            // Product count
+            {
+                targets: 4,
+                responsivePriority: 3,
+                render: function (data, type) {
+                    const count = Number(data) || 0;
+
+                    return type === "display"
+                        ? `<div class="text-sm-end">${count}</div>`
+                        : count;
+                }
+            },
+
+            // Actions
+            {
+                targets: 5,
+                title: "Thao tác",
+                searchable: false,
+                orderable: false,
+                responsivePriority: 2,
+                render: renderBrandActions
             }
         ],
 
         order: [[1, "asc"]],
 
         pageLength: 10,
-
         lengthMenu: [5, 10, 20, 50, 70, 100],
 
         language: {
-            processing: "Loading...",
-            search: "",
-            searchPlaceholder: "Search brand...",
+            processing: "Đang tải...",
+            info: "Hiển thị _START_ đến _END_ trong _TOTAL_ mục",
+            infoFiltered: "(đã lọc từ _MAX_ mục)",
+            infoEmpty: "Không có dữ liệu",
+            zeroRecords: "Không tìm thấy dữ liệu",
+            emptyTable: "Không có dữ liệu",
             lengthMenu: "_MENU_",
-            info: "Showing _START_ to _END_ of _TOTAL_ brands",
-            infoEmpty: "No brands available",
-            zeroRecords: "No matching brands found",
-            emptyTable: "No brands available"
+            search: "",
+            searchPlaceholder: "Tìm kiếm...",
+
+            paginate: {
+                next: '<i class="ti ti-chevron-right ti-sm"></i>',
+                previous: '<i class="ti ti-chevron-left ti-sm"></i>'
+            }
         },
 
-        dom:
-            '<"card-header d-flex flex-wrap pb-2"' +
-            '<"me-5 ms-n2"f>' +
-            '<"d-flex justify-content-start justify-content-md-end align-items-baseline"' +
-            '<"dt-action-buttons d-flex align-items-start align-items-md-center justify-content-sm-center gap-4"l>' +
+        dom: '<"card-header d-flex flex-wrap py-0 flex-column flex-sm-row pt-2"' +
+            '<f>' +
+            '<"d-flex justify-content-center justify-content-md-end align-items-baseline ms-md-auto"' +
+            '<"dt-action-buttons d-flex justify-content-center flex-md-row align-items-baseline"lB>' +
             '>' +
-            '>t' +
-            '<"row mx-2"' +
-            '<"col-sm-12 col-md-6"i>' +
-            '<"col-sm-12 col-md-6"p>' +
-            '>'
+            '>' +
+            't' +
+            '<"row m-0"' +
+            '<"col-sm-12 col-md-6 mt-2 d-flex justify-content-center justify-content-md-start"i>' +
+            '<"col-sm-12 col-md-6 mt-2 d-flex justify-content-center"p>' +
+            '>',
+        buttons: [
+            {
+                text: '<i class="ti ti-plus ti-xs me-0 me-sm-2"></i><span class="d-none d-sm-inline-block">Thêm thương hiệu</span>',
+                className: 'add-new btn btn-primary ms-2 waves-effect waves-light',
+                attr: {
+                    'data-bs-toggle': 'offcanvas',
+                    'data-bs-target': '#offcanvasEcommerceBrandList',
+                    'onclick': 'prepareCreateBrand()'
+                }
+            }
+        ],
+
     });
+
+    // Remove small sizing from DataTables controls
+    $tableElement = $(tableElement);
+
+    $table.on('draw.dt', function () {
+        $('.dt-search .form-control').removeClass('form-control-sm');
+        $('.dt-length .form-select').removeClass('form-select-sm');
+    });
+
+    $('.dt-search .form-control').removeClass('form-control-sm');
+    $('.dt-length .form-select').removeClass('form-select-sm');
+    setTimeout(() => {
+        $('.dt-search .form-control')
+            .removeClass('form-control-sm');
+
+        $('.dt-length .form-select')
+            .removeClass('form-select-sm');
+    }, 300);
 });

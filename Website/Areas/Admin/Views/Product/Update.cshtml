@@ -1,4 +1,5 @@
 ﻿@using Shared.Requests.Product
+@using Website.Areas.Admin.Models
 @using Website.Areas.Admin.Models.Product
 @model ProductRequest
 @{
@@ -37,6 +38,21 @@
 }
 
 <div class="container-xxl flex-grow-1 container-p-y">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div class="d-flex flex-column justify-content-center">
+            <h4 class="mb-1">Danh mục</h4>
+            <p class="mb-0">
+                Quản lý danh sách thuộc tính sản phẩm
+            </p>
+        </div>
+        <!-- Right: Breadcrumb -->
+        @await Html.PartialAsync("_Breadcrumb", new List<BreadcrumbItem>
+        {
+            new() { Text = "Dashboard", Url = "/admin" },
+                new() { Text = "Sản phẩm", Url = "/admin/product" },
+                new() { Text = "Cập nhật sản phẩm" }
+                })
+    </div>
     <div class="app-ecommerce">
         <form id="productForm"
               action="/admin/product/edit"

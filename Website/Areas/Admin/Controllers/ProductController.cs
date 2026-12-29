@@ -1,7 +1,9 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
 using Shared.Constants.Permission;
 using Shared.Data.Context;
+using Shared.Data.Entities.Catelog;
 using Shared.Data.Entities.Product;
 using Shared.Enums;
 using Shared.Interfaces.Core;
@@ -86,6 +88,25 @@ namespace Website.Areas.Admin.Controllers
                 });
 
             return Ok(statuses);
+        }
+
+        [HttpGet("categories")]
+        [PermissionAction(ActionType.View)]
+        public async Task<IActionResult> GetCategoriesFilter(CancellationToken cancellationToken)
+        {
+            var categories = await _dbContext.ProductCategories
+                .AsNoTracking()
+                .Where(x => x.IsActive && !x.IsDeleted)
+                .OrderBy(x => x.DisplayOrder)
+                .ThenBy(x => x.Name)
+                .Select(x => new
+                {
+                    value = (int)x.Id,
+                    name = x.Name
+                })
+                .ToListAsync(cancellationToken);
+
+            return Ok(categories);
         }
 
         [HttpGet("details/{id}")]
@@ -419,7 +440,7 @@ namespace Website.Areas.Admin.Controllers
             if (!ModelState.IsValid)
                 return ValidationProblem(ModelState);
 
-            var existsSlug = await _productService.ExistsBySlugCategoryAsync(model.Slug);
+            var existsSlug = await _productService.ExistsBySlugCategoryAsync(model.Slug, model.Id);
             if (existsSlug)
             {
                 ModelState.AddModelError(nameof(model.Slug), $"{model.Slug} đã tồn tại.");
@@ -449,7 +470,7 @@ namespace Website.Areas.Admin.Controllers
         [HttpPost("delete-category")]
         [PermissionAction(ActionType.Delete)]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteCategory([FromBody] DeleteFormRequest request)
+        public async Task<IActionResult> DeleteCategory([FromBody] DeleteFormRequest request, CancellationToken cancellationToken)
         {
             if (request.Id <= 0)
             {
@@ -460,7 +481,7 @@ namespace Website.Areas.Admin.Controllers
                 });
             }
 
-            var result = await _productService.DeleteCategoryAsync(request);
+            var result = await _productService.DeleteCategoryAsync(request, cancellationToken);
 
             if (!result.Succeeded)
             {
@@ -495,9 +516,14 @@ namespace Website.Areas.Admin.Controllers
                     name = category.Name,
                     slug = category.Slug,
                     description = category.Description,
+
                     seoTitle = category.SeoTitle,
                     seoDescription = category.SeoDescription,
-                    seoKeyword = category.SeoKeywords,
+                    seoKeywords = category.SeoKeywords,
+                    canonicalUrl = category.CanonicalUrl,
+                    noIndex = category.NoIndex,
+
+                    displayOrder = category.DisplayOrder,
                     isActive = category.IsActive
                 }
             });
@@ -543,7 +569,7 @@ namespace Website.Areas.Admin.Controllers
         #region Attribute
         [HttpGet("product-attribute")]
         [PermissionAction(ActionType.View)]
-        public async Task<IActionResult> ProductAttribute(int id = 0)
+        public IActionResult ProductAttribute(int id = 0)
         {
             return View(new AttributeEntity());
         }
@@ -653,39 +679,39 @@ namespace Website.Areas.Admin.Controllers
 
         [HttpGet("brand")]
         [PermissionAction(ActionType.View)]
-        public async Task<IActionResult> Brand()
+        public IActionResult Brand()
         {
             var model = new BrandViewModel
             {
                 Statuses =
                 [
                     new SelectListItem
-            {
-                Value = "true",
-                Text = "Active"
-            },
-            new SelectListItem
-            {
-                Value = "false",
-                Text = "Inactive"
-            }
+                    {
+                        Value = "true",
+                        Text = "Active"
+                    },
+                    new SelectListItem
+                    {
+                        Value = "false",
+                        Text = "Inactive"
+                    }
                 ],
                 EditBrand = new EditBrandRequest()
             };
 
             ViewData["Statuses"] = new List<SelectListItem>
-    {
-        new SelectListItem
-        {
-            Value = "true",
-            Text = "Active"
-        },
-        new SelectListItem
-        {
-            Value = "false",
-            Text = "Inactive"
-        }
-    };
+                {
+                    new SelectListItem
+                    {
+                        Value = "true",
+                        Text = "Active"
+                    },
+                    new SelectListItem
+                    {
+                        Value = "false",
+                        Text = "Inactive"
+                    }
+                };
 
             return View(model);
         }
@@ -693,22 +719,16 @@ namespace Website.Areas.Admin.Controllers
         [HttpPost("edit-brand")]
         [ValidateAntiForgeryToken]
         [PermissionAction(ActionType.Edit)]
-        public async Task<IActionResult> EditBrand(
-            EditBrandRequest model,
-            CancellationToken cancellationToken)
+        public async Task<IActionResult> EditBrand(EditBrandRequest model, CancellationToken cancellationToken)
         {
             if (!ModelState.IsValid)
                 return ValidationProblem(ModelState);
 
-            var existsSlug = await _productService.ExistsBySlugBrandAsync(
-                model.Slug,
-                model.Id);
+            var existsSlug = await _productService.ExistsBySlugBrandAsync(model.Slug, model.Id);
 
             if (existsSlug)
             {
-                ModelState.AddModelError(
-                    nameof(model.Slug),
-                    $"{model.Slug} đã tồn tại.");
+                ModelState.AddModelError(nameof(model.Slug), $"{model.Slug} đã tồn tại.");
 
                 return ValidationProblem(ModelState);
             }
@@ -743,7 +763,7 @@ namespace Website.Areas.Admin.Controllers
         [PermissionAction(ActionType.Delete)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteBrand(
-            [FromBody] DeleteFormRequest request)
+            [FromBody] DeleteFormRequest request, CancellationToken cancellationToken)
         {
             if (request.Id <= 0)
             {
@@ -754,7 +774,7 @@ namespace Website.Areas.Admin.Controllers
                 });
             }
 
-            var result = await _productService.DeleteBrandAsync(request);
+            var result = await _productService.DeleteBrandAsync(request, cancellationToken);
 
             if (!result.Succeeded)
             {
@@ -793,10 +813,13 @@ namespace Website.Areas.Admin.Controllers
                     slug = brand.Slug,
                     description = brand.Description,
                     logoUrl = brand.LogoUrl,
+
                     seoTitle = brand.SeoTitle,
                     seoDescription = brand.SeoDescription,
-                    seoKeyword = brand.SeoKeywords,
+                    seoKeywords = brand.SeoKeywords,
+                    canonicalUrl = brand.CanonicalUrl,
                     noIndex = brand.NoIndex,
+
                     isActive = brand.IsActive
                 }
             });
@@ -847,39 +870,39 @@ namespace Website.Areas.Admin.Controllers
 
         [HttpGet("collection")]
         [PermissionAction(ActionType.View)]
-        public async Task<IActionResult> ProductCollection()
+        public IActionResult ProductCollection()
         {
             var model = new CollectionViewModel
             {
                 Statuses =
                 [
                     new SelectListItem
-            {
-                Value = "true",
-                Text = "Active"
-            },
-            new SelectListItem
-            {
-                Value = "false",
-                Text = "Inactive"
-            }
+                    {
+                        Value = "true",
+                        Text = "Active"
+                    },
+                    new SelectListItem
+                    {
+                        Value = "false",
+                        Text = "Inactive"
+                    }
                 ],
                 EditCollection = new EditCollectionRequest()
             };
 
             ViewData["Statuses"] = new List<SelectListItem>
-    {
-        new SelectListItem
-        {
-            Value = "true",
-            Text = "Active"
-        },
-        new SelectListItem
-        {
-            Value = "false",
-            Text = "Inactive"
-        }
-    };
+            {
+                new SelectListItem
+                {
+                    Value = "true",
+                    Text = "Active"
+                },
+                new SelectListItem
+                {
+                    Value = "false",
+                    Text = "Inactive"
+                }
+            };
 
             return View(model);
         }
@@ -887,37 +910,27 @@ namespace Website.Areas.Admin.Controllers
         [HttpPost("edit-collection")]
         [ValidateAntiForgeryToken]
         [PermissionAction(ActionType.Edit)]
-        public async Task<IActionResult> EditCollection(
-            EditCollectionRequest model,
-            CancellationToken cancellationToken)
+        public async Task<IActionResult> EditCollection(EditCollectionRequest model, CancellationToken cancellationToken)
         {
             if (!ModelState.IsValid)
                 return ValidationProblem(ModelState);
 
-            var existsSlug = await _productService.ExistsBySlugCollectionAsync(
-                model.Slug,
-                model.Id);
+            var existsSlug = await _productService.ExistsBySlugCollectionAsync(model.Slug, model.Id);
 
             if (existsSlug)
             {
-                ModelState.AddModelError(
-                    nameof(model.Slug),
-                    $"{model.Slug} đã tồn tại.");
+                ModelState.AddModelError(nameof(model.Slug), $"{model.Slug} đã tồn tại.");
 
                 return ValidationProblem(ModelState);
             }
 
-            var result = await _productService.SaveCollectionAsync(
-                model,
-                cancellationToken);
+            var result = await _productService.SaveCollectionAsync(model, cancellationToken);
 
             if (!result.Succeeded)
             {
                 foreach (var error in result.Errors)
                 {
-                    ModelState.AddModelError(
-                        error.Field ?? string.Empty,
-                        error.Message);
+                    ModelState.AddModelError(error.Field ?? string.Empty, error.Message);
                 }
 
                 return ValidationProblem(ModelState);
@@ -926,9 +939,7 @@ namespace Website.Areas.Admin.Controllers
             return Json(new
             {
                 success = true,
-                message = model.Id == 0
-                    ? "Thêm thành công"
-                    : "Cập nhật thành công",
+                message = model.Id == 0 ? "Thêm thành công" : "Cập nhật thành công",
                 id = result.Data
             });
         }
@@ -936,8 +947,7 @@ namespace Website.Areas.Admin.Controllers
         [HttpPost("delete-collection")]
         [PermissionAction(ActionType.Delete)]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteCollection(
-            [FromBody] DeleteFormRequest request)
+        public async Task<IActionResult> DeleteCollection([FromBody] DeleteFormRequest request, CancellationToken cancellation)
         {
             if (request.Id <= 0)
             {
@@ -948,15 +958,14 @@ namespace Website.Areas.Admin.Controllers
                 });
             }
 
-            var result = await _productService.DeleteCollectionAsync(request);
+            var result = await _productService.DeleteCollectionAsync(request, cancellation);
 
             if (!result.Succeeded)
             {
                 return BadRequest(new
                 {
                     success = false,
-                    message = result.Errors.FirstOrDefault()?.Message
-                        ?? "Không thể xóa bộ sưu tập."
+                    message = result.Errors.FirstOrDefault()?.Message ?? "Không thể xóa bộ sưu tập."
                 });
             }
 
@@ -987,10 +996,13 @@ namespace Website.Areas.Admin.Controllers
                     slug = collection.Slug,
                     description = collection.Description,
                     imageUrl = collection.ImageUrl,
+
                     seoTitle = collection.SeoTitle,
                     seoDescription = collection.SeoDescription,
-                    seoKeyword = collection.SeoKeywords,
+                    seoKeywords = collection.SeoKeywords,
+                    canonicalUrl = collection.CanonicalUrl,
                     noIndex = collection.NoIndex,
+
                     isActive = collection.IsActive
                 }
             });

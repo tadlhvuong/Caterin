@@ -51,7 +51,6 @@ $(function () {
             contentType: 'application/json',
 
             data: function (d) {
-                console.log(d);
                 // DataTables column index -> backend SortColumn
                 const columnMap = {
                     0: 'id',
@@ -174,7 +173,7 @@ $(function () {
             // Actions
             {
                 targets: 6,
-                title: 'Actions',
+                title: 'Thao tác',
                 searchable: false,
                 orderable: false,
                 responsivePriority: 3,
@@ -320,10 +319,6 @@ $(function () {
             return;
 
         const formData = new FormData(form);
-
-        for (const [key, value] of formData.entries()) {
-            console.log(key, value);
-        }
 
         $.ajax({
             url: '/admin/product/edit-product-attribute',

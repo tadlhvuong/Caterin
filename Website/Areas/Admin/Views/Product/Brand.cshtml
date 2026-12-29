@@ -1,37 +1,52 @@
-﻿@using Website.Areas.Admin.Models.Product
+﻿@using Website.Areas.Admin.Models
+@using Website.Areas.Admin.Models.Product
 @model BrandViewModel
 
 @{
-    ViewData["Title"] = "Brand Management";
+    ViewData["Title"] = "Quản lý thương hiệu";
 }
 
 @section Styles {
     <link rel="stylesheet" href="~/admin/assets/vendor/css/quill.snow.css" />
+    @* <link rel="stylesheet" href="~/admin/assets/vendor/libs/datatables-responsive-bs5/responsive.bootstrap5.css" /> *@
+   @*  <style>
+        .dt-paging {
+            display: flex;
+            justify-content: center;
+        }
+
+        /* Mobile */
+        @@media (max-width: 767.98px) {
+            .dt-info
+
+        {
+            text-align: center;
+        }
+
+        .dt-paging {
+            justify-content: center;
+        }
+
+        }
+    </style> *@
 }
 
 <div class="container-xxl flex-grow-1 container-p-y">
-
-    <!-- Header -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div class="d-flex flex-column justify-content-center">
-            <h4 class="mb-1">Brands</h4>
+            <h4 class="mb-1">Thương hiệu</h4>
             <p class="mb-0">
-                Manage product brands.
+                Quản lý danh sách thương hiệu
             </p>
         </div>
-
-        <div class="d-flex align-content-center flex-wrap gap-3 mt-3 mt-md-0">
-            <button type="button"
-                    class="btn btn-primary"
-                    data-bs-toggle="offcanvas"
-                    data-bs-target="#offcanvasEcommerceBrandList"
-                    onclick="prepareCreateBrand()">
-                <i class="ti ti-plus me-1"></i>
-                Add Brand
-            </button>
-        </div>
+        <!-- Right: Breadcrumb -->
+        @await Html.PartialAsync("_Breadcrumb", new List<BreadcrumbItem>
+        {
+            new() { Text = "Dashboard", Url = "/admin" },
+                new() { Text = "Sản phẩm", Url = "/admin/product" },
+                new() { Text = "Thương hiệu" }
+                })
     </div>
-
     <!-- Brand Table -->
     <div class="card">
         <div class="card-datatable table-responsive">
@@ -39,11 +54,11 @@
                 <thead>
                     <tr>
                         <th></th>
-                        <th>Brand</th>
-                        <th>Slug</th>
-                        <th>Status</th>
-                        <th>Products</th>
-                        <th>Actions</th>
+                        <th>Tên</th>
+                        <th>Đường dẫn</th>
+                        <th>Trạng thái</th>
+                        <th>Sản phẩm sử dụng</th>
+                        <th>Thao tác</th>
                     </tr>
                 </thead>
             </table>
@@ -60,23 +75,18 @@
 
     <div class="offcanvas-header py-4">
         <h5 class="offcanvas-title" id="brandOffcanvasTitle">
-            Add Brand
+            Thêm mới
         </h5>
 
         <button type="button"
                 class="btn-close"
                 data-bs-dismiss="offcanvas"
-                aria-label="Close">
+                aria-label="Đóng">
         </button>
     </div>
 
     <div class="offcanvas-body border-top">
-
-        <form class="pt-0"
-              id="form-create-brand"
-              method="post"
-              enctype="multipart/form-data">
-
+        <form class="pt-0" id="form-create-brand" method="post" enctype="multipart/form-data">
             @Html.AntiForgeryToken()
 
             <input type="hidden" id="Id" name="Id" value="0" />
@@ -84,64 +94,49 @@
             <!-- Brand Name -->
             <div class="mb-3">
                 <label class="form-label" for="Name">
-                    Brand Name <span class="text-danger">*</span>
+                    Tên <span class="text-danger">*</span>
                 </label>
 
                 <input type="text"
                        class="form-control"
                        id="Name"
                        name="Name"
-                       placeholder="Enter brand name"
+                       placeholder="Nhập tên..."
                        maxlength="100" />
 
-                <span class="text-danger field-validation-valid"
-                      data-valmsg-for="Name"
-                      data-valmsg-replace="true">
-                </span>
+                <span class="text-danger field-validation-valid" data-valmsg-for="Name" data-valmsg-replace="true"> </span>
             </div>
 
             <!-- Slug -->
             <div class="mb-3">
                 <label class="form-label" for="Slug">
-                    Slug <span class="text-danger">*</span>
+                    Đường dẫn <span class="text-danger">*</span>
                 </label>
 
                 <div class="input-group">
-                    <input type="text"
-                           class="form-control"
-                           id="Slug"
-                           name="Slug"
-                           placeholder="brand-slug"
-                           maxlength="100" />
-
-                    <button type="button"
-                            class="btn btn-outline-primary"
-                            id="btn-generate-slug">
+                    <input type="text" id="Slug" name="Slug" class="form-control" placeholder="nhập đường dẫn..." maxlength="100" />
+                    <button type="button" id="btn-generate-slug" class="btn btn-outline-primary">
                         Generate
                     </button>
                 </div>
 
-                <span class="text-danger field-validation-valid"
-                      data-valmsg-for="Slug"
-                      data-valmsg-replace="true">
-                </span>
+                <span class="text-danger field-validation-valid" data-valmsg-for="Slug" data-valmsg-replace="true"></span>
             </div>
 
             <!-- Logo URL -->
             <div class="mb-3">
-                <label class="form-label" for="LogoUrl">
-                    Brand Logo URL
+                <label class="form-label" for="LogoFile">
+                    Brand Logo
                 </label>
 
-                <input type="text"
+                <input type="file"
                        class="form-control"
-                       id="LogoUrl"
-                       name="LogoUrl"
-                       placeholder="Enter logo URL"
-                       maxlength="500" />
+                       id="LogoFile"
+                       name="LogoFile"
+                       accept="image/png,image/jpeg,image/webp" />
 
                 <div class="form-text">
-                    Select or paste the logo URL from Media Manager.
+                    Upload PNG, JPG hoặc WebP. Maximum size: 2 MB.
                 </div>
 
                 <div class="mt-2" id="brand-logo-preview-container" style="display:none;">
@@ -190,13 +185,11 @@
             </div>
 
             <div id="seoSettingsContainer" class="border rounded p-3 mb-4" style="display:none;">
-
                 <h6 class="mb-3">Search Engine Optimization</h6>
-
                 <!-- SEO Title -->
                 <div class="mb-3">
                     <label class="form-label" for="SeoTitle">
-                        SEO Title
+                        Tiêu đề
                     </label>
 
                     <input type="text"
@@ -204,13 +197,13 @@
                            id="SeoTitle"
                            name="SeoTitle"
                            maxlength="180"
-                           placeholder="Enter SEO title" />
+                           placeholder="Nhập tiêu đề (SEO)" />
                 </div>
 
                 <!-- SEO Description -->
                 <div class="mb-3">
                     <label class="form-label" for="SeoDescription">
-                        SEO Description
+                        Miêu tả
                     </label>
 
                     <textarea class="form-control"
@@ -218,7 +211,7 @@
                               name="SeoDescription"
                               maxlength="320"
                               rows="3"
-                              placeholder="Enter SEO description"></textarea>
+                              placeholder="Nhập miêu tả (SEO)"></textarea>
                 </div>
 
                 <!-- SEO Keywords -->
@@ -232,7 +225,7 @@
                               name="SeoKeywords"
                               maxlength="500"
                               rows="2"
-                              placeholder="Enter SEO keywords"></textarea>
+                              placeholder="Các từ khóa cách nhau bằng dấu phẩy (,)."></textarea>
                 </div>
 
                 <!-- No Index -->
@@ -280,19 +273,19 @@
                 <button type="submit"
                         class="btn btn-primary"
                         id="btn-submit-brand">
-                    Save
+                    Xác nhận
                 </button>
 
                 <button type="button"
                         class="btn btn-label-secondary"
                         id="btn-reset-brand">
-                    Reset
+                    Làm mới
                 </button>
 
                 <button type="button"
                         class="btn btn-label-danger"
                         data-bs-dismiss="offcanvas">
-                    Cancel
+                    Hủy
                 </button>
             </div>
 

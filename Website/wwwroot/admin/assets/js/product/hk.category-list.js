@@ -1,371 +1,399 @@
-﻿
-$(function () {
-    let borderColor, bodyBg, headingColor;
+﻿$(function () {
+    'use strict';
 
-    if (isDarkStyle) {
-        borderColor = config.colors_dark.borderColor;
-        bodyBg = config.colors_dark.bodyBg;
-        headingColor = config.colors_dark.headingColor;
-    } else {
-        borderColor = config.colors.borderColor;
-        bodyBg = config.colors.bodyBg;
-        headingColor = config.colors.headingColor;
-    }
-    var statusObj = {
-        true: {
-            title: 'Hoạt động',
-            class: 'bg-label-success'
-        },
-        false: {
-            title: 'Tạm ngừng ',
-            class: 'bg-label-warning'
-        },
+    // =========================================================
+    // ELEMENTS & CONFIGURATION
+    // =========================================================
+
+    const selectors = {
+        table: '.datatables-category-list',
+        form: '#form-create-category',
+        offcanvas: '#offcanvasEcommerceCategoryList',
+        offcanvasTitle: '#offcanvasEcommerceCategoryListLabel',
+        name: '#Name',
+        slug: '#Slug',
+        description: '.comment-editor',
+        seoToggle: '#toggleSeoSettings',
+        seoContainer: '#seoSettingsContainer'
     };
 
-    const commentEditor = document.querySelector('.comment-editor');
+    const $table = $(selectors.table);
+
+    const form = document.querySelector(selectors.form);
+    const offcanvasElement = document.querySelector(selectors.offcanvas);
+    const commentEditor = document.querySelector(selectors.description);
+    const seoToggle = document.querySelector(selectors.seoToggle);
+    const seoContainer = document.querySelector(selectors.seoContainer);
+
     let commentQuill = null;
-    if (commentEditor) {
+    let categoryTable = null;
+
+    const statusMap = {
+        true: {
+            title: 'Hoạt động',
+            className: 'bg-label-success'
+        },
+        false: {
+            title: 'Tạm ngừng',
+            className: 'bg-label-warning'
+        }
+    };
+
+    // =========================================================
+    // COMMON HELPERS
+    // =========================================================
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, character => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        })[character]);
+    }
+
+    function normalizeBoolean(value) {
+        return value === true ||
+            value === 1 ||
+            value === '1' ||
+            String(value).toLowerCase() === 'true';
+    }
+
+    function showError(message) {
+        Toast.error(message || 'Đã xảy ra lỗi. Vui lòng thử lại.');
+    }
+
+    function getOffcanvas() {
+        if (!offcanvasElement || typeof bootstrap === 'undefined') {
+            return null;
+        }
+
+        return bootstrap.Offcanvas.getOrCreateInstance(offcanvasElement);
+    }
+
+    function closeOffcanvas() {
+        getOffcanvas()?.hide();
+    }
+
+    function setSubmitState(isSubmitting) {
+        const submitButton = form?.querySelector('button[type="submit"]');
+
+        if (submitButton) {
+            submitButton.disabled = isSubmitting;
+        }
+    }
+
+    function setSeoVisibility(isVisible) {
+        if (seoToggle) {
+            seoToggle.checked = isVisible;
+        }
+
+        if (seoContainer) {
+            seoContainer.style.display = isVisible ? 'block' : 'none';
+        }
+    }
+
+    function clearFormValidation() {
+        if (form && typeof clearValidationErrors === 'function') {
+            clearValidationErrors(form);
+        }
+    }
+
+    // =========================================================
+    // QUILL EDITOR
+    // =========================================================
+
+    if (commentEditor && typeof Quill !== 'undefined') {
         commentQuill = new Quill(commentEditor, {
             modules: {
-                toolbar: '.comment-toolbar',
+                toolbar: '.comment-toolbar'
             },
             placeholder: 'Miêu tả...',
             theme: 'snow'
         });
     }
 
-    const dtCategoryListTable = $('.datatables-category-list');
-
-    if (!dtCategoryListTable.length) {
-        return;
+    function setDescription(value = '') {
+        if (commentQuill) {
+            commentQuill.root.innerHTML = value;
+        }
     }
-    $.fn.dataTable.ext.pager.numbers_length = 7;
-    const dtCategory = dtCategoryListTable.DataTable({
-        processing: true,
-        serverSide: true,
-        paging: true,
-        pagingType: "simple_numbers", //or full_numbers 
-        ajax: {
-            url: '/admin/product/get-categories',
-            type: 'POST',
-            contentType: 'application/json',
 
-            data: function (d) {
-                // DataTables column index -> backend SortColumn
-                const columnMap = {
-                    0: 'id',
-                    1: 'Tên',
-                    2: 'slug',
-                    3: 'Trạng thái',
-                    4: 'SL Sản phẩm'
-                };
-                const order = d.order && d.order.length ? d.order[0] : null;
+    // =========================================================
+    // CATEGORY DATATABLE
+    // =========================================================
 
-                return JSON.stringify({
-                    draw: d.draw,
-                    start: d.start,
-                    length: d.length,
-                    search: d.search?.value || '',
-                    sortColumn: order ? columnMap[order.column] || 'id' : 'id',
-                    sortDirection: order?.dir || 'asc'
-                });
-            },
-            dataSrc: 'data'
-        },
+    function getCategoryInitials(name) {
+        return String(name ?? '')
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean)
+            .map(word => word.charAt(0))
+            .join('')
+            .toUpperCase();
+    }
 
-        columns: [
-            { data: 'id' },
-            { data: 'name' },
-            { data: 'slug' },
-            { data: 'isActive' },
-            { data: 'productCount' },
-            { data: null }
-        ],
+    function renderCategory(data, type, row) {
+        if (type !== 'display') {
+            return row.name ?? '';
+        }
 
-        columnDefs: [
-            {
-                className: 'control',
-                searchable: false,
-                orderable: false,
-                responsivePriority: 2,
-                targets: 0,
+        const name = escapeHtml(row.name);
+        const description = escapeHtml(row.description);
+        const initials = escapeHtml(getCategoryInitials(row.name));
 
-                render: function () {
-                    return '';
-                }
-            },
+        return `
+            <div class="d-flex align-items-center">
 
-            // Category
-            {
-                targets: 1,
-                responsivePriority: 1,
-
-                render: function (data, type, full) {
-                    const name = full.name || '';
-                    const description = full.description || '';
-
-                    const initials = (name.match(/\b\w/g) || [])
-                        .slice(0, 2)
-                        .join('')
-                        .toUpperCase();
-
-                    return `
-                        <div class="d-flex align-items-center">
-
-                            <div class="avatar-wrapper me-3 rounded-2 bg-label-secondary">
-                                <div class="avatar">
-                                    <span class="avatar-initial rounded-2 bg-label-primary">
-                                        ${initials}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div class="d-flex flex-column justify-content-center">
-
-                                <span class="text-heading text-wrap fw-medium">
-                                    ${name}
-                                </span>
-
-                                ${description
-                            ? `
-                                        <span class="text-truncate mb-0 d-none d-sm-block">
-                                            <small>${description}</small>
-                                        </span>
-                                      `
-                            : ''
-                        }
-
-                            </div>
-
-                        </div>
-                    `;
-                }
-            },
-
-            // Slug
-            {
-                targets: 2,
-
-                render: function (data) {
-                    return `
-                        <span class="text-muted">
-                            ${data || ''}
+                <div class="avatar-wrapper me-3 rounded-2 bg-label-secondary">
+                    <div class="avatar">
+                        <span class="avatar-initial rounded-2 bg-label-primary">
+                            ${initials}
                         </span>
-                    `;
-                }
-            },
+                    </div>
+                </div>
 
-            //Status 
-            {
-                targets: 3,
-                render: function (data, type, full) {
+                <div class="d-flex flex-column justify-content-center">
 
-                    var status = full.isActive;
+                    <span class="text-heading text-wrap fw-medium">
+                        ${name}
+                    </span>
 
-                    var item = statusObj[status];
+                    ${description ? `
+                        <span class="text-truncate mb-0 d-none d-sm-block">
+                            <small>${description}</small>
+                        </span>` : ''}
 
-                    if (!item) {
-                        return '';
-                    }
+                </div>
 
-                    return (
-                        '<span class="badge ' +
-                        item.class +
-                        '">' +
-                        item.title +
-                        '</span>'
-                    );
-                }
-            },
+            </div>
+        `;
+    }
 
-            // Product Count
-            {
-                targets: 4,
-                responsivePriority: 2,
+    function renderStatus(data, type, row) {
+        const isActive = normalizeBoolean(row.isActive);
+        const status = statusMap[isActive];
 
-                render: function (data) {
-                    return ` <div class="text-sm-end"> ${data ?? 0} </div> `;
-                }
-            },
+        if (type !== 'display') {
+            return isActive ? 1 : 0;
+        }
 
-            // Actions
-            {
-                targets: 5,
-                title: 'Actions',
-                searchable: false,
-                orderable: false,
-                responsivePriority: 3,
+        return status
+            ? `<span class="badge ${status.className}">${status.title}</span>`
+            : '';
+    }
 
-                render: function (data, type, full) {
-                    return `
-                        <div class="d-flex align-items-sm-center justify-content-sm-center">
+    function renderActions(data, type, row) {
+        if (type !== 'display') {
+            return '';
+        }
 
-                            <button
-                                type="button"
-                                class="btn btn-icon btn-text-secondary rounded-pill waves-effect waves-light btn-edit-category"
-                                data-id="${full.id}">
-                                <i class="ti ti-edit"></i>
-                            </button>
-                            <button type="button" class="btn btn-icon btn-text-secondary rounded-pill waves-effect waves-lightn btn-delete-category"
-                                    data-id="${full.id}">
-                                <i class="ti ti-trash"></i>
-                            </button>
-                        </div>
-                    `;
-                }
-            }
-        ],
+        const id = Number(row.id);
 
-        //order: [
-        //    [1, 'asc']
-        //],
+        return `
+            <div class="d-flex align-items-sm-center justify-content-sm-center">
 
-        dom:
-            '<"card-header d-flex flex-wrap py-0 flex-column flex-sm-row pt-2"' +
-            '<f>' +
-            '<"d-flex justify-content-center justify-content-md-end align-items-baseline ms-md-auto"' +
-            '<"dt-action-buttons d-flex justify-content-center flex-md-row align-items-baseline"lB>' +
-            '>' +
-            '>' +
-            't' +
+                <button
+                    type="button"
+                    class="btn btn-icon btn-text-secondary rounded-pill waves-effect waves-light btn-edit-category"
+                    data-id="${id}"
+                    aria-label="Chỉnh sửa danh mục">
+                    <i class="ti ti-edit"></i>
+                </button>
 
-            '<"row m-0"' +
-            '<"col-sm-12 col-md-6 mt-2 d-flex justify-content-center justify-content-md-start"i>' +
-            '<"col-sm-12 col-md-6 mt-2 d-flex justify-content-center"p>' +
-            '>',
+                <button
+                    type="button"
+                    class="btn btn-icon btn-text-secondary rounded-pill waves-effect waves-light btn-delete-category"
+                    data-id="${id}"
+                    aria-label="Xóa danh mục">
+                    <i class="ti ti-trash"></i>
+                </button>
 
-        lengthMenu: [5, 10, 20, 50, 70, 100],
+            </div>
+        `;
+    }
 
-        language: {
-            info: 'Hiển thị _START_ đến _END_ trong _TOTAL_ mục',
-            infoFiltered: '(đã lọc từ _MAX_ mục)',
-            infoEmpty: 'Không có dữ liệu',
-            zeroRecords: 'Không tìm thấy dữ liệu',
-            sLengthMenu: '_MENU_',
-            search: '',
-            searchPlaceholder: 'Tìm kiếm...',
-            paginate: {
-                next: '<i class="ti ti-chevron-right ti-sm"></i>',
-                previous: '<i class="ti ti-chevron-left ti-sm"></i>'
-            }
-        },
-
-        buttons: [
-            {
-                text:
-                    '<i class="ti ti-plus ti-xs me-0 me-sm-2"></i>' +
-                    '<span class="d-none d-sm-inline-block">Add Category</span>',
-
-                className:
-                    'add-new btn btn-primary ms-2 waves-effect waves-light',
-
-                attr: {
-                    'data-bs-toggle': 'offcanvas',
-                    'data-bs-target': '#offcanvasEcommerceCategoryList'
-                }
-            }
-        ],
-
-        responsive: true
-    });
-
-    setTimeout(() => {
-        $('.dt-search .form-control').removeClass('form-control-sm');
-
-        $('.dt-length .form-select').removeClass('form-select-sm');
-    }, 300);
-
-    const btnGenerateSlug = document.querySelector('#btn-generate-slug');
-    const nameInput = $('#Name');
-    const slugInput = $('#Slug');
-
-    btnGenerateSlug?.addEventListener('click', async function (e) {
-        e.preventDefault();
-
-        const name = nameInput.val()?.trim();
-
-        if (!name) {
-            Toast.warning('Please enter category name first.');
-            nameInput?.focus();
+    function initializeCategoryTable() {
+        if (!$table.length) {
             return;
         }
 
-        try {
-            btnGenerateSlug.classList.add('disabled');
-            btnGenerateSlug.textContent = 'Generating...';
+        $.fn.dataTable.ext.pager.numbers_length = 7;
 
-            const response = await fetch(`/admin/product/generate-slug-category?name=${encodeURIComponent(name)}`
-            );
+        categoryTable = $table.DataTable({
 
-            const result = await response.json();
-            console.log('slug generate: ');
-            console.log(result);
-            if (!response.ok || !result.success) {
-                Toast.error(
-                    result.message || 'Unable to generate slug.'
-                );
-                return;
-            }
+            processing: true,
+            serverSide: true,
+            paging: true,
+            pagingType: 'simple_numbers',
 
-            slugInput.val(result.slug);
-            clearValidationErrors(form);
+            ajax: {
+                url: '/admin/product/get-categories',
+                type: 'POST',
+                contentType: 'application/json',
 
-        } catch (error) {
-            console.error(error);
+                data: function (request) {
+                    const columnMap = {
+                        0: 'id',
+                        1: 'Tên',
+                        2: 'slug',
+                        3: 'Trạng thái',
+                        4: 'SL Sản phẩm'
+                    };
 
-            Toast.error('Unable to generate slug.');
-        } finally {
-            btnGenerateSlug.classList.remove('disabled');
-            btnGenerateSlug.innerHTML =
-                '<i class="ti ti-wand me-1"></i> Generate Slug';
-        }
-    });
+                    const order = request.order?.[0];
 
-    $(document).on('submit', '#form-create-category', function (e) {
-        e.preventDefault();
-        createCategory();
-    });
-    const form = document.querySelector('#form-create-category');
-    document.querySelector('#btn-reset-category').addEventListener('click', function () {
-        clearValidationErrors(form);
-        commentQuill.root.innerHTML = '';
-    });
-    function prepareCreateCategory() {
-        resetCategoryForm();
+                    return JSON.stringify({
+                        draw: request.draw,
+                        start: request.start,
+                        length: request.length,
 
-        $('#offcanvasTitle')
-            .text('Add Category');
+                        search: request.search?.value || '',
+                        sortColumn: order ? columnMap[order.column] || 'id' : 'id',
+                        sortDirection: order?.dir || 'asc'
+                    });
+                },
 
-        $('.data-submit')
-            .text('Add');
+                dataSrc: 'data'
+            },
+
+            columns: [
+                { data: 'id' },
+                { data: 'name' },
+                { data: 'slug' },
+                { data: 'isActive' },
+                { data: 'productCount' },
+                { data: null }
+            ],
+
+            columnDefs: [
+
+                // Responsive control
+                {
+                    targets: 0,
+                    className: 'control',
+                    searchable: false,
+                    orderable: false,
+                    responsivePriority: 2,
+                    render: () => ''
+                },
+
+                // Category
+                {
+                    targets: 1,
+                    responsivePriority: 1,
+                    render: renderCategory
+                },
+
+                // Slug
+                {
+                    targets: 2,
+                    render: function (data, type) {
+                        return type === 'display'
+                            ? `<span class="text-muted">${escapeHtml(data)}</span>`
+                            : (data ?? '');
+                    }
+                },
+
+                // Status
+                {
+                    targets: 3,
+                    render: renderStatus
+                },
+
+                // Product count
+                {
+                    targets: 4,
+                    responsivePriority: 3,
+
+                    render: function (data, type) {
+                        const count = Number(data) || 0;
+
+                        return type === 'display'
+                            ? `<div class="text-sm-end">${count}</div>`
+                            : count;
+                    }
+                },
+
+                // Actions
+                {
+                    targets: 5,
+                    title: 'Thao tác',
+                    searchable: false,
+                    orderable: false,
+                    responsivePriority: 2,
+                    render: renderActions
+                }
+            ],
+
+            dom:
+                '<"card-header d-flex flex-wrap py-0 flex-column flex-sm-row pt-2"' +
+                '<f>' +
+                '<"d-flex justify-content-center justify-content-md-end align-items-baseline ms-md-auto"' +
+                '<"dt-action-buttons d-flex justify-content-center flex-md-row align-items-baseline"lB>' +
+                '>' +
+                '>' +
+                't' +
+                '<"row m-0"' +
+                '<"col-sm-12 col-md-6 mt-2 d-flex justify-content-center justify-content-md-start"i>' +
+                '<"col-sm-12 col-md-6 mt-2 d-flex justify-content-center"p>' +
+                '>',
+
+            lengthMenu: [5, 10, 20, 50, 70, 100],
+
+            language: {
+                info: 'Hiển thị _START_ đến _END_ trong _TOTAL_ mục',
+                infoFiltered: '(đã lọc từ _MAX_ mục)',
+                infoEmpty: 'Không có dữ liệu',
+                zeroRecords: 'Không tìm thấy dữ liệu',
+                sLengthMenu: '_MENU_',
+                search: '',
+                searchPlaceholder: 'Tìm kiếm...',
+
+                paginate: {
+                    next: '<i class="ti ti-chevron-right ti-sm"></i>',
+                    previous: '<i class="ti ti-chevron-left ti-sm"></i>'
+                }
+            },
+
+            buttons: [
+                {
+                    text:
+                        '<i class="ti ti-plus ti-xs me-0 me-sm-2"></i>' +
+                        '<span class="d-none d-sm-inline-block">Thêm danh mục</span>',
+
+                    className: 'add-new btn btn-primary ms-2 waves-effect waves-light',
+
+                    attr: {
+                        'data-bs-toggle': 'offcanvas',
+                        'data-bs-target': selectors.offcanvas
+                    }
+                }
+            ],
+
+            responsive: true
+        });
+
+        // Remove small sizing from DataTables controls.
+        $table.on('draw.dt', function () {
+            $('.dt-search .form-control').removeClass('form-control-sm');
+            $('.dt-length .form-select').removeClass('form-select-sm');
+        });
+
+        $('.dt-search .form-control').removeClass('form-control-sm');
+        $('.dt-length .form-select').removeClass('form-select-sm');
     }
 
-    function prepareEditCategory(category) {
-        $('#Id').val(category.id);
-        $('#Name').val(category.name);
-        $('#Slug').val(category.slug);
-        $('#SeoTitle').val(category.seoTitle);
-        $('#SeoDescription').val(category.seoDescription);
-        $('#SeoKeyword').val(category.seoKeyword);
-
-        commentQuill.root.innerHTML = category.description ?? '';
-
-        $('#IsActive')
-            .val(category.isActive ? 'true' : 'false')
-            .trigger('change');
-        clearValidationErrors(
-            document.querySelector('#form-create-category')
-        );
-        $('#offcanvasEcommerceCategoryListLabel')
-            .text('Edit Category');
-
-        $('.data-submit')
-            .text('Update');
+    function reloadCategoryTable() {
+        categoryTable?.ajax.reload(null, false);
     }
+
+    // =========================================================
+    // CATEGORY FORM
+    // =========================================================
 
     function resetCategoryForm() {
-        const form = document.querySelector('#form-create-category');
-
         if (!form) {
             return;
         }
@@ -375,167 +403,320 @@ $(function () {
         // ID
         $('#Id').val(0);
 
-        // Validation
-        clearValidationErrors(form);
-
-        // Quill
-        if (commentQuill) {
-            commentQuill.root.innerHTML = '';
-        }
-
         // Default status
         $('#IsActive').val('true').trigger('change');
 
+        // Quill
+        setDescription('');
+
+        // SEO
+        setSeoVisibility(false);
+
+        // Validation
+        clearFormValidation();
+
         // Button
-        $('.data-submit').text('Add');
+        $('.data-submit').text('Xác nhận');
 
         // Title
-        $('#offcanvasEcommerceCategoryListLabel')
-            .text('Add Category');
+        $(selectors.offcanvasTitle).text('Thêm mới');
     }
 
-    function createCategory() {
-        const form = document.querySelector('#form-create-category');
+    function prepareCreateCategory() {
+        resetCategoryForm();
+    }
 
-        if (!form.length) {
+    function prepareEditCategory(category) {
+        if (!category || !form) {
             return;
         }
+
+        $('#Id').val(category.id ?? 0);
+        $('#Name').val(category.name ?? '');
+        $('#Slug').val(category.slug ?? '');
+        $('#DisplayOrder').val(category.displayOrder ?? 0);
+
+        // SEO fields
+        $('#SeoTitle').val(category.seoTitle ?? '');
+        $('#SeoDescription').val(category.seoDescription ?? '');
+        $('#SeoKeywords').val(category.seoKeywords ?? '');
+        $('#CanonicalUrl').val(category.canonicalUrl ?? '');
+
+        $('#NoIndex').prop('checked', normalizeBoolean(category.noIndex)
+        );
+
+        // Status
+        $('#IsActive')
+            .val(normalizeBoolean(category.isActive) ? 'true' : 'false')
+            .trigger('change');
+
+        // Description
+        setDescription(category.description ?? '');
+
+        // SEO visibility
+        const hasSeoData = Boolean(
+            category.seoTitle ||
+            category.seoDescription ||
+            category.seoKeywords ||
+            category.canonicalUrl ||
+            normalizeBoolean(category.noIndex)
+        );
+
+        setSeoVisibility(hasSeoData);
+
+        // Validation
+        clearFormValidation();
+
+        // Button
+        $('.data-submit').text('Cập nhật');
+
+        // Title
+        $(selectors.offcanvasTitle).text('Chỉnh sửa danh mục');
+    }
+
+    // =========================================================
+    // GENERATE SLUG
+    // =========================================================
+
+    async function generateCategorySlug(event) {
+        event.preventDefault();
+
+        const name = $(selectors.name).val()?.trim();
+
+        if (!name) {
+            Toast.warning('Vui lòng nhập tên danh mục trước.');
+            $(selectors.name).trigger('focus');
+            return;
+        }
+
+        const button = event.currentTarget;
+        const originalHtml = button.innerHTML;
+
+        try {
+            button.disabled = true;
+            button.innerHTML = 'Đang tạo...';
+
+            const response = await fetch(
+                `/admin/product/generate-slug-category?name=${encodeURIComponent(name)}`
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                showError(result.message || 'Không thể tạo slug.');
+                return;
+            }
+
+            $(selectors.slug).val(result.slug ?? '');
+
+            clearFormValidation();
+
+        } catch (error) {
+            console.error(error);
+            showError('Không thể tạo slug.');
+
+        } finally {
+            button.disabled = false;
+            button.innerHTML = originalHtml;
+        }
+    }
+
+    // =========================================================
+    // SAVE CATEGORY
+    // =========================================================
+
+    async function saveCategory() {
+        if (!form) {
+            return;
+        }
+
         const formData = new FormData(form);
 
-        if (commentEditor) {
-            formData.set('Description', commentQuill.root.innerHTML);
+        // Quill description
+        if (commentQuill) {
+            formData.set(
+                'Description',
+                commentQuill.root.innerHTML
+            );
         }
-        for (const [key, value] of formData.entries()) {
-            console.log(key, value);
-        }
 
-        //const id = Number($('#Id').val());
-        //const url = id === 0
-        //    ? '/admin/product/create-product-category'
-        //    : '/admin/product/update-product-category';
+        setSubmitState(true);
 
-        $.ajax({
-            url: '/admin/product/edit-product-category',
-            type: 'POST',
-            data: formData,
-            processData: false,
-            contentType: false,
-            beforeSend: function () {
-                form.querySelector('button[type="submit"]').disabled = true;
-            },
-            success: function (response) {
-                if (response.success) {
-
-                    // Đóng offcanvas
-                    const offcanvasElement = document.getElementById('offcanvasEcommerceCategoryList');
-
-                    if (offcanvasElement) {
-                        const offcanvas = bootstrap.Offcanvas.getInstance(offcanvasElement);
-
-                        offcanvas?.hide();
-                    }
-
-                    // Reload DataTable
-                    dtCategory.ajax.reload(null, false);
-
-                    // Reset form
-                    form.reset();
-
-                    // Toast thành công
-                    if (typeof Toastify !== 'undefined') {
-                        Toast.success(`${response.message}`);
-                        clearValidationErrors(form);
-
-                    }
-                } else {
-                    Toast.error(`${response.message}`);
-                }
-            },
-
-            error: function (xhr) {
-                console.log('bb');
-                handleValidationErrors(xhr, form);
-            },
-
-            complete: function () {
-                form.querySelector('button[type="submit"]').disabled = false;
-            }
-        });
-    }
-    $(document).on('click', '.add-new', function () {
-
-        prepareCreateCategory();
-
-    });
-
-    $(document).on('click', '.btn-edit-category', async function () {
-        clearValidationErrors(form);
-        const id = $(this).data('id');
         try {
+            const response = await $.ajax({
+                url: '/admin/product/edit-product-category',
+                type: 'POST',
+                data: formData,
+                processData: false,
+                contentType: false
+            });
 
-            const response = await fetch(`/admin/product/get-category/${id}`);
-
-            const result = await response.json();
-            if (!response.ok) {
-                Toast.error(result.message || 'Unable to load category.');
+            if (!response?.success) {
+                showError(response?.message);
                 return;
             }
+
+            // Success
+            Toast.success(
+                response.message || 'Lưu danh mục thành công.'
+            );
+
+            closeOffcanvas();
+
+            resetCategoryForm();
+
+            reloadCategoryTable();
+
+        } catch (xhr) {
+            if (typeof handleValidationErrors === 'function') {
+                handleValidationErrors(xhr, form);
+            } else {
+                showError(xhr?.responseJSON?.message);
+            }
+
+        } finally {
+            setSubmitState(false);
+        }
+    }
+
+    // =========================================================
+    // EDIT CATEGORY
+    // =========================================================
+
+    async function editCategory(id) {
+        try {
+            const response = await fetch(
+                `/admin/product/get-category/${encodeURIComponent(id)}`
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result?.data) {
+                showError(
+                    result?.message || 'Không thể tải thông tin danh mục.'
+                );
+                return;
+            }
+
             prepareEditCategory(result.data);
-            const offcanvasElement = document.getElementById('offcanvasEcommerceCategoryList');
 
-            const offcanvas =
-                bootstrap.Offcanvas.getOrCreateInstance(offcanvasElement);
+            getOffcanvas()?.show();
 
-            offcanvas.show();
         } catch (error) {
             console.error(error);
-            Toast.error('Unable to load category.');
+            showError('Không thể tải thông tin danh mục.');
         }
-    });
+    }
 
-    $(document).on('click', '.btn-delete-category', async function () {
+    // =========================================================
+    // DELETE CATEGORY
+    // =========================================================
 
-        const id = $(this).data('id');
-        const confirmed = await Swal.fire({
-            title: 'Delete category?',
-            text: 'Bạn có chắc muốn xóa category này?',
+    async function deleteCategory(id) {
+        const confirmation = await Swal.fire({
+            title: 'Xóa danh mục?',
+            text: 'Bạn có chắc muốn xóa danh mục này?',
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonText: 'Yes, delete it',
-            cancelButtonText: 'Cancel'
+            confirmButtonText: 'Xóa',
+            cancelButtonText: 'Hủy'
         });
 
-        if (!confirmed.isConfirmed) {
+        if (!confirmation.isConfirmed) {
             return;
         }
 
-        const token = $('#form-create-category input[name="__RequestVerificationToken"]').val();
+        const token = form?.querySelector(
+            'input[name="__RequestVerificationToken"]'
+        )?.value;
 
         try {
-            const response = await fetch('/admin/product/delete-category', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'RequestVerificationToken': token
-                },
-                body: JSON.stringify({
-                    id: id
-                })
-            });
+            const response = await fetch(
+                '/admin/product/delete-category',
+                {
+                    method: 'POST',
+
+                    headers: {
+                        'Content-Type': 'application/json',
+
+                        ...(token
+                            ? { 'RequestVerificationToken': token }
+                            : {})
+                    },
+
+                    body: JSON.stringify({
+                        id: Number(id)
+                    })
+                }
+            );
 
             const result = await response.json();
 
-            if (!response.ok) {
-                Toast.error(result.detail || result.message || 'Không thể xóa category.');
+            if (!response.ok || result?.success === false) {
+                showError(
+                    result?.detail ||
+                    result?.message ||
+                    'Không thể xóa danh mục.'
+                );
                 return;
             }
 
-            Toast.success(result.message);
-            dtCategory.ajax.reload(null, false);
+            Toast.success(
+                result?.message || 'Xóa danh mục thành công.'
+            );
+
+            reloadCategoryTable();
 
         } catch (error) {
             console.error(error);
-            Toast.error('Có lỗi xảy ra khi xóa category.');
+            showError('Có lỗi xảy ra khi xóa danh mục.');
         }
+    }
+
+    // =========================================================
+    // EVENT HANDLERS
+    // =========================================================
+
+    // Initialize DataTable
+    initializeCategoryTable();
+
+    // Generate slug
+    document.querySelector('#btn-generate-slug')
+        ?.addEventListener('click', generateCategorySlug);
+
+    // SEO visibility
+    seoToggle?.addEventListener('change', function () {
+        setSeoVisibility(this.checked);
     });
+
+    // Submit form
+    $(document).on('submit', selectors.form, function (event) {
+        event.preventDefault();
+        saveCategory();
+    });
+
+    // Reset description
+    document.querySelector('#btn-reset-category')
+        ?.addEventListener('click', function () {
+            clearFormValidation();
+            setDescription('');
+        });
+
+    // Create category
+    $(document).on('click', '.add-new', function () {
+        prepareCreateCategory();
+    });
+
+    // Edit category
+    $(document).on('click', '.btn-edit-category', function () {
+        const id = $(this).data('id');
+        editCategory(id);
+    });
+
+    // Delete category
+    $(document).on('click', '.btn-delete-category', function () {
+        const id = $(this).data('id');
+        deleteCategory(id);
+    });
+
 });

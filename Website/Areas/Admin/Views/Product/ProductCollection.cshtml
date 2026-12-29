@@ -1,8 +1,9 @@
-﻿@using Website.Areas.Admin.Models.Product
+﻿@using Website.Areas.Admin.Models
+@using Website.Areas.Admin.Models.Product
 @model CollectionViewModel
 
 @{
-    ViewData["Title"] = "Collection Management";
+    ViewData["Title"] = "Quản lý bộ sưu tập";
 }
 
 
@@ -11,24 +12,20 @@
 }
 
 <div class="container-xxl flex-grow-1 container-p-y">
-
-    <!-- Header -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4">
-        <div>
-            <h4 class="mb-1">Collections</h4>
-            <p class="mb-0">Manage product collections.</p>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div class="d-flex flex-column justify-content-center">
+            <h4 class="mb-1">Thương hiệu</h4>
+            <p class="mb-0">
+                Quản lý danh sách thương hiệu
+            </p>
         </div>
-
-        <div class="d-flex gap-3 mt-3 mt-md-0">
-            <button type="button"
-                    class="btn btn-primary"
-                    data-bs-toggle="offcanvas"
-                    data-bs-target="#offcanvasEcommerceCollectionList"
-                    onclick="prepareCreateCollection()">
-                <i class="ti ti-plus me-1"></i>
-                Add Collection
-            </button>
-        </div>
+        <!-- Right: Breadcrumb -->
+        @await Html.PartialAsync("_Breadcrumb", new List<BreadcrumbItem>
+        {
+            new() { Text = "Dashboard", Url = "/admin" },
+                new() { Text = "Sản phẩm", Url = "/admin/product" },
+                new() { Text = "Thương hiệu" }
+                })
     </div>
 
     <!-- Collection Table -->
@@ -38,11 +35,11 @@
                 <thead>
                     <tr>
                         <th></th>
-                        <th>Collection</th>
-                        <th>Slug</th>
-                        <th>Status</th>
-                        <th>Products</th>
-                        <th>Actions</th>
+                        <th>Tên</th>
+                        <th>Đường dẫn</th>
+                        <th>Trạng thái</th>
+                        <th>Sản phẩm sử dụng</th>
+                        <th>Thao tác</th>
                     </tr>
                 </thead>
             </table>
@@ -59,7 +56,7 @@
 
     <div class="offcanvas-header py-4">
         <h5 class="offcanvas-title" id="collectionOffcanvasTitle">
-            Add Collection
+            Thêm mới
         </h5>
 
         <button type="button"
@@ -128,29 +125,19 @@
             <!-- Image -->
             <div class="mb-3">
                 <label class="form-label" for="ImageUrl">
-                    Collection Image URL
+                    Hình ảnh
                 </label>
 
-                <input type="text"
-                       class="form-control"
-                       id="ImageUrl"
-                       name="ImageUrl"
-                       maxlength="500"
-                       placeholder="Enter image URL" />
+                <input type="file" id="ImageUrl" name="ImageUrl"
+                       class="form-control" accept="image/png,image/jpeg,image/webp" />
 
                 <div class="form-text">
-                    Select or paste the image URL from Media Manager.
+                    Upload PNG, JPG hoặc WebP. Maximum size: 2 MB.
                 </div>
 
-                <div class="mt-2"
-                     id="collection-image-preview-container"
-                     style="display:none;">
-
-                    <img id="collection-image-preview"
-                         src=""
-                         alt="Collection image preview"
-                         class="rounded border"
-                         style="width:120px;height:120px;object-fit:cover;" />
+                <div class="mt-2" id="collection-image-preview-container" style="display:none;">
+                    <img id="collection-image-preview" src="" alt="Collection image preview"
+                         class="rounded border" style="width:100px;height:100px;object-fit:contain;" />
                 </div>
             </div>
 
@@ -184,7 +171,7 @@
 
                     <label class="form-check-label"
                            for="toggleSeoSettings">
-                        SEO Settings
+                        Thiết lập SEO 
                     </label>
                 </div>
             </div>
@@ -198,7 +185,7 @@
 
                 <div class="mb-3">
                     <label class="form-label" for="SeoTitle">
-                        SEO Title
+                        Tiêu đề 
                     </label>
 
                     <input type="text"
@@ -206,12 +193,12 @@
                            id="SeoTitle"
                            name="SeoTitle"
                            maxlength="180"
-                           placeholder="Enter SEO title" />
+                           placeholder="Nhập tiêu đề..." />
                 </div>
 
                 <div class="mb-3">
                     <label class="form-label" for="SeoDescription">
-                        SEO Description
+                        Miêu tả
                     </label>
 
                     <textarea class="form-control"
@@ -219,12 +206,12 @@
                               name="SeoDescription"
                               maxlength="320"
                               rows="3"
-                              placeholder="Enter SEO description"></textarea>
+                              placeholder="Nhập miêu tả..."></textarea>
                 </div>
 
                 <div class="mb-3">
                     <label class="form-label" for="SeoKeywords">
-                        SEO Keywords
+                        Từ khóa
                     </label>
 
                     <textarea class="form-control"
@@ -232,7 +219,7 @@
                               name="SeoKeywords"
                               maxlength="500"
                               rows="2"
-                              placeholder="Enter SEO keywords"></textarea>
+                              placeholder="Các từ khóa cách nhau bằng dấu phẩy (,)."></textarea>
                 </div>
 
                 <div class="form-check form-switch">
@@ -259,7 +246,7 @@
             <!-- Status -->
             <div class="mb-4">
                 <label class="form-label" for="IsActive">
-                    Status
+                    Trạng thái
                 </label>
 
                 <select class="form-select" id="IsActive" name="IsActive">
@@ -278,19 +265,19 @@
                 <button type="submit"
                         class="btn btn-primary"
                         id="btn-submit-collection">
-                    Save
+                    Xác nhận
                 </button>
 
                 <button type="button"
                         class="btn btn-label-secondary"
                         id="btn-reset-collection">
-                    Reset
+                    Làm mới
                 </button>
 
                 <button type="button"
                         class="btn btn-label-danger"
                         data-bs-dismiss="offcanvas">
-                    Cancel
+                    Hủy
                 </button>
             </div>
 
@@ -300,5 +287,5 @@
 
 @section Scripts {
     <script src="~/admin/assets/vendor/js/quill.js"></script>
-    <script src="~/admin/assets/js/product//hk.collection-list.js" asp-append-version="true"></script>
+    <script src="~/admin/assets/js/product/hk.collection-list.js" asp-append-version="true"></script>
 }

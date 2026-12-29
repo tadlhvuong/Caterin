@@ -35,7 +35,8 @@ namespace Shared.Data.Entities.Catelog
 
         [MaxLength(500)]
         public string? SeoKeywords { get; set; }
-
+        [MaxLength(500)]
+        public string? CanonicalUrl { get; set; }
         public bool NoIndex { get; set; }
 
         public bool IsActive { get; set; } = true;

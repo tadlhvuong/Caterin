@@ -1,4 +1,5 @@
-﻿@*
+﻿@using Website.Areas.Admin.Models
+@*
     For more information on enabling MVC for empty projects, visit https://go.microsoft.com/fwlink/?LinkID=397860
 *@
 @{
@@ -45,6 +46,20 @@
 }
 
 <div class="container-xxl flex-grow-1 container-p-y">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div class="d-flex flex-column justify-content-center">
+            <h4 class="mb-1">Danh mục</h4>
+            <p class="mb-0">
+                Danh sách sản phẩm
+            </p>
+        </div>
+        <!-- Right: Breadcrumb -->
+        @await Html.PartialAsync("_Breadcrumb", new List<BreadcrumbItem>
+        {
+            new() { Text = "Dashboard", Url = "/admin" },
+            new() { Text = "Sản phẩm"},
+        })
+    </div>
     <!-- Product List Widget -->
     <div class="card mb-6">
         <div class="card-widget-separator-wrapper">
@@ -120,7 +135,7 @@
     <!-- Product List Table -->
     <div class="card">
         <div class="card-header">
-            <h5 class="card-title">Filter</h5>
+            <h5 class="card-title">Lọc sản phẩm</h5>
             <div class="d-flex justify-content-between align-items-center row pt-4 gap-6 gap-md-0">
                 <div class="col-md-4 product_status"></div>
                 <div class="col-md-4 product_category"></div>

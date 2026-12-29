@@ -83,12 +83,12 @@
 
         <!-- Product -->
         <li class="menu-header small">
-            <span class="menu-header-text" data-i18n="Products">Products</span>
+            <span class="menu-header-text">Quản lý sản phẩm</span>
         </li>
         <li class="menu-item @(Html.IsActive("Product", "", "Admin") ? "active open" : "")">
             <a href="javascript:void(0);" class="menu-link menu-toggle">
                 <i class="menu-icon tf-icons ti ti-package"></i>
-                <div data-i18n="List">List</div>
+                <div data-i18n="List">Sản phẩm</div>
             </a>
             <ul class="menu-sub">
                 <li class="menu-item @(Html.IsActive("Product", "Index", "Admin") ? "active" : "")">
@@ -98,28 +98,28 @@
                 </li>
                 <li class="menu-item @(Html.IsActive("Product", "Create", "Admin") ? "active" : "")">
                     <a asp-controller="Product" asp-action="Create" class="menu-link">
-                        <div data-i18n="Add">Add</div>
+                        <div>Thêm</div>
                     </a>
                 </li>
                 <li class="menu-item @(Html.IsActive("Product", "ProductCategory", "Admin") ? "active" : "")">
                     <a asp-controller="Product" asp-action="ProductCategory" class="menu-link">
-                        <div data-i18n="Category List">Category List</div>
+                        <div>Danh mục</div>
                     </a>
                 </li>
                 <li class="menu-item @(Html.IsActive("Product", "ProductAttribute", "Admin") ? "active" : "")">
                     <a asp-controller="Product" asp-action="ProductAttribute" class="menu-link">
-                        <div data-i18n="Attribute List">Attribute List</div>
+                        <div >Thuộc tính</div>
                     </a>
                 </li>
                 <li class="menu-item @(Html.IsActive("Product", "Brand", "Admin") ? "active" : "")">
                     <a asp-controller="Product" asp-action="Brand" class="menu-link">
-                        <div data-i18n="Brand List">Brand List</div>
+                        <div>Thương hiệu</div>
                     </a>
                 </li>
 
                 <li class="menu-item @(Html.IsActive("Product", "Collection", "Admin") ? "active" : "")">
                     <a asp-controller="Product" asp-action="Collection" class="menu-link">
-                        <div data-i18n="Collection List">Collection List</div>
+                        <div>Bộ sưu tập</div>
                     </a>
                 </li>
             </ul>

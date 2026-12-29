@@ -209,6 +209,10 @@ namespace Shared.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CanonicalUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -235,7 +239,9 @@ namespace Shared.Migrations
                         .HasColumnType("character varying(150)");
 
                     b.Property<bool>("NoIndex")
-                        .HasColumnType("boolean");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("SeoDescription")
                         .HasMaxLength(320)
@@ -259,6 +265,8 @@ namespace Shared.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DisplayOrder");
+
                     b.HasIndex("Slug")
                         .IsUnique()
                         .HasFilter("\"IsDeleted\" = false");
@@ -273,6 +281,10 @@ namespace Shared.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CanonicalUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -300,7 +312,9 @@ namespace Shared.Migrations
                         .HasColumnType("character varying(150)");
 
                     b.Property<bool>("NoIndex")
-                        .HasColumnType("boolean");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("SeoDescription")
                         .HasMaxLength(320)
@@ -323,6 +337,8 @@ namespace Shared.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DisplayOrder");
 
                     b.HasIndex("Slug")
                         .IsUnique()
@@ -3573,6 +3589,10 @@ namespace Shared.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CanonicalUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -3599,7 +3619,9 @@ namespace Shared.Migrations
                         .HasColumnType("character varying(150)");
 
                     b.Property<bool>("NoIndex")
-                        .HasColumnType("boolean");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("SeoDescription")
                         .HasMaxLength(320)

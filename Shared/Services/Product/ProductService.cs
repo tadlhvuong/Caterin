@@ -72,7 +72,10 @@ namespace Shared.Services.Product
 
                 query = query.Where(x => x.Status == status);
             }
-
+            if (request.CategoryId.HasValue && request.CategoryId.Value > 0)
+            {
+                query = query.Where(x => x.CategoryId == request.CategoryId.Value);
+            }
             if (request.Stock.HasValue)
             {
                 if (request.Stock.Value == 1)
@@ -147,22 +150,13 @@ namespace Shared.Services.Product
         Slug = x.Slug,
         ShortDescription = x.ShortDescription,
 
-        ImageUrl = x.ProductMedias
-            .Where(i => i.IsPrimary)
-            .Select(i =>
-                i.MediaFile.StoragePath == null
-                    ? null
-                    : i.MediaFile.StoragePath.StartsWith("/uploads/")
-                        ? i.MediaFile.StoragePath
-                        : "/uploads/" + i.MediaFile.StoragePath)
+        ImageUrl = x.ProductMedias.Where(i => i.IsPrimary)
+            .Select(i => i.MediaFile.StoragePath == null ? null
+                : i.MediaFile.StoragePath.StartsWith("/uploads/") ? i.MediaFile.StoragePath : "/uploads/" + i.MediaFile.StoragePath)
             .FirstOrDefault(),
 
         CategoryId = x.CategoryId,
-        CategoryName = x.Category != null
-            ? x.Category.Name
-            : string.Empty,
-
-        // Product-level SKU
+        CategoryName = x.Category != null ? x.Category.Name : string.Empty,
         Sku = x.Sku,
 
         // =====================================================
@@ -244,7 +238,7 @@ namespace Shared.Services.Product
                     Text = x.Name
                 }).ToListAsync(cancellationToken);
         }
-        
+
         #region Product Brand / Collection
 
         public async Task<List<SelectListItem>> GetCreateProductBrandsAsync(
@@ -318,7 +312,7 @@ namespace Shared.Services.Product
                 "draft" => ProductStatus.Draft,
                 _ => ProductStatus.Draft
             };
-            
+
             await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
             try
@@ -361,7 +355,7 @@ namespace Shared.Services.Product
                     CategoryId = request.CategoryId,
                     BrandId = request.BrandId,
 
-                    MetaTitle   = request.MetaTitle?.Trim(),
+                    MetaTitle = request.MetaTitle?.Trim(),
                     MetaDescription = request.MetaDescription?.Trim(),
                     MetaKeywords = request.MetaKeywords?.Trim(),
                     CanonicalUrl = request.CanonicalUrl,
@@ -369,7 +363,7 @@ namespace Shared.Services.Product
 
                     IsFeatured = request.IsFeatured,
                     Status = status,
-                    
+
                     CreatedAt = DateTime.UtcNow,
                 };
 
@@ -514,7 +508,7 @@ namespace Shared.Services.Product
             }
 
         }
-        
+
         private async Task<MediaFile> SaveMediaFileAsync(IFormFile file, CancellationToken cancellationToken = default)
         {
             var now = DateTime.UtcNow;
@@ -648,7 +642,7 @@ namespace Shared.Services.Product
                 if (string.IsNullOrWhiteSpace(attributeName) || string.IsNullOrWhiteSpace(attributeValueName))
                     continue;
 
-                var matchingVariants = variantList .Where(variant =>
+                var matchingVariants = variantList.Where(variant =>
                         variant.VariantAttributes.Any(va => string.Equals(va.AttributeValue.Attribute.Code,
                                 attributeName, StringComparison.OrdinalIgnoreCase)
                             && string.Equals(va.AttributeValue.Value, attributeValueName, StringComparison.OrdinalIgnoreCase)))
@@ -658,8 +652,8 @@ namespace Shared.Services.Product
                     continue;
 
                 var attributeValue = matchingVariants.SelectMany(x => x.VariantAttributes).Select(x => x.AttributeValue)
-                    .FirstOrDefault(x => string.Equals( x.Attribute.Code, attributeName, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals( x.Value, attributeValueName, StringComparison.OrdinalIgnoreCase));
+                    .FirstOrDefault(x => string.Equals(x.Attribute.Code, attributeName, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(x.Value, attributeValueName, StringComparison.OrdinalIgnoreCase));
 
                 if (attributeValue == null)
                     continue;
@@ -690,14 +684,14 @@ namespace Shared.Services.Product
             if (tagNames.Count == 0)
                 return;
 
-            var tagRequests = tagNames.Select(name =>  new 
-                { 
-                    Name = name, 
-                    Slug = SlugHelper.Generate(name) 
-                })
+            var tagRequests = tagNames.Select(name => new
+            {
+                Name = name,
+                Slug = SlugHelper.Generate(name)
+            })
                 .Where(x => !string.IsNullOrWhiteSpace(x.Slug)).GroupBy(x => x.Slug, StringComparer.OrdinalIgnoreCase).
                 Select(x => x.First()).ToList();
-            
+
             if (tagRequests.Count == 0)
                 return;
 
@@ -711,12 +705,13 @@ namespace Shared.Services.Product
                 if (tagBySlug.ContainsKey(request.Slug))
                     continue;
 
-                var tag = new ProductTag 
-                { 
-                    Name = request.Name, 
-                    Slug = request.Slug, 
-                    IsActive = true, NoIndex = true, 
-                    CreatedAt = DateTime.UtcNow 
+                var tag = new ProductTag
+                {
+                    Name = request.Name,
+                    Slug = request.Slug,
+                    IsActive = true,
+                    NoIndex = true,
+                    CreatedAt = DateTime.UtcNow
                 };
 
                 newTags.Add(tag);
@@ -774,7 +769,7 @@ namespace Shared.Services.Product
         public async Task<ServiceResult<int>> UpdateAsync(ProductRequest request, CancellationToken cancellationToken = default)
         {
             var warehouseId = WarehouseConstants.MainWarehouseId;
-            
+
             if (request.Id <= 0)
             {
                 return ServiceResult<int>.Fail("Sản phẩm không hợp lệ.");
@@ -799,7 +794,7 @@ namespace Shared.Services.Product
             {
                 return validationResult;
             }
-           
+
             var options = DeserializeOptions(request.Options);
 
             if (options == null)
@@ -874,15 +869,9 @@ namespace Shared.Services.Product
             // LOAD PRODUCT
             // =========================================================
 
-            var product = await _dbContext.Products
-                .AsNoTracking()
-                .AsSplitQuery()
-
-                .Include(x => x.ProductMedias)
-                    .ThenInclude(x => x.MediaFile)
-
-                .Include(x => x.ProductTagMappings)
-                    .ThenInclude(x => x.Tag)
+            var product = await _dbContext.Products.AsNoTracking().AsSplitQuery()
+                    .Include(x => x.ProductMedias).ThenInclude(x => x.MediaFile)
+                    .Include(x => x.ProductTagMappings).ThenInclude(x => x.Tag)
 
                 .Include(x => x.Variants.Where(v => v.IsDefault || v.IsActive))
                     .ThenInclude(x => x.VariantAttributes)
@@ -1339,7 +1328,7 @@ namespace Shared.Services.Product
                 firstImage.IsPrimary = true;
             }
         }
-        
+
         private async Task UpdateTagsAsync(ProductEntity product, string? tags, DateTime nowUtc, CancellationToken cancellationToken)
         {
             var tagValues = string.IsNullOrWhiteSpace(tags) ? [] : JsonSerializer.Deserialize<List<string>>(tags) ?? [];
@@ -1762,7 +1751,7 @@ namespace Shared.Services.Product
                 }
             }
         }
-        
+
         private static string? GetOptionValue(Dictionary<string, string>? options, string optionName)
         {
             if (options == null || options.Count == 0 || string.IsNullOrWhiteSpace(optionName))
@@ -1844,7 +1833,7 @@ namespace Shared.Services.Product
                 if (request.Stock < 0)
                     throw new InvalidOperationException($"Tồn kho của variant '{request.Sku}' không hợp lệ.");
 
-                if (request.Options == null ||  request.Options.Count == 0)
+                if (request.Options == null || request.Options.Count == 0)
                     throw new InvalidOperationException($"Variant '{request.Sku}' phải có option.");
 
                 foreach (var option in request.Options)
@@ -1877,7 +1866,7 @@ namespace Shared.Services.Product
                 throw new InvalidOperationException("SKU variant không được để trống.");
 
             // Tìm variant cũ đã inactive
-            var existingVariant = product.Variants.FirstOrDefault(x => !x.IsActive && !x.IsDefault && 
+            var existingVariant = product.Variants.FirstOrDefault(x => !x.IsActive && !x.IsDefault &&
                 string.Equals(x.Sku, sku, StringComparison.OrdinalIgnoreCase));
 
             if (existingVariant != null)
@@ -1985,7 +1974,7 @@ namespace Shared.Services.Product
                 await AddNewVariantImageAsync(product, request, cancellationToken);
             }
         }
-        
+
         private async Task<List<ProductVariantMedia>> GetExistingVariantImagesAsync(ProductEntity product, CancellationToken cancellationToken)
         {
             return await _dbContext.ProductVariantMedias.Include(x => x.MediaFile).Include(x => x.AttributeValue)
@@ -2010,61 +1999,61 @@ namespace Shared.Services.Product
             filesToDelete.Add(mediaFile);
         }
         private async Task AddNewVariantImageAsync(ProductEntity product, ProductVariantImageRequest request, CancellationToken cancellationToken)
+        {
+            if (request.File == null)
+                return;
+
+            var parts = request.Key.Split(':', 2, StringSplitOptions.TrimEntries);
+
+            if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
+                throw new InvalidOperationException($"Variant image key '{request.Key}' không hợp lệ.");
+
+            var attributeName = parts[0];
+            var valueName = parts[1];
+
+            //FIND ATTRIBUTE
+            var attribute = await _dbContext.Attributes
+                .FirstOrDefaultAsync(x => x.Code == attributeName || x.Name == attributeName, cancellationToken);
+
+            if (attribute == null)
+                throw new InvalidOperationException($"Không tìm thấy Attribute '{attributeName}'.");
+
+            //FIND ATTRIBUTE VALUE
+            var attributeValue = product.Variants.Where(x => x.IsActive)
+            .SelectMany(x => x.VariantAttributes).Select(x => x.AttributeValue)
+            .FirstOrDefault(x => x.AttributeId == attribute.Id && string.Equals(x.Value, valueName, StringComparison.OrdinalIgnoreCase));
+
+            if (attributeValue == null)
+                throw new InvalidOperationException($"Không tìm thấy AttributeValue '{valueName}'.");
+
+            //FIND ALL VARIANTS
+            var variants = product.Variants
+            .Where(x => x.IsActive && x.VariantAttributes.
+            Any(va => va.AttributeValueId == attributeValue.Id)).ToList();
+
+            if (variants.Count == 0)
+                throw new InvalidOperationException($"Không tìm thấy variant chứa '{request.Key}'.");
+
+            //SAVE MEDIA ONCE
+            var mediaFile = await SaveMediaFileAsync(request.File, cancellationToken);
+
+            //CREATE MAPPING FOR ALL VARIANTS
+            foreach (var variant in variants)
             {
-                if (request.File == null)
-                    return;
-
-                var parts = request.Key.Split(':', 2, StringSplitOptions.TrimEntries);
-
-                if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
-                    throw new InvalidOperationException($"Variant image key '{request.Key}' không hợp lệ.");
-
-                var attributeName = parts[0];
-                var valueName = parts[1];
-
-                //FIND ATTRIBUTE
-                var attribute = await _dbContext.Attributes
-                    .FirstOrDefaultAsync(x => x.Code == attributeName || x.Name == attributeName, cancellationToken);
-
-                if (attribute == null)
-                    throw new InvalidOperationException($"Không tìm thấy Attribute '{attributeName}'.");
-
-                //FIND ATTRIBUTE VALUE
-                var attributeValue = product.Variants.Where(x => x.IsActive)
-                .SelectMany(x => x.VariantAttributes).Select(x => x.AttributeValue)
-                .FirstOrDefault(x => x.AttributeId == attribute.Id && string.Equals(x.Value, valueName, StringComparison.OrdinalIgnoreCase));
-
-                if (attributeValue == null)
-                    throw new InvalidOperationException($"Không tìm thấy AttributeValue '{valueName}'.");
-
-                //FIND ALL VARIANTS
-                var variants = product.Variants
-                .Where(x => x.IsActive && x.VariantAttributes.
-                Any(va => va.AttributeValueId == attributeValue.Id)).ToList();
-
-                if (variants.Count == 0)
-                    throw new InvalidOperationException($"Không tìm thấy variant chứa '{request.Key}'.");
-
-                //SAVE MEDIA ONCE
-                var mediaFile = await SaveMediaFileAsync(request.File, cancellationToken);
-
-                //CREATE MAPPING FOR ALL VARIANTS
-                foreach (var variant in variants)
+                var variantMedia = new ProductVariantMedia
                 {
-                    var variantMedia = new ProductVariantMedia
-                    {
-                        DisplayOrder = 0,
+                    DisplayOrder = 0,
 
-                        ProductVariant = variant,
+                    ProductVariant = variant,
 
-                        AttributeValue = attributeValue,
+                    AttributeValue = attributeValue,
 
-                        MediaFile = mediaFile
-                    };
+                    MediaFile = mediaFile
+                };
 
-                    variant.VariantMedias.Add(variantMedia);
-                }
+                variant.VariantMedias.Add(variantMedia);
             }
+        }
         private async Task ReplaceVariantImageAsync(ProductVariantMedia image, IFormFile file, List<MediaFile> filesToDelete, CancellationToken cancellationToken)
         {
             if (file == null || file.Length == 0)
@@ -2076,7 +2065,7 @@ namespace Shared.Services.Product
             var attributeValue = image.AttributeValue;
             var displayOrder = image.DisplayOrder;
 
-            var newMediaFile = await SaveMediaFileAsync( file, cancellationToken);
+            var newMediaFile = await SaveMediaFileAsync(file, cancellationToken);
 
             //REMOVE OLD MAPPING
             _dbContext.ProductVariantMedias.Remove(image);
@@ -2130,7 +2119,7 @@ namespace Shared.Services.Product
             product.UpdatedAt = DateTime.UtcNow;
 
             await _dbContext.SaveChangesAsync(cancellationToken);
-            await _logSafetyService.TryLogActivityAsync(ActivityType.ProductUpdated, "Product", product.Id.ToString(), 
+            await _logSafetyService.TryLogActivityAsync(ActivityType.ProductUpdated, "Product", product.Id.ToString(),
                 $"Chuyển sản phẩm '{product.Name}' về bản nháp");
             return ServiceResult.Success();
         }
@@ -2240,7 +2229,7 @@ namespace Shared.Services.Product
                     !x.IsDeleted &&
                     (!excludeProductId.HasValue || x.Id != excludeProductId.Value));
         }
-        
+
         public async Task<string> GenerateUniqueSlugProductAsync(string name)
         {
             var baseSlug = SlugHelper.Generate(name);
@@ -2410,19 +2399,21 @@ namespace Shared.Services.Product
         {
             var query = _dbContext.ProductCategories.AsNoTracking().Where(x => !x.IsDeleted);
 
+            // Total
+            var totalCount = await query.CountAsync();
+
             // Search
             if (!string.IsNullOrWhiteSpace(request.Search))
             {
                 var search = request.Search.Trim();
 
-                query = query.Where(x => EF.Functions.ILike(x.Name, $"%{search}%"));
+                query = query.Where(x => x.Name.Contains(search) || x.Slug.Contains(search));
             }
 
             var filteredCount = await query.CountAsync();
 
-            query = query.Where(x => !x.IsDeleted).OrderByDescending(x => x.UpdatedAt ?? x.CreatedAt).ThenBy(x => x.Name);
-
-            var totalCount = await _dbContext.ProductCategories.CountAsync();
+            // Sort by DisplayOrder
+            query = query.OrderBy(x => x.DisplayOrder).ThenBy(x => x.Name);
 
             var items = await query.Skip(request.Start).Take(request.Length)
                 .Select(x => new ProductCategoryListResult
@@ -2432,7 +2423,8 @@ namespace Shared.Services.Product
                     Slug = x.Slug,
                     IsActive = x.IsActive,
                     ProductCount = x.Products.Count(p => !p.IsDeleted)
-                }).ToListAsync();
+                })
+                .ToListAsync();
 
             return new PagedResult<ProductCategoryListResult>
             {
@@ -2441,6 +2433,7 @@ namespace Shared.Services.Product
                 FilteredCount = filteredCount
             };
         }
+        
         public async Task<EditProductCategoryRequest> GetCategoryIdAsync(int categoryId)
         {
             var category = _dbContext.ProductCategories.SingleOrDefault(x => x.Id == categoryId);
@@ -2450,18 +2443,28 @@ namespace Shared.Services.Product
                 Name = category.Name,
                 Slug = category.Slug,
                 Description = category.Description,
+
                 SeoTitle = category.SeoTitle,
                 SeoDescription = category.SeoDescription,
                 SeoKeywords = category.SeoKeywords,
-                IsActive = category.IsActive,
+                CanonicalUrl = category.CanonicalUrl,
+                NoIndex = category.NoIndex,
+
+                DisplayOrder = category.DisplayOrder,
+                IsActive = category.IsActive
             };
             return result;
         }
 
-        public async Task<bool> ExistsBySlugCategoryAsync(string slug)
+        public async Task<bool> ExistsBySlugCategoryAsync(string slug, int? excludeId = null)
         {
+            if (string.IsNullOrWhiteSpace(slug))
+                return false;
+
             var normalizedSlug = slug.Trim().ToLower();
-            return await _dbContext.ProductCategories.AnyAsync(x => x.Slug == normalizedSlug && !x.IsDeleted);
+
+            return await _dbContext.ProductCategories.AnyAsync(x => x.Slug == normalizedSlug && !x.IsDeleted &&
+                    (!excludeId.HasValue || x.Id != excludeId.Value));
         }
 
         public async Task<string> GenerateUniqueSlugCategoryAsync(string name)
@@ -2501,23 +2504,29 @@ namespace Shared.Services.Product
             await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
             try
             {
-
+                var displayOrder = await NormalizeDisplayOrderAsync(request.DisplayOrder, cancellationToken: cancellationToken
+);
+                await _dbContext.ProductCategories
+                    .Where(x => !x.IsDeleted && x.DisplayOrder >= displayOrder)
+                    .ExecuteUpdateAsync(
+                        setters => setters.SetProperty(
+                            x => x.DisplayOrder,
+                            x => x.DisplayOrder + 1),
+                        cancellationToken);
                 var category = new ProductCategory
                 {
                     Name = name,
-
                     Slug = slug,
 
                     Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
-
                     SeoTitle = string.IsNullOrWhiteSpace(request.SeoTitle) ? null : request.SeoTitle.Trim(),
-
                     SeoDescription = string.IsNullOrWhiteSpace(request.SeoDescription) ? null : request.SeoDescription.Trim(),
-
                     SeoKeywords = string.IsNullOrWhiteSpace(request.SeoKeywords) ? null : request.SeoKeywords.Trim(),
-
+                    CanonicalUrl = string.IsNullOrWhiteSpace(request.CanonicalUrl) ? null : request.CanonicalUrl.Trim(),
+                    NoIndex = request.NoIndex,
+                    
                     IsActive = request.IsActive,
-
+                    DisplayOrder = displayOrder,
                     CreatedAt = DateTime.UtcNow
                 };
 
@@ -2555,9 +2564,56 @@ namespace Shared.Services.Product
             await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
             try
             {
+                var oldOrder = category.DisplayOrder;
+
+                var newOrder = await NormalizeDisplayOrderAsync(
+                    request.DisplayOrder,
+                    category.Id,
+                    cancellationToken);
+
+                if (newOrder < oldOrder)
+                {
+                    // Di chuyển lên trên: các danh mục ở giữa tăng 1
+                    await _dbContext.ProductCategories
+                        .Where(x =>
+                            !x.IsDeleted &&
+                            x.Id != category.Id &&
+                            x.DisplayOrder >= newOrder &&
+                            x.DisplayOrder < oldOrder)
+                        .ExecuteUpdateAsync(
+                            setters => setters.SetProperty(
+                                x => x.DisplayOrder,
+                                x => x.DisplayOrder + 1),
+                            cancellationToken);
+                }
+                else if (newOrder > oldOrder)
+                {
+                    // Di chuyển xuống dưới: các danh mục ở giữa giảm 1
+                    await _dbContext.ProductCategories
+                        .Where(x =>
+                            !x.IsDeleted &&
+                            x.Id != category.Id &&
+                            x.DisplayOrder > oldOrder &&
+                            x.DisplayOrder <= newOrder)
+                        .ExecuteUpdateAsync(
+                            setters => setters.SetProperty(
+                                x => x.DisplayOrder,
+                                x => x.DisplayOrder - 1),
+                            cancellationToken);
+                }
+
+                category.DisplayOrder = newOrder;
+
                 category.Name = name;
                 category.Slug = slug;
                 category.Description = request.Description;
+
+                category.SeoTitle = string.IsNullOrWhiteSpace(request.SeoTitle) ? null : request.SeoTitle.Trim();
+                category.SeoDescription = string.IsNullOrWhiteSpace(request.SeoDescription) ? null : request.SeoDescription.Trim();
+                category.SeoKeywords = string.IsNullOrWhiteSpace(request.SeoKeywords) ? null : request.SeoKeywords.Trim();
+                category.CanonicalUrl = string.IsNullOrWhiteSpace(request.CanonicalUrl)? null : request.CanonicalUrl.Trim();
+                category.NoIndex = request.NoIndex;
+
                 category.IsActive = request.IsActive;
                 category.UpdatedAt = DateTime.UtcNow;
 
@@ -2575,7 +2631,8 @@ namespace Shared.Services.Product
                 return ServiceResult<int>.Fail("Cập nhật danh mục thất bại");
             }
         }
-        public async Task<ServiceResult<int>> DeleteCategoryAsync(DeleteFormRequest request)
+        
+        public async Task<ServiceResult<int>> DeleteCategoryAsync(DeleteFormRequest request, CancellationToken cancellationToken)
         {
             var category = await _dbContext.ProductCategories.FirstOrDefaultAsync(x => x.Id == request.Id);
 
@@ -2599,6 +2656,23 @@ namespace Shared.Services.Product
                         Message = "Không thể xóa category đang có sản phẩm."
                     });
             }
+            var deletedOrder = category.DisplayOrder;
+
+            category.IsDeleted = true;
+            category.IsActive = false;
+            category.UpdatedAt = DateTime.UtcNow;
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            await _dbContext.ProductCategories
+                .Where(x =>
+                    !x.IsDeleted &&
+                    x.DisplayOrder > deletedOrder)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(
+                        x => x.DisplayOrder,
+                        x => x.DisplayOrder - 1),
+                    cancellationToken);
 
             category.IsDeleted = true;
             category.IsActive = false;
@@ -2609,19 +2683,33 @@ namespace Shared.Services.Product
                 category.Id.ToString(), $"Xóa danh mục sản phẩm '{category.Name}'");
             return ServiceResult<int>.Success(category.Id);
         }
+
+        private async Task<int> NormalizeDisplayOrderAsync(int requestedOrder, int? excludeId = null,
+    CancellationToken cancellationToken = default)
+        {
+            var query = _dbContext.ProductCategories
+                .Where(x => !x.IsDeleted);
+
+            if (excludeId.HasValue)
+                query = query.Where(x => x.Id != excludeId.Value);
+
+            var count = await query.CountAsync(cancellationToken);
+
+            return Math.Clamp(requestedOrder, 1, count + 1);
+        }
         #endregion Category
 
         #region Attribute
         public async Task<PagedResult<ProductAttributeListResult>> GetAttributeListAsync(DataTableRequest request)
         {
-            var query = _dbContext.Attributes.AsNoTracking();
+            var query = _dbContext.Attributes.AsNoTracking().Where(x => !x.IsDeleted);
 
             // Search
             if (!string.IsNullOrWhiteSpace(request.Search))
             {
                 var search = request.Search.Trim();
 
-                query = query.Where(x => EF.Functions.ILike(x.Name, $"%{search}%"));
+                query = query.Where(x => x.Name.Contains(search) || x.Code.Contains(search));
             }
 
             var filteredCount = await query.CountAsync();
@@ -2697,7 +2785,7 @@ namespace Shared.Services.Product
                     attribute.Id.ToString(), $"Tạo thuộc tính '{attribute.Name}'");
                 return ServiceResult<int>.Success(attribute.Id);
             }
-            catch (Exception ex) 
+            catch (Exception ex)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 _logger.LogError(ex, "Lỗi khi tạo thuộc tính. Name: {Name}, Code: {Code}", name, code);
@@ -2732,7 +2820,7 @@ namespace Shared.Services.Product
                     attribute.Id.ToString(), $"Cập nhật thuộc tính '{attribute.Name}'");
                 return ServiceResult<int>.Success(attribute.Id);
             }
-            catch (Exception ex) 
+            catch (Exception ex)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 _logger.LogError(ex, "Lỗi khi cập nhật thuộc tính. AttributeId: {AttributeId}, Name: {Name}, Code: {Code}",
@@ -2757,7 +2845,7 @@ namespace Shared.Services.Product
             var isUsed = await _dbContext.VariantAttributes.AnyAsync(x => x.AttributeValue.AttributeId == attribute.Id, cancellationToken);
 
             if (isUsed)
-                return ServiceResult<int>.Fail("Không thể xóa thuộc tính.\nThuộc tính đang được sử dụng.");
+                return ServiceResult<int>.Fail("Không thể xóa thuộc tính đang có sản phẩm sử dụng.");
 
             attribute.IsDeleted = true;
             attribute.UpdatedAt = DateTime.UtcNow;
@@ -2767,7 +2855,7 @@ namespace Shared.Services.Product
                 attribute.Id.ToString(), $"Xóa thuộc tính '{attribute.Name}'");
             return ServiceResult<int>.Success(attribute.Id);
         }
-        
+
         public async Task<bool> ExistsByCodeAttributeAsync(string code)
         {
             var normalizedCode = code.Trim().ToLower();
@@ -2780,106 +2868,121 @@ namespace Shared.Services.Product
         {
             slug = slug.Trim();
 
-            return await _dbContext.Brands
-                .AsNoTracking()
-                .AnyAsync(x =>
-                    x.Slug == slug &&
-                    !x.IsDeleted &&
-                    x.Id != excludeId);
+            return await _dbContext.Brands.AsNoTracking().AnyAsync(x => x.Slug == slug && !x.IsDeleted && x.Id != excludeId);
         }
 
-        public async Task<ServiceResult<int>> SaveBrandAsync(
-    EditBrandRequest request,
-    CancellationToken cancellationToken = default)
+        public async Task<ServiceResult<int>> SaveBrandAsync(EditBrandRequest request, CancellationToken cancellationToken = default)
         {
             var name = request.Name.Trim();
             var slug = request.Slug.Trim();
 
-            if (request.Id == 0)
-            {
-                var brand = new Brand
-                {
-                    Name = name,
-                    Slug = slug,
-                    Description = request.Description,
-                    LogoUrl = request.LogoUrl,
-                    SeoTitle = request.SeoTitle,
-                    SeoDescription = request.SeoDescription,
-                    SeoKeywords = request.SeoKeywords,
-                    NoIndex = request.NoIndex,
-                    IsActive = request.IsActive,
-                    IsDeleted = false,
-                    CreatedAt = DateTime.UtcNow
-                };
+            MediaFile? uploadedMedia = null;
 
-                await _dbContext.Brands.AddAsync(brand, cancellationToken);
+            try
+            {
+                if (request.LogoFile is { Length: > 0 })
+                {
+                    uploadedMedia = await _mediaService.UploadAsync(request.LogoFile, "Brand", cancellationToken);
+
+                    _dbContext.MediaFiles.Add(uploadedMedia);
+                }
+
+                if (request.Id == 0)
+                {
+                    var brand = new Brand
+                    {
+                        Name = name,
+                        Slug = slug,
+                        Description = request.Description,
+                        LogoUrl = uploadedMedia?.StoragePath,
+                        SeoTitle = request.SeoTitle,
+                        SeoDescription = request.SeoDescription,
+                        SeoKeywords = request.SeoKeywords,
+                        NoIndex = request.NoIndex,
+                        IsActive = request.IsActive,
+                        IsDeleted = false,
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    await _dbContext.Brands.AddAsync(
+                        brand, cancellationToken);
+
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+
+                    return ServiceResult<int>.Success(brand.Id);
+                }
+
+                var existingBrand = await _dbContext.Brands
+                    .FirstOrDefaultAsync(
+                        x => x.Id == request.Id && !x.IsDeleted,
+                        cancellationToken);
+
+                if (existingBrand == null)
+                {
+                    return ServiceResult<int>.Fail(
+                        "Không tìm thấy thương hiệu.");
+                }
+
+                existingBrand.Name = name;
+                existingBrand.Slug = slug;
+                existingBrand.Description = request.Description;
+
+                // Chỉ thay logo khi upload file mới.
+                if (uploadedMedia != null)
+                {
+                    existingBrand.LogoUrl = uploadedMedia.StoragePath;
+                }
+
+                existingBrand.SeoTitle = request.SeoTitle;
+                existingBrand.SeoDescription = request.SeoDescription;
+                existingBrand.SeoKeywords = request.SeoKeywords;
+                existingBrand.NoIndex = request.NoIndex;
+                existingBrand.IsActive = request.IsActive;
+                existingBrand.UpdatedAt = DateTime.UtcNow;
+
                 await _dbContext.SaveChangesAsync(cancellationToken);
 
-                return ServiceResult<int>.Success(brand.Id);
+                return ServiceResult<int>.Success(existingBrand.Id);
             }
-
-            var existingBrand = await _dbContext.Brands
-                .FirstOrDefaultAsync(
-                    x => x.Id == request.Id && !x.IsDeleted,
-                    cancellationToken);
-
-            if (existingBrand == null)
+            catch
             {
-                return ServiceResult<int>.Fail(
-                    "Không tìm thấy thương hiệu.");
+                // Upload thành công nhưng lưu DB thất bại:
+                // dọn file vật lý vừa upload.
+                if (uploadedMedia != null)
+                {
+                    await _mediaService.DeleteAsync(uploadedMedia);
+                }
+
+                throw;
             }
-
-            existingBrand.Name = name;
-            existingBrand.Slug = slug;
-            existingBrand.Description = request.Description;
-            existingBrand.LogoUrl = request.LogoUrl;
-            existingBrand.SeoTitle = request.SeoTitle;
-            existingBrand.SeoDescription = request.SeoDescription;
-            existingBrand.SeoKeywords = request.SeoKeywords;
-            existingBrand.NoIndex = request.NoIndex;
-            existingBrand.IsActive = request.IsActive;
-            existingBrand.UpdatedAt = DateTime.UtcNow;
-
-            await _dbContext.SaveChangesAsync(cancellationToken);
-
-            return ServiceResult<int>.Success(existingBrand.Id);
         }
 
-        public async Task<ServiceResult<int>> DeleteBrandAsync(
-    DeleteFormRequest request)
+        public async Task<ServiceResult<int>> DeleteBrandAsync(DeleteFormRequest request, CancellationToken cancellationToken)
         {
-            var brand = await _dbContext.Brands
-                .FirstOrDefaultAsync(x =>
-                    x.Id == request.Id &&
-                    !x.IsDeleted);
+            var brand = await _dbContext.Brands.FirstOrDefaultAsync(x => x.Id == request.Id && !x.IsDeleted, cancellationToken);
 
             if (brand == null)
             {
-                return ServiceResult<int>.Fail(
-                    "Không tìm thấy thương hiệu.");
+                return ServiceResult<int>.Fail("Không tìm thấy thương hiệu.");
+            }
+
+            var isUsed = await _dbContext.Products.AnyAsync(x => x.BrandId == brand.Id, cancellationToken);
+
+            if (isUsed)
+            {
+                return ServiceResult<int>.Fail("Không thể xóa thương hiệu vì vẫn còn sản phẩm đang sử dụng.");
             }
 
             brand.IsDeleted = true;
             brand.UpdatedAt = DateTime.UtcNow;
 
-            await _dbContext.SaveChangesAsync();
+            await _dbContext.SaveChangesAsync(cancellationToken);
 
             return ServiceResult<int>.Success(brand.Id);
         }
 
-        public async Task<Brand> GetBrandIdAsync(int id)
-        {
-            return await _dbContext.Brands
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x =>
-                    x.Id == id &&
-                    !x.IsDeleted)
-                ?? throw new KeyNotFoundException(
-                    "Không tìm thấy thương hiệu.");
-        }
 
-        public async Task<PagedResult<BrandListResult>> GetBrandListAsync(
-    DataTableRequest request)
+        public async Task<PagedResult<BrandListResult>> GetBrandListAsync(DataTableRequest request)
         {
             var query = _dbContext.Brands
                 .AsNoTracking()
@@ -2891,9 +2994,7 @@ namespace Shared.Services.Product
             {
                 var search = request.Search.Trim();
 
-                query = query.Where(x =>
-                    x.Name.Contains(search) ||
-                    x.Slug.Contains(search));
+                query = query.Where(x => x.Name.Contains(search) || x.Slug.Contains(search));
             }
 
             var filteredCount = await query.CountAsync();
@@ -2944,6 +3045,16 @@ namespace Shared.Services.Product
             };
         }
 
+        public async Task<Brand> GetBrandIdAsync(int id)
+        {
+            return await _dbContext.Brands
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x =>
+                    x.Id == id &&
+                    !x.IsDeleted)
+                ?? throw new KeyNotFoundException(
+                    "Không tìm thấy thương hiệu.");
+        }
         public async Task<string> GenerateUniqueSlugBrandAsync(string name)
         {
             var baseSlug = SlugHelper.Generate(name);
@@ -2964,86 +3075,95 @@ namespace Shared.Services.Product
         #endregion
 
         #region Collection
-        public async Task<bool> ExistsBySlugCollectionAsync(
-    string slug,
-    int excludeId)
+        public async Task<bool> ExistsBySlugCollectionAsync(string slug, int excludeId)
         {
             slug = slug.Trim();
 
-            return await _dbContext.Collections
-                .AsNoTracking()
-                .AnyAsync(x =>
-                    x.Slug == slug &&
-                    !x.IsDeleted &&
+            return await _dbContext.Collections.AsNoTracking().AnyAsync(x =>
+                    x.Slug == slug && !x.IsDeleted &&
                     x.Id != excludeId);
         }
 
-        public async Task<ServiceResult<int>> SaveCollectionAsync(
-    EditCollectionRequest request,
-    CancellationToken cancellationToken = default)
+        public async Task<ServiceResult<int>> SaveCollectionAsync(EditCollectionRequest request, CancellationToken cancellationToken = default)
         {
             var name = request.Name.Trim();
             var slug = request.Slug.Trim();
 
-            if (request.Id == 0)
+            MediaFile? uploadedMedia = null;
+            try
             {
-                var collection = new Collection
+                if (request.ImageUrl is { Length: > 0 })
                 {
-                    Name = name,
-                    Slug = slug,
-                    Description = request.Description,
-                    ImageUrl = request.ImageUrl,
-                    SeoTitle = request.SeoTitle,
-                    SeoDescription = request.SeoDescription,
-                    SeoKeywords = request.SeoKeywords,
-                    NoIndex = request.NoIndex,
-                    IsActive = request.IsActive,
-                    IsDeleted = false,
-                    CreatedAt = DateTime.UtcNow
-                };
+                    uploadedMedia = await _mediaService.UploadAsync(request.ImageUrl, "Collection", cancellationToken);
 
-                await _dbContext.Collections.AddAsync(
-                    collection,
-                    cancellationToken);
+                    _dbContext.MediaFiles.Add(uploadedMedia);
+                }
+                if (request.Id == 0)
+                {
+                    var collection = new Collection
+                    {
+                        Name = name,
+                        Slug = slug,
+                        Description = request.Description,
+                        ImageUrl = uploadedMedia?.StoragePath,
+                        SeoTitle = request.SeoTitle,
+                        SeoDescription = request.SeoDescription,
+                        SeoKeywords = request.SeoKeywords,
+                        NoIndex = request.NoIndex,
+                        IsActive = request.IsActive,
+                        IsDeleted = false,
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    await _dbContext.Collections.AddAsync(collection, cancellationToken);
+
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+
+                    return ServiceResult<int>.Success(collection.Id);
+                }
+
+                var existingCollection = await _dbContext.Collections.FirstOrDefaultAsync(
+                        x => x.Id == request.Id && !x.IsDeleted, cancellationToken);
+
+                if (existingCollection == null)
+                {
+                    return ServiceResult<int>.Fail("Không tìm thấy bộ sưu tập.");
+                }
+
+                existingCollection.Name = name;
+                existingCollection.Slug = slug;
+                existingCollection.Description = request.Description;
+                if (uploadedMedia != null)
+                {
+                    existingCollection.ImageUrl = uploadedMedia.StoragePath;
+                }
+                existingCollection.SeoTitle = request.SeoTitle;
+                existingCollection.SeoDescription = request.SeoDescription;
+                existingCollection.SeoKeywords = request.SeoKeywords;
+                existingCollection.NoIndex = request.NoIndex;
+                existingCollection.IsActive = request.IsActive;
+                existingCollection.UpdatedAt = DateTime.UtcNow;
 
                 await _dbContext.SaveChangesAsync(cancellationToken);
-
-                return ServiceResult<int>.Success(collection.Id);
+                return ServiceResult<int>.Success(existingCollection.Id);
             }
-
-            var existingCollection = await _dbContext.Collections
-                .FirstOrDefaultAsync(
-                    x => x.Id == request.Id && !x.IsDeleted,
-                    cancellationToken);
-
-            if (existingCollection == null)
+            catch
             {
-                return ServiceResult<int>.Fail(
-                    "Không tìm thấy bộ sưu tập.");
+                if (uploadedMedia != null)
+                {
+                    await _mediaService.DeleteAsync(uploadedMedia);
+                }
+
+                throw;
             }
 
-            existingCollection.Name = name;
-            existingCollection.Slug = slug;
-            existingCollection.Description = request.Description;
-            existingCollection.ImageUrl = request.ImageUrl;
-            existingCollection.SeoTitle = request.SeoTitle;
-            existingCollection.SeoDescription = request.SeoDescription;
-            existingCollection.SeoKeywords = request.SeoKeywords;
-            existingCollection.NoIndex = request.NoIndex;
-            existingCollection.IsActive = request.IsActive;
-            existingCollection.UpdatedAt = DateTime.UtcNow;
-
-            await _dbContext.SaveChangesAsync(cancellationToken);
-
-            return ServiceResult<int>.Success(existingCollection.Id);
         }
-        public async Task<ServiceResult<int>> DeleteCollectionAsync(
-    DeleteFormRequest request)
+        public async Task<ServiceResult<int>> DeleteCollectionAsync(DeleteFormRequest request, CancellationToken cancellationToken)
         {
             var collection = await _dbContext.Collections
                 .FirstOrDefaultAsync(x =>
                     x.Id == request.Id &&
-                    !x.IsDeleted);
+                    !x.IsDeleted, cancellationToken);
 
             if (collection == null)
             {
@@ -3054,21 +3174,17 @@ namespace Shared.Services.Product
             collection.IsDeleted = true;
             collection.UpdatedAt = DateTime.UtcNow;
 
-            await _dbContext.SaveChangesAsync();
+            await _dbContext.SaveChangesAsync(cancellationToken);
 
             return ServiceResult<int>.Success(collection.Id);
         }
 
         public async Task<Collection> GetCollectionIdAsync(int id)
         {
-            var collection = await _dbContext.Collections
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x =>
-                    x.Id == id &&
-                    !x.IsDeleted);
+            var collection = await _dbContext.Collections.AsNoTracking().FirstOrDefaultAsync(x =>
+                    x.Id == id && !x.IsDeleted);
 
-            return collection ?? throw new KeyNotFoundException(
-                "Không tìm thấy bộ sưu tập.");
+            return collection ?? throw new KeyNotFoundException("Không tìm thấy bộ sưu tập.");
         }
 
         public async Task<PagedResult<CollectionListResult>> GetCollectionListAsync(

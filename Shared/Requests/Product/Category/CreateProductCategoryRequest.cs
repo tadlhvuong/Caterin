@@ -19,7 +19,10 @@ namespace Shared.Requests.Product.Category
         public string? SeoTitle { get; set; }
         public string? SeoDescription { get; set; }
         public string? SeoKeywords { get; set; }
+        public string? CanonicalUrl { get; set; }
+        public bool NoIndex { get; set; }
         public bool IsActive { get; set; }
+        public int DisplayOrder { get; set; }
     }
     public class EditProductCategoryRequest
     {
@@ -34,6 +37,9 @@ namespace Shared.Requests.Product.Category
         public string? SeoTitle { get; set; }
         public string? SeoDescription { get; set; }
         public string? SeoKeywords { get; set; }
+        public string? CanonicalUrl { get; set; }
+        public bool NoIndex { get; set; }
         public bool IsActive { get; set; }
+        public int DisplayOrder { get; set; }
     }
 }

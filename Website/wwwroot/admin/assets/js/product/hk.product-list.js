@@ -43,6 +43,7 @@ $(function () {
             title: 'Còn hàng'
         }
     };
+    const selectedProductIds = new Set();
     function truncateProductName(name, maxLength) {
         if (!name) return '';
 
@@ -76,7 +77,6 @@ $(function () {
                 contentType: 'application/json',
                 data: function (d) {
                     var order = d.order && d.order.length ? d.order[0] : null;
-
                     return JSON.stringify({
                         draw: d.draw,
                         start: d.start,
@@ -89,9 +89,14 @@ $(function () {
                         sortDirection: order ? order.dir : null,
 
                         status: $('#FilterStatus').val() ? parseInt($('#FilterStatus').val(), 10) : null,
-
+                        categoryId: $('#FilterCategory').val() ? parseInt($('#FilterCategory').val(), 10) : null,
                         stock: $('#ProductStock').val() ? parseInt($('#ProductStock').val(), 10) : null
                     });
+                },
+                dataSrc: function (json) {
+                    console.log('Product list response:', json);
+                    console.table(json.data);
+                    return json.data;
                 },
 
                 error: function (xhr, error, thrown) {
@@ -338,7 +343,7 @@ $(function () {
                 '>',
 
             lengthMenu: [5, 10, 20, 50, 70, 100],
-
+            pageLength: 20,
             language: {
                 info: 'Hiển thị _START_ đến _END_ trong _TOTAL_ mục',
                 infoFiltered: '(đã lọc từ _MAX_ mục)',
@@ -365,19 +370,92 @@ $(function () {
                     extend: 'print',
                     text: '<i class="ti ti-printer"></i> Print',
                     className: 'btn btn-label-secondary',
-                    exportOptions: {
-                        rows: function (idx, data, node) {
+                    title: function () {
+                        const filters = [];
 
-                            const checkbox = $(node)
-                                .find('.dt-checkboxes');
+                        const categoryId = $('#FilterCategory option:selected').text();
+                        const status = $('#FilterStatus option:selected').text();
+                        const stock = $('#ProductStock option:selected').text();
 
-                            // Row được tick
-                            if (checkbox.prop('checked')) {
-                                return true;
-                            }
-
-                            return false;
+                        if ($('#FilterCategory').val()) {
+                            filters.push(categoryId);
                         }
+                        if ($('#FilterStatus').val()) {
+                            filters.push(status);
+                        }
+
+                        if ($('#ProductStock').val()) {
+                            filters.push(stock);
+                        }
+
+                        return 'Danh sách sản phẩm' +
+                            (filters.length ? ' - ' + filters.join(' - ') : '');
+                    },
+                    exportOptions: {
+                        columns: [2, 3, 4, 5, 6, 7],
+                        rows: function (idx, data) {
+                            return selectedProductIds.has(data.id);
+                        },
+                        format: {
+                            body: function (data, row, column, node) {
+                                if (column === 2) {
+                                    const $node = $('<div>').html(data);
+
+                                    const name = $node
+                                        .find('.product-title')
+                                        .text().trim();
+
+                                    const sku = $node
+                                        .find('.product-info small')
+                                        .text().trim();
+
+                                    return `
+                        <strong>${name}</strong><br>
+                        <small>SKU: ${sku}</small>
+                    `;
+                                }
+
+                                return $('<div>').html(data).text().trim();
+                            }
+                        }
+                    },
+
+                    customize: function (win) {
+                        const printWindow = win;
+
+                        const restoreMainWindow = function () {
+                            if (!window.closed) {
+                                window.focus();
+
+                                // Đảm bảo các input/select trở lại trạng thái tương tác.
+                                document.activeElement?.blur();
+                            }
+                        };
+
+                        $(printWindow).on('afterprint', function () {
+                            restoreMainWindow();
+                        });
+
+                        $(printWindow).on('beforeunload pagehide', function () {
+                            restoreMainWindow();
+                        });
+                        $(win.document.body).css({
+                            fontSize: '11px',
+                            fontFamily: 'Arial, sans-serif'
+                        });
+
+                        $(win.document.body).find('table')
+                            .addClass('compact')
+                            .css({
+                                width: '100%',
+                                borderCollapse: 'collapse'
+                            });
+
+                        $(win.document.body).find('th, td').css({
+                            border: '1px solid #ddd',
+                            padding: '7px',
+                            verticalAlign: 'middle'
+                        });
                     }
                 }
             ],
@@ -435,13 +513,22 @@ $(function () {
                 }
             },
             drawCallback: function () {
-                //$('#select-all-products').prop('checked', false);
+                //Lưu trữ khi chuyển page
+                const api = this.api();
+
+                api.rows({ page: 'current' }).every(function () {
+                    const row = this.data();
+                    const checkbox = $(this.node()).find('.dt-checkboxes');
+
+                    checkbox.prop('checked', selectedProductIds.has(row.id));
+                });
+                //end lưu trữ
+
                 updateSelectAllState();
             },
             initComplete: function () {
                 // Adding status filter once table initialized
                 $.get('/admin/product/statuses', function (statuses) {
-
                     var select = $(
                         '<select id="FilterStatus" class="form-select">' +
                         '<option value="">Chọn trạng thái</option>' +
@@ -451,18 +538,33 @@ $(function () {
                     select.appendTo('.product_status');
 
                     statuses.forEach(function (status) {
-
                         select.append(
                             `<option value="${status.value}">${status.name}</option>`
                         );
-
-
                     });
 
                     select.on('change', function () {
                         dt_products.ajax.reload();
                     });
 
+                });
+                $.get('/admin/product/categories', function (categories) {
+                    console.log(categories);
+                    var select = $(
+                        '<select id="FilterCategory" class="form-select">' +
+                        '<option value="">Tất cả danh mục</option>' +
+                        '</select>'
+                    );
+
+                    select.appendTo('.product_category');
+
+                    categories.forEach(function (category) {
+                        select.append(`<option value="${category.value}">${category.name}</option>`);
+                    });
+
+                    select.on('change', function () {
+                        dt_products.ajax.reload();
+                    });
                 });
                 var stockSelect = $(
                     '<select id="ProductStock" class="form-select">' +
@@ -499,8 +601,7 @@ $(function () {
     const checked =
         $checkboxes.filter(':checked').length;
 
-    const selectAll =
-        document.getElementById('select-all-products');
+    const selectAll = document.getElementById('select-all-products');
 
     if (!selectAll) {
         return;
@@ -526,27 +627,48 @@ $(function () {
 
 
 // Checkbox All
-$(document).on(
-    'change',
-    '#select-all-products',
-    function () {
-
+$(document).on('change', '#select-all-products', function () {
         const checked = this.checked;
 
-        $('.datatables-products tbody .dt-checkboxes')
-            .prop('checked', checked);
+    //$('.datatables-products tbody .dt-checkboxes').prop('checked', checked);
 
-        this.indeterminate = false;
+        $('.datatables-products tbody .dt-checkboxes')
+            .each(function () {
+
+                const row = dt_products
+                    .row($(this).closest('tr'))
+                    .data();
+
+                if (!row) return;
+
+                if (checked) {
+                    selectedProductIds.add(row.id);
+                } else {
+                    selectedProductIds.delete(row.id);
+                }
+
+            $(this).prop('checked', checked);
+        });
+
+    this.indeterminate = false;
+    updateSelectAllState();
     }
 );
 
 
 // Checkbox từng row
-$('.datatables-products tbody').on(
-    'change',
-    '.dt-checkboxes',
+$('.datatables-products tbody').on('change', '.dt-checkboxes',
     function () {
+        //Lưu trữ id khi chuyển page
+        const row = dt_products.row($(this).closest('tr')).data();
+        if (!row) return;
 
+        if (this.checked) {
+            selectedProductIds.add(row.id);
+        } else {
+            selectedProductIds.delete(row.id);
+        }
+        //end lưu trữ
         updateSelectAllState();
     }
 );

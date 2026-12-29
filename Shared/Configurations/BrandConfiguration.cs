@@ -39,6 +39,9 @@ namespace Shared.Configurations
             builder.Property(x => x.SeoKeywords)
                 .HasMaxLength(500);
 
+            builder.Property(x => x.CanonicalUrl).HasMaxLength(500);
+
+            builder.Property(x => x.NoIndex).HasDefaultValue(false);
 
             builder.Property(x => x.CreatedAt).HasColumnType("timestamp with time zone");
 
@@ -52,6 +55,8 @@ namespace Shared.Configurations
                 .WithOne(x => x.Brand)
                 .HasForeignKey(x => x.BrandId)
                 .OnDelete(DeleteBehavior.SetNull);
+
+            builder.HasIndex(x => x.DisplayOrder);
         }
     }
 }

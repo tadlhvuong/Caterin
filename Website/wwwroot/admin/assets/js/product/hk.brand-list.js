@@ -646,15 +646,13 @@ document.addEventListener("DOMContentLoaded", function () {
         const name = escapeHtml(row.name);
         const description = escapeHtml(row.description);
         const initials = escapeHtml(getBrandInitials(row.name));
-        const logoUrl = getBrandLogoUrl(row.logoUrl);
-
+        const logoUrl = getBrandLogoUrl(row.imageUrl);
         return `
             <div class="d-flex align-items-center">
 
                 <div class="avatar-wrapper me-3 rounded-2 bg-label-secondary">
                     <div class="avatar">
-                        ${logoUrl
-                ? `
+                        ${logoUrl ? `
                                     <img
                                         src="${escapeHtml(logoUrl)}"
                                         alt="${name}"
@@ -662,7 +660,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                         style="width: 100%; height: 100%; object-fit: contain;"
                                         onerror="this.outerHTML='<span class=&quot;avatar-initial rounded-2 bg-label-primary&quot;>${initials}</span>'">
                                 `
-                : `
+                                : `
                                     <span class="avatar-initial rounded-2 bg-label-primary">
                                         ${initials}
                                     </span>
@@ -798,7 +796,7 @@ document.addEventListener("DOMContentLoaded", function () {
             // Responsive control
             {
                 targets: 0,
-                className: "control",
+                className: "dt-control",
                 searchable: false,
                 orderable: false,
                 responsivePriority: 2,
@@ -900,20 +898,12 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     // Remove small sizing from DataTables controls
-    $tableElement = $(tableElement);
-
-    $table.on('draw.dt', function () {
+    $(tableElement).on('draw.dt', function () {
         $('.dt-search .form-control').removeClass('form-control-sm');
         $('.dt-length .form-select').removeClass('form-select-sm');
     });
 
     $('.dt-search .form-control').removeClass('form-control-sm');
     $('.dt-length .form-select').removeClass('form-select-sm');
-    setTimeout(() => {
-        $('.dt-search .form-control')
-            .removeClass('form-control-sm');
-
-        $('.dt-length .form-select')
-            .removeClass('form-select-sm');
-    }, 300);
+    
 });

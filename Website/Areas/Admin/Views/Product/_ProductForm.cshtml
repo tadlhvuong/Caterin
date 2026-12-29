@@ -16,31 +16,42 @@
         border-top: 1px solid var(--bs-border-color);
         box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.08);
     }
+    @@media (max-width: 575.98px) {
+        .product-form-actions > div
+
+    {
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr);
+        width: 100%;
+    }
+
+    #btnDiscard {
+        grid-column: 1 / -1;
+    }
+
+    }
 </style>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-end align-items-md-center row-gap-4 product-form-actions">
-    <div class="d-flex align-content-center flex-wrap gap-4 offset-8">
-        <div class="d-flex gap-4">
-            <button type="button"
-                    id="btnDiscard"
-                    class="btn btn-label-secondary">
-                Hủy bỏ
-            </button>
-            <button type="submit"
-                    id="btnSaveDraft"
-                    data-action="draft"
-                    class="btn btn-label-primary">
-                Ẩn
-            </button>
-        </div>
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center row-gap-3 product-form-actions">
+    <div class="d-flex flex-wrap gap-2 ms-md-auto">
         <button type="submit"
                 id="btnPublish"
                 data-action="publish"
                 class="btn btn-primary">
             Hiện
         </button>
+        <button type="submit"
+                id="btnSaveDraft"
+                data-action="draft"
+                class="btn btn-label-primary">
+            Ẩn
+        </button>
+        <button type="button"
+                id="btnDiscard"
+                class="btn btn-label-secondary">
+            Hủy bỏ
+        </button>
     </div>
 </div>
-
 <div class="row">
     <!-- First column-->
     <div class="col-12 col-md-10 offset-md-1">
@@ -107,13 +118,16 @@
                               class="text-danger"></span>
                     </div>
                     <div class="col">
-                        <label class="form-label" for="ecommerce-product-barcode">Slug</label>
-                        <a href="javascript:void(0);"
-                           id="btn-generate-slug"
-                           class="small text-primary text-decoration-none">
-                            <i class="ti ti-wand me-1"></i>
-                            Generate Slug
-                        </a>
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <label class="form-label mb-0" asp-for="Slug">Slug</label>
+
+                            <a href="javascript:void(0);"
+                               id="btn-generate-slug"
+                               class="small text-primary text-decoration-none" title="Tạo ngẫu nhiên">
+                                <i class="ti ti-wand me-1"></i>
+                                <span class="d-none d-sm-inline">Generate Slug</span>
+                            </a>
+                        </div>
                         <input type="text"
                                class="form-control"
                                asp-for="Slug"
@@ -157,9 +171,7 @@
                         </select>
                     </div>
                     <div class="col">
-                        <label class="form-label mb-1" for="CategoryId">
-                            Category
-                        </label>
+                        <label class="form-label mb-1" asp-for="CategoryId">Danh mục</label>
 
                         <select asp-for="CategoryId"
                                 asp-items="Model.Categories"
@@ -187,7 +199,7 @@
                               class="text-danger text-sm"></span>
                     </div>
                     <div class="col">
-                        <label for="ecommerce-product-tags" class="form-label mb-1">Tags</label>
+                        <label asp-for="Tags" class="form-label mb-1">Tags</label>
                         <input asp-for="Tags"
                                class=""
                                value=""
@@ -213,30 +225,19 @@
                 </label>
 
                 <div class="mb-6">
-
                     <div class="form-repeater">
-
                         <div data-repeater-list="Options">
-
                             <!-- Empty repeater item -->
                             <div data-repeater-item class="product-option">
-
                                 <div class="row align-items-start mb-4">
-
                                     <!-- Option Name -->
                                     <div class="col-md-4">
-
                                         <label class="form-label">
                                             Phân loại
                                         </label>
-
-                                        <select name="Name"
-                                                class="form-control select2 option-name"
-                                                data-placeholder="Chọn phân loại">
+                                        <select name="Name" class="form-control select2 option-name" data-placeholder="Chọn phân loại">
                                         </select>
-
-                                        <span data-valmsg-for="Name"
-                                              class="text-danger field-validation-valid">
+                                        <span data-valmsg-for="Name" class="text-danger field-validation-valid">
                                         </span>
 
                                     </div>
@@ -244,14 +245,8 @@
 
                                     <!-- Option Values -->
                                     <div class="col-md-6">
-
-                                        <label class="form-label">
-                                            Giá trị
-                                        </label>
-
-                                        <input type="text"
-                                               name="Values"
-                                               class="form-control option-values"
+                                        <label class="form-label">Giá trị</label>
+                                        <input type="text" name="Values" class="form-control option-values"
                                                placeholder="Nhập giá trị..." />
 
                                         <span data-valmsg-for="Values"
@@ -263,14 +258,9 @@
 
                                     <!-- Delete -->
                                     <div class="col-md-2 pt-6">
-
-                                        <button type="button"
-                                                class="btn btn-icon btn-label-danger"
-                                                data-repeater-delete
-                                                title="Xóa phân loại">
-
+                                        <button type="button" class="btn btn-icon btn-label-danger"
+                                                data-repeater-delete title="Xóa phân loại">
                                             <i class="ti ti-trash"></i>
-
                                         </button>
 
                                     </div>
@@ -374,12 +364,13 @@
                         </div>
 
                         <!-- Apply -->
-                        <div class="col-md-3">
+                        <div class="col-md-3 d-flex align-items-end">
                             <button type="button"
                                     id="btn-apply-all"
                                     class="btn btn-primary d-none"
                                     title="Áp dụng cho tất cả biến thể">
-                                <i class="ti ti-check"></i>
+                                <i class="ti ti-check me-sm-1"></i>
+                                <span class="d-none d-sm-inline mt-sm-2">Áp dụng tất cả</span>
                             </button>
                         </div>
 
@@ -390,9 +381,9 @@
                 <!-- GROUP 3: PRODUCT VARIANTS                                 -->
                 <!-- ========================================================= -->
 
-                <label class="form-label fw-semibold">
+                <span class="form-label fw-semibold">
                     Danh sách biến thể
-                </label>
+                </span>
 
                 <div id="variantList" class="mb-6">
 

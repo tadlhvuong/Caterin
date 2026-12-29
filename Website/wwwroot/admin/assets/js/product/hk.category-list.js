@@ -272,7 +272,7 @@
                 // Responsive control
                 {
                     targets: 0,
-                    className: 'control',
+                    className: 'dt-control',
                     searchable: false,
                     orderable: false,
                     responsivePriority: 2,

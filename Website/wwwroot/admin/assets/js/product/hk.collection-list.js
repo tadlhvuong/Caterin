@@ -740,7 +740,7 @@ document.addEventListener("DOMContentLoaded", function () {
             // Responsive control
             {
                 targets: 0,
-                className: "control",
+                className: "dt-control",
                 searchable: false,
                 orderable: false,
                 responsivePriority: 2,
@@ -850,12 +850,4 @@ document.addEventListener("DOMContentLoaded", function () {
 
     $(".dt-search .form-control").removeClass("form-control-sm");
     $(".dt-length .form-select").removeClass("form-select-sm");
-    setTimeout(() => {
-        $('.dt-search .form-control')
-            .removeClass('form-control-sm');
-
-        $('.dt-length .form-select')
-            .removeClass('form-select-sm');
-    }, 300);
-
 });

@@ -93,11 +93,11 @@ $(function () {
                         stock: $('#ProductStock').val() ? parseInt($('#ProductStock').val(), 10) : null
                     });
                 },
-                dataSrc: function (json) {
-                    console.log('Product list response:', json);
-                    console.table(json.data);
-                    return json.data;
-                },
+                //dataSrc: function (json) {
+                //    console.log('Product list response:', json);
+                //    console.table(json.data);
+                //    return json.data;
+                //},
 
                 error: function (xhr, error, thrown) {
                     console.error('DataTable error:', xhr);
@@ -549,7 +549,6 @@ $(function () {
 
                 });
                 $.get('/admin/product/categories', function (categories) {
-                    console.log(categories);
                     var select = $(
                         '<select id="FilterCategory" class="form-select">' +
                         '<option value="">Tất cả danh mục</option>' +
@@ -685,15 +684,6 @@ $('.datatables-products tbody').on('change', '.dt-checkboxes',
             .removeClass('form-select-sm');
     }, 300);
 
-
-    //checkbox all
-    //$('#select-all-products').on('change', function () {
-    //    console.log('select all');
-    //    const checked = this.checked;
-
-    //    $('.datatables-products tbody .dt-checkboxes')
-    //        .prop('checked', checked);
-    //});
     $('.datatables-products tbody').on('change', '.dt-checkboxes', function () {
         const total = $('.datatables-products tbody .dt-checkboxes').length;
         const checked = $('.datatables-products tbody .dt-checkboxes:checked').length;
@@ -711,7 +701,6 @@ $('.datatables-products tbody').on('change', '.dt-checkboxes',
 
     $(document).on('click', '.product-suspend', function () {
         const token = $('#antiForgeryForm input[name="__RequestVerificationToken"]').val();
-        console.log('new');
         const id = $(this).data('id');
 
         $.ajax({

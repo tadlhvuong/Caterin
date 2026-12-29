@@ -86,7 +86,7 @@ $(function () {
 
         columnDefs: [
             {
-                className: 'control',
+                className: 'dt-control',
                 searchable: false,
                 orderable: false,
                 responsivePriority: 2,

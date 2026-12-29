@@ -33,7 +33,9 @@
     if (!$) {
         throw new Error("ProductEditor requires jQuery.");
     }
-
+    $("#btnDiscard").on("click", function () {
+        window.location.href = "/admin/product";
+    });
     const ProductEditor = (function () {
 
         // ========================================================
@@ -3253,23 +3255,31 @@
         // GENERATE COMBINATIONS
         // ========================================================
 
-        function generateCombinations(options) {
+        function generateCombinations(options = []) {
+            if (!options.length) {
+                return [];
+            }
+
             let combinations = [{}];
 
-            options.forEach(option => {
-                const next = [];
+            for (const option of options) {
+                if (!option.values?.length) {
+                    return [];
+                }
 
-                option.values.forEach(value => {
-                    combinations.forEach(combination => {
-                        next.push({
+                const nextCombinations = [];
+
+                for (const combination of combinations) {
+                    for (const value of option.values) {
+                        nextCombinations.push({
                             ...combination,
                             [option.name]: value
                         });
-                    });
-                });
+                    }
+                }
 
-                combinations = next;
-            });
+                combinations = nextCombinations;
+            }
 
             return combinations;
         }
@@ -3393,10 +3403,10 @@
             );
 
             if (hasEmptyOption) {
-                if (!isRestoringOptions) {
-                    // Không xóa state variants cũ.
-                    renderVariantTable([]);
-                }
+                //if (!isRestoringOptions) {
+                //    // Không xóa state variants cũ.
+                //    renderVariantTable([]);
+                //}
 
                 return;
             }

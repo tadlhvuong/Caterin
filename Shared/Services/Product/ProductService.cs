@@ -2984,9 +2984,7 @@ namespace Shared.Services.Product
 
         public async Task<PagedResult<BrandListResult>> GetBrandListAsync(DataTableRequest request)
         {
-            var query = _dbContext.Brands
-                .AsNoTracking()
-                .Where(x => !x.IsDeleted);
+            var query = _dbContext.Brands.AsNoTracking().Where(x => !x.IsDeleted);
 
             var totalCount = await query.CountAsync();
 
@@ -3030,6 +3028,7 @@ namespace Shared.Services.Product
                     Id = x.Id,
                     Name = x.Name,
                     Slug = x.Slug,
+                    ImageUrl = x.LogoUrl ?? "",
                     IsActive = x.IsActive,
                     ProductCount = x.Products.Count(p => !p.IsDeleted)
                 })

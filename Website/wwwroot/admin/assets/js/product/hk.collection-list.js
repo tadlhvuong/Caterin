@@ -259,7 +259,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function populateCollectionForm(collection) {
         if (!collection) return;
-        console.log(collection);
         form.querySelector("#Id").value = collection.id ?? 0;
 
         nameInput.value = collection.name ?? "";
@@ -422,7 +421,6 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
             const collection = result.data ?? result;
-            console.log(collection);
             originalCollectionData = structuredClone(collection);
             resetCollectionForm();
             populateCollectionForm(collection);
@@ -468,7 +466,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const responseText = await response.text();
 
-            console.log(response);
             let result = {};
 
             try {
@@ -740,7 +737,7 @@ document.addEventListener("DOMContentLoaded", function () {
             // Responsive control
             {
                 targets: 0,
-                className: "dt-control",
+                className: "control",
                 searchable: false,
                 orderable: false,
                 responsivePriority: 2,
@@ -839,7 +836,43 @@ document.addEventListener("DOMContentLoaded", function () {
                     "onclick": "prepareCreateCollection()"
                 }
             }
-        ]
+        ],
+        responsive: {
+            details: {
+                display:
+                    $.fn.dataTable.Responsive.display.modal({
+                        header: function (row) {
+                            var data = row.data();
+                            return 'Chi tiết: ' + data.name;
+                        }
+                    }),
+
+                type: 'column',
+
+                renderer: function (api, rowIdx, columns) {
+
+                    var data = $.map(columns, function (col, index) {
+
+                        if (index === 0) {
+                            return '';
+                        }
+
+                        return col.title !== ''
+                            ? '<tr>' +
+                            '<td>' + col.title + ':</td>' +
+                            '<td>' + col.data + '</td>' +
+                            '</tr>'
+                            : '';
+
+                    }).join('');
+
+                    return data
+                        ? $('<table class="table"><tbody /></table>')
+                            .append(data)
+                        : false;
+                }
+            }
+        }
     });
 
     // Remove small sizing from DataTables controls

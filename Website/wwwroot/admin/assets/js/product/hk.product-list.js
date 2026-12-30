@@ -474,29 +474,48 @@ $(function () {
 
                     renderer: function (api, rowIdx, columns) {
 
+                        var rowData = api.row(rowIdx).data();
+
+                        var image = rowData.imageUrl
+                            ? '<img src="' + rowData.imageUrl + '" ' +
+                            'alt="' + rowData.name + '" ' +
+                            'class="product-responsive-image">'
+                            : '<div class="product-responsive-placeholder">' +
+                            '<i class="ti ti-photo"></i>' +
+                            '</div>';
+
                         var data = $.map(columns, function (col, index) {
-                                if (index < 2) {
-                                    return '';
-                                }
 
-                                return col.title !== ''
-                                    ? '<tr>' +
-                                    '<td>' +
-                                    col.title +
-                                    ':' +
-                                    '</td>' +
-                                    '<td>' +
-                                    col.data +
-                                    '</td>' +
-                                    '</tr>'
-                                    : '';
+                            if (index < 2) {
+                                return '';
                             }
-                        ).join('');
 
-                        return data
-                            ? $('<table class="table"><tbody />')
-                                .append(data)
-                            : false;
+                            return col.title !== ''
+                                ? '<tr>' +
+                                '<td>' + col.title + ':</td>' +
+                                '<td>' + col.data + '</td>' +
+                                '</tr>'
+                                : '';
+
+                        }).join('');
+
+                        return (
+                            '<div class="product-responsive-detail">' +
+
+                            '<div class="product-responsive-header">' +
+                            image +
+                            '<div class="product-responsive-info">' +
+                            '<div class="fw-medium">' + rowData.name + '</div>' +
+                            '<small class="text-muted">SKU: ' + (rowData.sku || '') + '</small>' +
+                            '</div>' +
+                            '</div>' +
+
+                            '<table class="table table-sm mb-0">' +
+                            '<tbody>' + data + '</tbody>' +
+                            '</table>' +
+
+                            '</div>'
+                        );
                     }
                 }
             },

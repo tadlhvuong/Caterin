@@ -727,9 +727,9 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }   
         //DOM.chatContainer.classList.add("z-[100]")
-        
-        chatContainer.classList.remove('is-closed');
-        chatContainer.classList.add('is-open');
+        console.log();
+        DOM.chatContainer.classList.remove('is-closed');
+        DOM.chatContainer.classList.add('is-open');
         DOM.chatWindow.classList.add("open");
         if (state.chatSession.isInvalid) {
             return;
@@ -1144,8 +1144,8 @@ document.addEventListener("DOMContentLoaded", () => {
         hideTyping();
 
         //DOM.chatContainer?.classList.remove("z-[100]");
-        chatContainer.classList.remove('is-open');
-        chatContainer.classList.add('is-closed');
+        DOM.chatContainer.classList.remove('is-open');
+        DOM.chatContainer.classList.add('is-closed');
         DOM.chatWindow?.classList.remove("open");
         DOM.chatToggle?.classList.remove("active");
     }
@@ -3197,21 +3197,7 @@ document.addEventListener("DOMContentLoaded", () => {
         avatar.height = 20;
         avatar.alt = "Favicon";
 
-        avatar.className = [
-            "mini-avatar",
-            "w-[27px]",
-            "h-[27px]",
-            "shrink-0",
-            "flex",
-            "items-center",
-            "justify-center",
-            "rounded-[9px]",
-            "bg-[#249e63]",
-            "text-white",
-            "text-[11px]",
-            "font-extrabold",
-            "object-contain"
-        ].join(" ");
+        avatar.className = "mini-avatar w-[27px] h-[27px] shrink-0 flex items-center justify-center rounded-[9px] bg-[#249e63] text-white text-[11px] font-extrabold object-contain self-start";
 
         return avatar;
     }

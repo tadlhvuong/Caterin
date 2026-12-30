@@ -735,7 +735,6 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     window.brandTable = $(tableElement).DataTable({
-
         processing: true,
         serverSide: true,
         paging: true,
@@ -796,7 +795,7 @@ document.addEventListener("DOMContentLoaded", function () {
             // Responsive control
             {
                 targets: 0,
-                className: "dt-control",
+                className: "control",
                 searchable: false,
                 orderable: false,
                 responsivePriority: 2,
@@ -894,7 +893,48 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
             }
         ],
+        responsive: {
+            details: {
+                display:
+                    $.fn.dataTable.Responsive.display.modal({
+                        header: function (row) {
+                            var data = row.data();
+                            return 'Chi tiết thương hiệu: ' + data.name;
+                        }
+                    }),
 
+                type: 'column',
+
+                renderer: function (api, rowIdx, columns) {
+
+                    var data = $.map(columns, function (col, index) {
+
+                        // Bỏ qua cột control
+                        if (index === 0) {
+                            return '';
+                        }
+
+                        return col.title !== ''
+                            ? '<tr>' +
+                            '<td>' +
+                            col.title +
+                            ':' +
+                            '</td>' +
+                            '<td>' +
+                            col.data +
+                            '</td>' +
+                            '</tr>'
+                            : '';
+
+                    }).join('');
+
+                    return data
+                        ? $('<table class="table"><tbody /></table>')
+                            .append(data)
+                        : false;
+                }
+            }
+        }
     });
 
     // Remove small sizing from DataTables controls
